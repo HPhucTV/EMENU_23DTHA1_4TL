@@ -119,7 +119,7 @@
 | [x] | `US-05` | Đăng nhập và đăng xuất | `EP-01` | `FR-01` | `1.3.4.1` | High | 3 | Dev Fullstack | Đăng nhập Email/SĐT; điều hướng 3 vai trò; sai `5` lần khóa `15p`; JWT có thời hạn; đăng xuất hủy phiên (`MC-15`) |
 | [x] | `US-06` | Quên mật khẩu | `EP-01` | `FR-01` | `1.3.4.1` | Med | 2 | Dev Fullstack | Gửi link đặt lại có thời hạn (`15p`), dùng `1` lần (`SHA-256`); mật khẩu mới lưu băm `bcrypt` (`MC-16`) |
 | [x] | `US-07` | Phân quyền và tài khoản nhân viên | `EP-01` | `FR-01` | `1.3.4.2` | High | 5 | Dev Fullstack | 3 vai trò (`customer`, `staff`, `manager`); ngoài quyền trả `403` + audit log; QL tạo/khóa/mở khóa tài khoản NV (`MC-17`) |
-| [ ] | `US-08` | CI bằng GitHub Actions | `EP-01` | — | `1.3.3.3` | Med | 2 | Dev Fullstack | PR kích hoạt build & test; hiển thị kết quả trên PR; lỗi build chặn merge `main` |
+| [x] | `US-08` | CI bằng GitHub Actions | `EP-01` | — | `1.3.3.3` | Med | 2 | Dev Fullstack | PR kích hoạt build & test (`.github/workflows/ci.yml`: PG16 + Alembic + Pytest + Vitest + Vite build + `CI Quality Gate`); lỗi build chặn merge `main` (`MC-18`) |
 
 **Task song song Sprint 1:**
 - [x] `[PM]` Lưu Baseline MS Project (`M2`), lập DoR/DoD, Sổ rủi ro v1.0 và chốt Sandbox (`1.3.1.1–2`, `MC-70`) — *PM/SM* *(tệp [MS_PROJECT_BASELINE_M2.xml](MS_PROJECT_BASELINE_M2.xml), [BASELINE_M2_REPORT.md](BASELINE_M2_REPORT.md), [DOR_DOD_QUALITY.md](DOR_DOD_QUALITY.md), [RISK_REGISTER.md](RISK_REGISTER.md), [PAYMENT_EMAIL_SMS_RESEARCH.md](PAYMENT_EMAIL_SMS_RESEARCH.md))*

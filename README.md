@@ -65,10 +65,17 @@ npm run dev
 
 ---
 
-## 3. Chạy kiểm thử tự động (Tests & Build)
+## 3. Chạy kiểm thử tự động & CI GitHub Actions (`US-08`)
+
+Mọi Pull Request vào `develop` hoặc `main` sẽ tự động kích hoạt workflow [`.github/workflows/ci.yml`](./.github/workflows/ci.yml) gồm 3 job hiển thị trực tiếp trên PR:
+- **`Backend Test & PostgreSQL 16 Migration`**: khởi chạy PostgreSQL 16, kiểm tra `alembic upgrade heads` / `downgrade base`, xác minh ràng buộc `btree_gist` chống trùng bàn, kiểm tra `/health` & `/api/v1/system/db-check`, và chạy toàn bộ `pytest -v`.
+- **`Frontend Test & Build`**: chạy `npm ci`, `npm test` (`vitest run`) và `npm run build` (`tsc -b && vite build`).
+- **`CI Quality Gate`**: tổng hợp kết quả, chặn merge vào `main`/`develop` nếu build hoặc test thất bại.
+
+Chạy kiểm thử tương đương trên máy local:
 
 ```powershell
-# Kiểm thử Back-end (Health, Swagger, ORM 13 bảng, Alembic Migration & Chống trùng bàn)
+# Kiểm thử Back-end (Health, Swagger, ORM 16 bảng, Alembic Migration, Auth/RBAC, AI & CI YAML)
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
 

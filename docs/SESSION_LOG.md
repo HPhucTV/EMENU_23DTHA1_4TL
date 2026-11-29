@@ -4,21 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 28/11/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 29/11/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 1** *(đang triển khai `EP-01`, hướng tới mốc `M2` ngày `29/11/2026`)* |
-| **Mốc kế tiếp** | Hoàn tất kiểm chứng **`M2: Lưu Baseline MS Project (29/11/2026)`** & hoàn tất **`US-08`** (`CI GitHub Actions`) |
-| **Tiến độ mã nguồn** | Đã hoàn tất **`US-01` (`MC-11`)**, **`US-02` (`MC-13`)**, **`US-04` (`MC-14`)**, **`US-05` (`MC-15`)**, **`US-06` (`MC-16`)**, **`MC-70`**, **`MC-71`**, **`MC-72`** (đều đã merge `develop`) và **`US-07` (`MC-17`)**: Phân quyền RBAC 3 vai trò (`customer`, `staff`, `manager`) trả `403` + ghi audit log `rbac_access_denied`, API & giao diện Quản lý tạo/khóa/mở khóa tài khoản nhân viên (`/api/v1/users/*`, `/ops/staff`) |
-| **Hồ sơ & Tài liệu** | Đã có `AGENTS.md`, `docs/SYSTEM_SPEC.md`, `docs/ERD.md`, `docs/ROADMAP.md`, `docs/SESSION_LOG.md`, `docs/MS_PROJECT_BASELINE_M2.xml`, `docs/BASELINE_M2_REPORT.md`, `docs/DOR_DOD_QUALITY.md`, `docs/RISK_REGISTER.md`, `docs/PAYMENT_EMAIL_SMS_RESEARCH.md` (`MC-69`/`MC-70`), Chat Contract (`MC-68`), `ollama/BENCHMARK_REPORT.md` & bộ ảnh Figma (`PR #10`) |
-| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; RBAC ép ở tầng API (`require_roles`) & Route Guard FE (`RoleProtectedRoute`) |
+| **Sprint hiện tại** | **Sprint 1** *(đã hoàn tất 100% phần việc Dev Fullstack `US-01, US-02, US-04..US-08` = `23/23 SP` & toàn bộ task PM/AI; sẵn sàng đóng mốc `M2` ngày `29/11/2026`)* |
+| **Mốc kế tiếp** | Đóng mốc **`M2: Lưu Baseline MS Project (29/11/2026)`** → mở **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** |
+| **Tiến độ mã nguồn** | Đã hoàn tất **`US-01` (`MC-11`)**, **`US-02` (`MC-13`)**, **`US-04` (`MC-14`)**, **`US-05` (`MC-15`)**, **`US-06` (`MC-16`)**, **`US-07` (`MC-17`)**, **`MC-70`**, **`MC-71`**, **`MC-72`** (đều đã merge `develop`) và **`US-08` (`MC-18`)**: Thiết lập GitHub Actions CI (`.github/workflows/ci.yml`) tự động chạy PostgreSQL 16 + Alembic 16 bảng + `btree_gist` + `pytest` (`34` test) + `vitest` (`13` test) + `vite build` + `CI Quality Gate` trên mọi PR vào `develop`/`main` |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `CONTRIBUTING.md` (hướng dẫn bật Required Status Checks chặn merge khi CI lỗi), `README.md`, `docs/ROADMAP.md`, `docs/SESSION_LOG.md` cùng trọn bộ hồ sơ M2 (`BASELINE_M2_REPORT.md`, `DOR_DOD_QUALITY.md`, `RISK_REGISTER.md`, `ERD.md`, `BENCHMARK_REPORT.md`) |
+| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
-1. **Môi trường Docker / PostgreSQL trên máy local**: Khi đẩy lên GitHub/Staging hoặc chạy Docker, thực thi `alembic upgrade heads` trên PostgreSQL 16 để đồng bộ đủ 16 bảng (`core` + `ai`).
-2. **Đầu việc kế tiếp trong Sprint 1**:
-   - `[FS]` Mở PR `MC-17` (`US-07`) vào `develop`, sau đó triển khai **`US-08` (CI bằng GitHub Actions — build & test BE/FE tự động trên PR)** để chốt 100% phần việc Dev Fullstack Sprint 1.
-   - `[BA]` Hoàn tất nghiệm thu `US-03` (Prototype Figma luồng chính).
+1. **Kích hoạt Required Status Checks trên GitHub (`main` & `develop`)**: Sau khi merge PR `MC-18` vào `develop` (và Release PR Sprint 1 vào `main`), trưởng nhóm (`HPhucTV`) vào `Settings → Branches → Branch protection rules` cho `main` & `develop`, tick bắt buộc **`CI Quality Gate`** (cùng `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `Check Jira Key & PR Convention`) để GitHub khóa cứng nút Merge khi build/test lỗi.
+2. **Đầu việc kế tiếp**:
+   - `[FS]` Mở PR `MC-18` (`US-08`) vào `develop`, kiểm tra 3 job CI báo xanh ngay trên PR, sau đó sẵn sàng sang Sprint 2 (`US-09`..`US-14`: Thực đơn & Sơ đồ bàn kéo thả + `seed_core.py`).
+   - `[BA]` Hoàn tất nghiệm thu `US-03` (Prototype Figma luồng chính) & chuẩn bị `US-16` (Dữ liệu mẫu ẩn danh `>= 30–50` món).
+   - `[AI]` Trình bày `ollama/BENCHMARK_REPORT.md` chốt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
 
 ---
 
@@ -41,6 +42,27 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-11-29 10:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-18-us-08-ci-bằng-git-hub-actions` | Jira: `MC-18`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-18` lên `origin/develop` (`ed98443`) và triển khai trọn vẹn **`[US-08]` CI bằng GitHub Actions** (`WBS 1.3.3.3`: PR tự động kích hoạt build & test, hiển thị kết quả trực tiếp trên PR và chặn merge vào `main` khi build/test lỗi).
+- **Đã hoàn thành:**
+  - Tạo workflow [.github/workflows/ci.yml](../.github/workflows/ci.yml) kích hoạt trên `pull_request` và `push` vào `develop`, `main` (cùng `workflow_dispatch`), gồm 3 job hiển thị trên PR:
+    - `Backend Test & PostgreSQL 16 Migration`: chạy container `postgres:16-alpine` thật (`TZ=Asia/Ho_Chi_Minh`), chạy `alembic upgrade heads` → `downgrade base` → `upgrade heads`, kiểm chứng đủ `16` bảng và ràng buộc `btree_gist` (`ex_reservations_no_overlapping_table_slot`), gọi `/health` & `/api/v1/system/db-check`, sau đó chạy toàn bộ `pytest -v`.
+    - `Frontend Test & Build`: cài đặt bằng `npm ci` (Node `20`), chạy `npm test` (`vitest run`) và `npm run build` (`tsc -b && vite build`).
+    - `CI Quality Gate`: job chốt chất lượng phụ thuộc 2 job trên, trả lỗi (`exit 1`) để chặn merge nếu bất kỳ bước build hoặc test nào thất bại.
+  - Viết bộ kiểm thử [test_ci_workflow.py](../backend/tests/core/test_ci_workflow.py) xác minh cú pháp YAML và đầy đủ cấu hình trigger/job/PostgreSQL/build/test của `ci.yml` và `pr-check.yml`.
+  - Cập nhật [CONTRIBUTING.md](../CONTRIBUTING.md) và [README.md](../README.md) hướng dẫn chi tiết các bước bật Required Status Checks trên GitHub Branch Protection Rules cho `main` & `develop`; tick `[x]` `US-08` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dùng `POSTGRES_HOST_AUTH_METHOD: trust` cho container PostgreSQL 16 tạm thời trong GitHub Actions để không cần đặt mật khẩu cứng trong `ci.yml` (an toàn tuyệt đối trước GitGuardian).
+  - Cung cấp 1 job chốt `CI Quality Gate` bên cạnh các job chi tiết giúp cấu hình Branch Protection trên GitHub gọn và chặt chẽ.
+- **Vấn đề / Blocker:**
+  - Cần repo owner (`HPhucTV`) bật thêm Required Status Checks (`CI Quality Gate`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`) trong `Settings → Branches` của GitHub sau khi PR `MC-18` chạy lần đầu để khóa nút Merge vào `main`/`develop` khi build lỗi.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`34/34 passed`** (`22` test Core gồm `US-01`..`US-08` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`13/13 passed`**; `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-18-us-08-ci-bằng-git-hub-actions` và mở PR `[MC-18] [US-08] Thiết lập CI GitHub Actions build & test tự động cho Back-end và Front-end` vào `develop`.
+  2. Quan sát 3 job CI báo xanh trực tiếp trên PR #27, sau đó bật Required Status Checks cho `main` và `develop` và sẵn sàng mở Sprint 2 (`US-09`..`US-14`).
 
 ### [2026-11-28 20:16 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-17-us-07-phan-quyền-va-tai-khoản-nhan-vien` | Jira: `MC-17`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-17` lên `origin/develop` (`6a7d03f`) và triển khai trọn vẹn **`[US-07]` Phân quyền và tài khoản nhân viên** (`FR-01`: 3 vai trò Khách hàng/Nhân viên/Quản lý, truy cập ngoài quyền trả `403` + audit log, Quản lý tạo/khóa/mở khóa tài khoản Nhân viên).

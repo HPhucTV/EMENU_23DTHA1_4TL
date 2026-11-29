@@ -68,17 +68,29 @@ git push -u origin feature/MC-12-quan-ly-mon-an
 1. Vào GitHub mở Pull Request từ `feature/MC-12-quan-ly-mon-an` → **`develop`**.
 2. Đặt tiêu đề có mã Jira, ví dụ: `[MC-12] Thêm giao diện danh sách món ăn`.
 3. Điền đầy đủ thông tin theo mẫu PR có sẵn và chọn Reviewer trong nhóm.
-4. Chờ check **`Check Jira Key & PR Convention`** báo xanh ✅.
+4. Chờ toàn bộ GitHub Actions CI báo xanh ✅ trên Pull Request:
+   - **`Check Jira Key & PR Convention`** (kiểm tra tên nhánh, luồng nhánh, mã `MC-<số>`)
+   - **`Backend Test & PostgreSQL 16 Migration`** (kiểm tra Alembic 16 bảng, ràng buộc `btree_gist`, `/health` và toàn bộ `pytest`)
+   - **`Frontend Test & Build`** (kiểm tra `npm ci`, `vitest run` và `tsc -b && vite build`)
+   - **`CI Quality Gate`** (chốt chất lượng; lỗi build hoặc test sẽ chặn merge)
 *(Ngay khi mở PR, Jira tự chuyển `MC-12` sang **In Review**)*
 
 ### Bước 5: Review & Merge
 1. Thành viên trong nhóm review code, trao đổi (nếu cần sửa) và bấm **Approve**.
-2. Sau khi tất cả comment đã được giải quyết (`Resolve conversation`) và có ít nhất **1 Approve**, bấm **Squash and merge**.
+2. Sau khi tất cả comment đã được giải quyết (`Resolve conversation`), toàn bộ CI xanh và có ít nhất **1 Approve**, bấm **Squash and merge**.
 3. GitHub sẽ **tự động xóa nhánh `feature/MC-12-...`** sau khi merge, và Jira sẽ **tự động chuyển `MC-12` sang `Done`**.
 
 ---
 
-## 5. Quy trình Release cuối Sprint (`develop` → `main`)
+## 5. Quy trình Release cuối Sprint (`develop` → `main`) & Bảo vệ nhánh (Branch Protection)
 1. Khi các task trong Sprint đã được merge vào `develop` và kiểm thử ổn định, trưởng nhóm tạo Pull Request từ **`develop` → `main`** (ví dụ tiêu đề: `Release Sprint 1`).
 2. Ít nhất 1 thành viên Approve (hoặc trưởng nhóm `HPhucTV` có quyền bypass trong trường hợp khẩn cấp sát giờ nộp).
 3. Chọn **Create a merge commit** để giữ lịch sử đồng bộ giữa `develop` và `main`.
+4. **Cấu hình bắt buộc trên GitHub (`Settings → Branches → Branch protection rules` cho `main` và `develop`):**
+   - Bật **Require a pull request before merging** (`>= 1` approval).
+   - Bật **Require status checks to pass before merging** và chọn bắt buộc:
+     - `Check Jira Key & PR Convention`
+     - `Backend Test & PostgreSQL 16 Migration`
+     - `Frontend Test & Build`
+     - `CI Quality Gate`
+   - Khi build hoặc test lỗi, GitHub sẽ tự động khóa nút Merge vào `main`/`develop`.
