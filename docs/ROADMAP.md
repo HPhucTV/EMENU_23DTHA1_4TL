@@ -116,27 +116,27 @@
 | [x] | `US-02` | ERD và migration CSDL | `EP-01` | — | `1.3.3.1` | High | 3 | Dev Fullstack | ERD trong repo (`docs/ERD.md`); Alembic tạo đủ 13 bảng Core trên CSDL trống; có constraint chống trùng bàn; `>= 1` review |
 | [ ] | `US-03` | Thiết kế Figma luồng chính | `EP-01` | — | `1.3.2.1` | High | 5 | PO/BA | Prototype trang chủ, thực đơn, đặt bàn, đặt món, cọc, chat, quản lý; dùng tốt mobile; PO duyệt |
 | [x] | `US-04` | Đăng ký tài khoản | `EP-01` | `FR-01` | `1.3.4.1` | High | 3 | Dev Fullstack | Email/SĐT không trùng; mật khẩu băm `bcrypt`; gửi email xác thực 1 lần; báo lỗi rõ từng trường (`MC-14`) |
-| [ ] | `US-05` | Đăng nhập và đăng xuất | `EP-01` | `FR-01` | `1.3.4.1` | High | 3 | Dev Fullstack | Điều hướng theo vai trò; sai `> 5` lần khóa `15p`; JWT có thời hạn; đăng xuất hủy phiên |
-| [ ] | `US-06` | Quên mật khẩu | `EP-01` | `FR-01` | `1.3.4.1` | Med | 2 | Dev Fullstack | Gửi link đặt lại có thời hạn, dùng `1` lần; mật khẩu mới lưu dạng băm |
-| [ ] | `US-07` | Phân quyền và tài khoản nhân viên | `EP-01` | `FR-01` | `1.3.4.2` | High | 5 | Dev Fullstack | 3 vai trò (Khách, NV, QL); ngoài quyền trả `403` + log; QL tạo/khóa/mở khóa tài khoản NV |
-| [ ] | `US-08` | CI bằng GitHub Actions | `EP-01` | — | `1.3.3.3` | Med | 2 | Dev Fullstack | PR kích hoạt build & test; hiển thị kết quả trên PR; lỗi build chặn merge `main` |
+| [x] | `US-05` | Đăng nhập và đăng xuất | `EP-01` | `FR-01` | `1.3.4.1` | High | 3 | Dev Fullstack | Đăng nhập Email/SĐT; điều hướng 3 vai trò; sai `5` lần khóa `15p`; JWT có thời hạn; đăng xuất hủy phiên (`MC-15`) |
+| [x] | `US-06` | Quên mật khẩu | `EP-01` | `FR-01` | `1.3.4.1` | Med | 2 | Dev Fullstack | Gửi link đặt lại có thời hạn (`15p`), dùng `1` lần (`SHA-256`); mật khẩu mới lưu băm `bcrypt` (`MC-16`) |
+| [x] | `US-07` | Phân quyền và tài khoản nhân viên | `EP-01` | `FR-01` | `1.3.4.2` | High | 5 | Dev Fullstack | 3 vai trò (`customer`, `staff`, `manager`); ngoài quyền trả `403` + audit log; QL tạo/khóa/mở khóa tài khoản NV (`MC-17`) |
+| [x] | `US-08` | CI bằng GitHub Actions | `EP-01` | — | `1.3.3.3` | Med | 2 | Dev Fullstack | PR kích hoạt build & test (`.github/workflows/ci.yml`: PG16 + Alembic + Pytest + Vitest + Vite build + `CI Quality Gate`); lỗi build chặn merge `main` (`MC-18`) |
 
 **Task song song Sprint 1:**
 - [x] `[PM]` Lưu Baseline MS Project (`M2`), lập DoR/DoD, Sổ rủi ro v1.0 và chốt Sandbox (`1.3.1.1–2`, `MC-70`) — *PM/SM* *(tệp [MS_PROJECT_BASELINE_M2.xml](MS_PROJECT_BASELINE_M2.xml), [BASELINE_M2_REPORT.md](BASELINE_M2_REPORT.md), [DOR_DOD_QUALITY.md](DOR_DOD_QUALITY.md), [RISK_REGISTER.md](RISK_REGISTER.md), [PAYMENT_EMAIL_SMS_RESEARCH.md](PAYMENT_EMAIL_SMS_RESEARCH.md))*
 - [x] `[AI]` Tạo `ai_models.py` (`knowledge_docs`, `chat_sessions`, `chat_messages`) & migration `alembic/*_ai_*`, không sửa `core_models.py` (`1.3.5.1`) — *AI Dev* *(tệp [ai_models.py](../backend/app/models/ai_models.py), [20261127_0001_ai_initial_tables.py](../backend/alembic/versions/20261127_0001_ai_initial_tables.py))*
-- [ ] `[AI]` Benchmark `>= 2` model Ollama trên `>= 10` câu tiếng Việt & dựng `OllamaClient` + `/api/v1/chat/health` (`1.3.5.2`) — *AI Dev*
+- [x] `[AI]` Benchmark `>= 2` model Ollama trên `>= 10` câu tiếng Việt & dựng `OllamaClient` + `/api/v1/chat/health` (`1.3.5.2`) — *AI Dev* *(tệp [ollama_client.py](../backend/app/ai/ollama_client.py), [chat_router.py](../backend/app/api/v1/chat_router.py), [BENCHMARK_REPORT.md](../ollama/BENCHMARK_REPORT.md))*
 
 ---
 
 ### Sprint 2 — Quản lý Thực đơn, Sơ đồ bàn & Lõi RAG Ollama
-- **Thời gian:** `30/11 – 06/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `57 SP`) \| **Mốc:** Demo Increment S2 \| **Trạng thái:** `Chưa bắt đầu`
+- **Thời gian:** `30/11 – 06/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `57 SP`) \| **Mốc:** Demo Increment S2 \| **Trạng thái:** `Đang thực hiện`
 - **Sprint Goal:** Khách xem/tìm thực đơn; Quản lý quản lý thực đơn & sơ đồ bàn kéo thả với dữ liệu mẫu ẩn danh; chốt phương án LLM (`US-15`) & dựng lõi RAG.
 - **Sản phẩm QLDA:** Cost Baseline & **EVM lần 1**; quyết định Make-or-Buy LLM (`US-15`); cập nhật Sổ rủi ro.
 
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
-| [ ] | `US-09` | Xem thực đơn | `EP-02` | `FR-02` | `1.5.3.1` | High | 3 | Dev Fullstack | Chỉ hiện món đang bán; món hết hiện `Tạm hết` & khóa thêm vào đơn; giá `VNĐ`; responsive |
-| [ ] | `US-10` | Tìm kiếm và lọc món | `EP-02` | `FR-02` | `1.5.3.1` | Med | 3 | Dev Fullstack | Tìm từ khóa; lọc danh mục, khoảng giá, nhãn món; không có kết quả gợi ý bỏ bớt lọc |
+| [x] | `US-09` | Xem thực đơn | `EP-02` | `FR-02` | `1.5.3.1` | High | 3 | Dev Fullstack | Chỉ hiện món đang bán; món hết hiện `Tạm hết` & khóa thêm vào đơn; giá `VNĐ`; khách vãng lai xem tốt trên mobile (`MC-19`) |
+| [x] | `US-10` | Tìm kiếm và lọc món | `EP-02` | `FR-02` | `1.5.3.1` | Med | 3 | Dev Fullstack | Tìm từ khóa có dấu/không dấu; lọc danh mục, khoảng giá VNĐ, nhãn món; không có kết quả thông báo & gợi ý bỏ bớt lọc (`MC-20`) |
 | [ ] | `US-11` | Quản lý danh mục và món | `EP-02` | `FR-03` | `1.5.3.2` | High | 5 | Dev Fullstack | Validate tên, giá `> 0`, ảnh; xóa mềm, không xóa món đã có đơn; đồng bộ ngay cho khách |
 | [ ] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán; lưu lịch sử giá; món hết không thêm được vào đơn |
 | [ ] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); chặn xóa/ngưng bàn có đơn tương lai |

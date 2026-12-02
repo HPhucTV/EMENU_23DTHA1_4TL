@@ -4,21 +4,21 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 27/11/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 02/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 1** *(đang triển khai `EP-01`, hướng tới mốc `M2` ngày `29/11/2026`)* |
-| **Mốc kế tiếp** | Hoàn tất kiểm chứng **`M2: Lưu Baseline MS Project (29/11/2026)`** (nộp `.mpp` + ảnh chụp) & hoàn tất `US-05`..`US-08`, benchmark Ollama |
-| **Tiến độ mã nguồn** | Đã hoàn tất **`US-01` (`MC-11` — merged)**, **`US-02` (`MC-13` — merged)**, **`US-04` (`MC-14` — merged)**, **`MC-70` (Baseline M2, DoR/DoD v1.0, Risk Register v1.0, chốt Sandbox — merged)** và **`[AI]` `ai_models.py` + Alembic migration nhánh `ai` (`1.3.5.1` — đủ `16/16` bảng CSDL)** |
-| **Hồ sơ & Tài liệu** | Đã có `AGENTS.md`, `docs/SYSTEM_SPEC.md`, `docs/ERD.md`, `docs/ROADMAP.md`, `docs/SESSION_LOG.md`, `docs/MS_PROJECT_BASELINE_M2.xml`, `docs/BASELINE_M2_REPORT.md`, `docs/DOR_DOD_QUALITY.md`, `docs/RISK_REGISTER.md`, `docs/PAYMENT_EMAIL_SMS_RESEARCH.md` (`MC-69`/`MC-70`), Chat Contract (`MC-68`) & bộ ảnh Figma (`PR #10`) |
-| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; mật khẩu băm `bcrypt` (cost `12`), token lưu `SHA-256`; **chốt VNPay Sandbox (chính) + MoMo Sandbox (dự phòng), Brevo + Mailpit (Email), SpeedSMS/eSMS `<= 200k` (`SMS_ENABLED`)** |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP`; Sprint 2 đã xong `US-09`, `US-10` = `6 SP`)* |
+| **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
+| **Tiến độ mã nguồn** | Sprint 1 (`US-01`..`US-08`) và `US-09` (`MC-19`) đã merge `develop`. Vừa hoàn tất **`US-10` (`MC-20`)**: Tìm kiếm từ khóa có dấu/không dấu, lọc danh mục, khoảng giá `VNĐ`, nhãn món (`GET /api/v1/menu/dishes?q=&category_id=&min_price=&max_price=&tag=`) và màn hình thông báo gợi ý bỏ bớt bộ lọc khi không có kết quả |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-10`) và `docs/SESSION_LOG.md` |
+| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
-1. **Môi trường Docker / PostgreSQL trên máy local**: Máy Windows hiện có sẵn `Node` và `Python 3.13.9` (đã dựng `backend/.venv`), nhưng Docker daemon / PostgreSQL 16 local chưa chạy khi kiểm thử. Khi đẩy lên GitHub/Staging, chạy `alembic upgrade heads` trên PostgreSQL 16 để kiểm chứng tích hợp thực tế.
-2. **Đầu việc kế tiếp trong Sprint 1**:
-   - `[FS]` Triển khai tiếp `US-05` (Đăng nhập/Đăng xuất bằng Email hoặc SĐT, cấp JWT, điều hướng 3 vai trò, khóa tạm 15 phút sau 5 lần sai), `US-06` (Quên mật khẩu), `US-07` (Phân quyền RBAC & quản lý tài khoản NV) và `US-08` (CI GitHub Actions).
-   - `[AI]` Push nhánh & mở PR cho task tạo `ai_models.py` & migration AI (`1.3.5.1`), sau đó benchmark `>= 2` model Ollama trên `>= 10` câu tiếng Việt & dựng `OllamaClient` + `/api/v1/chat/health` (`1.3.5.2`).
+1. **Đầu việc kế tiếp**:
+   - `[FS]` Mở PR `MC-19` (`US-09`) vào `develop`, sau đó triển khai tiếp **`US-10` (Tìm kiếm & lọc món)**, **`US-11` (Quản lý danh mục & món)**, **`US-12` (Tình trạng món & lịch sử giá)**, **`US-13`/`US-14` (Khu vực & sơ đồ bàn kéo thả)** và bổ sung seed khu vực/bàn vào `seed_core.py`.
+   - `[BA]` Hoàn tất nghiệm thu `US-03` & cung cấp bộ dữ liệu mẫu ẩn danh chuẩn hóa `>= 30–50` món (`US-16`).
+   - `[AI]` Chốt duyệt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
 
 ---
 
@@ -41,6 +41,139 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-02 11:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-20-us-10-tim-kiếm-va-lọc-mon` | Jira: `MC-20`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-20` lên `origin/develop` (`15351e3`) và triển khai **`[US-10]` Tìm kiếm và lọc món** (`FR-02`, `WBS 1.5.3.1`, Sprint 2, `3 SP`: tìm từ khóa, lọc danh mục/khoảng giá/nhãn món, thông báo và gợi ý bỏ bớt bộ lọc khi không có kết quả).
+- **Đã hoàn thành:**
+  - Mở rộng Back-end [menu_schemas.py](../backend/app/schemas/menu_schemas.py), [menu_service.py](../backend/app/services/menu_service.py) và [menu_router.py](../backend/app/api/v1/menu_router.py): bổ sung query params `q`, `min_price`, `max_price`, `tag` trên `GET /api/v1/menu/dishes`; chuẩn hóa tiếng Việt không dấu khi tìm kiếm; lọc khoảng giá bao gồm mốc biên (`>=` / `<=`) và kiểm tra `min_price <= max_price` (`400 INVALID_PRICE_RANGE`); trả kèm `available_tags` và `applied_filters`.
+  - Cập nhật Front-end [menu.ts](../frontend/src/types/menu.ts), [menuApi.ts](../frontend/src/services/menuApi.ts) và [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx): thêm ô tìm kiếm từ khóa (debounce `200ms`), dropdown `Khoảng giá` (`VNĐ`), bộ lọc nhãn món động, thanh tóm tắt bộ lọc đang bật và trạng thái rỗng `Không tìm thấy món phù hợp` kèm các nút gợi ý bỏ từng bộ lọc / `Xóa tất cả bộ lọc`.
+  - Bổ sung kiểm thử tự động trong [test_public_menu.py](../backend/tests/core/test_public_menu.py) & [MenuPage.test.tsx](../frontend/src/test/MenuPage.test.tsx); tick `[x]` `US-10` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Chuẩn hóa tìm kiếm tiếng Việt không phân biệt dấu và hoa/thường để khách gõ nhanh trên điện thoại vẫn ra đúng món.
+- **Vấn đề / Blocker:**
+  - Chờ review PR `MC-20` vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`38/38 passed`** (`26` test Core + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`16/16 passed`** (`6/6` file test); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-20-us-10-tim-kiếm-va-lọc-mon` và mở PR `[MC-20] [US-10] Tìm kiếm và lọc thực đơn theo từ khóa, danh mục, khoảng giá và nhãn món` vào `develop`.
+  2. Tiếp nhận phản hồi review (nếu có) và triển khai tiếp `US-11` (Quản lý danh mục và món), `US-12` (Tình trạng món & lịch sử giá).
+
+### [2026-12-02 09:24 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-19-us-09-xem-thực-dơn` | Jira: `MC-19`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-19` lên `origin/develop` (`72324d6`) và triển khai trọn vẹn **`[US-09]` Xem thực đơn** (`FR-02`, `WBS 1.5.3.1`, Sprint 2, `3 SP`: xem thực đơn theo danh mục kèm ảnh/mô tả/giá `VNĐ`, chỉ hiện món đang bán, món hết hiển thị `Tạm hết` và khóa thêm vào đơn, khách vãng lai xem tốt trên điện thoại).
+- **Đã hoàn thành:**
+  - Xây dựng Back-end API công khai (`FR-02`): [menu_schemas.py](../backend/app/schemas/menu_schemas.py), [menu_service.py](../backend/app/services/menu_service.py), [menu_router.py](../backend/app/api/v1/menu_router.py) và đăng ký vào [router.py](../backend/app/api/v1/router.py) với 3 endpoint không yêu cầu đăng nhập: `GET /api/v1/menu/categories`, `GET /api/v1/menu/dishes` (hỗ trợ `?category_id=`), `GET /api/v1/menu/dishes/{dish_id}`. Tự động ẩn món `discontinued`, món xóa mềm và danh mục xóa mềm; chuẩn hóa giá `VNĐ` (`185.000 ₫`) và cờ `can_add_to_order` (`false` khi `out_of_stock`).
+  - Khởi tạo script nạp thực đơn mẫu idempotent [seed_core.py](../backend/scripts/seed_core.py) (`6` danh mục, `18` món Vườn Phố gồm `15` món Đang bán, `2` món Tạm hết và `1` món Ngừng bán để kiểm chứng nghiệp vụ) và bổ sung lệnh chạy vào [README.md](../README.md).
+  - Xây dựng Front-end bám sát Figma (`02_thuc_don_va_dat_mon.png`): [menu.ts](../frontend/src/types/menu.ts), [menuApi.ts](../frontend/src/services/menuApi.ts), [DishCard.tsx](../frontend/src/components/DishCard.tsx), [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) và gắn route công khai `/menu` trong [App.tsx](../frontend/src/App.tsx) (tab danh mục cuộn ngang trên mobile, nhóm món theo danh mục, badge & khóa nút `Tạm hết`, modal chi tiết món, khay chọn món dự kiến "Bữa hẹn của bạn" sticky desktop + bottom bar drawer mobile).
+  - Viết bộ kiểm thử tự động [test_public_menu.py](../backend/tests/core/test_public_menu.py) & [MenuPage.test.tsx](../frontend/src/test/MenuPage.test.tsx); tick `[x]` `US-09` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dữ liệu khay món dự kiến lưu tạm `localStorage` (`emenu_draft_dishes_v1`) và tự đồng bộ loại bỏ món vừa chuyển `out_of_stock` từ API, chuẩn bị sẵn cầu nối cho `US-21` (Giỏ món đặt trước) mà không làm phá vỡ ranh giới `US-09`.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`37/37 passed`** (`25` test Core gồm `US-01`..`US-09` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`15/15 passed`** (`6/6` file test gồm `MenuPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-19-us-09-xem-thực-dơn` và mở PR `[MC-19] [US-09] Xem thực đơn công khai theo danh mục, hiển thị giá VNĐ và khóa món Tạm hết` vào `develop`.
+  2. Triển khai tiếp `US-10` (Tìm kiếm và lọc món), `US-11` (Quản lý danh mục và món), `US-12` (Tình trạng món & lịch sử giá).
+
+### [2026-11-29 10:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-18-us-08-ci-bằng-git-hub-actions` | Jira: `MC-18`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-18` lên `origin/develop` (`ed98443`) và triển khai trọn vẹn **`[US-08]` CI bằng GitHub Actions** (`WBS 1.3.3.3`: PR tự động kích hoạt build & test, hiển thị kết quả trực tiếp trên PR và chặn merge vào `main` khi build/test lỗi).
+- **Đã hoàn thành:**
+  - Tạo workflow [.github/workflows/ci.yml](../.github/workflows/ci.yml) kích hoạt trên `pull_request` và `push` vào `develop`, `main` (cùng `workflow_dispatch`), gồm 3 job hiển thị trên PR:
+    - `Backend Test & PostgreSQL 16 Migration`: chạy container `postgres:16-alpine` thật (`TZ=Asia/Ho_Chi_Minh`), chạy `alembic upgrade heads` → `downgrade base` → `upgrade heads`, kiểm chứng đủ `16` bảng và ràng buộc `btree_gist` (`ex_reservations_no_overlapping_table_slot`), gọi `/health` & `/api/v1/system/db-check`, sau đó chạy toàn bộ `pytest -v`.
+    - `Frontend Test & Build`: cài đặt bằng `npm ci` (Node `20`), chạy `npm test` (`vitest run`) và `npm run build` (`tsc -b && vite build`).
+    - `CI Quality Gate`: job chốt chất lượng phụ thuộc 2 job trên, trả lỗi (`exit 1`) để chặn merge nếu bất kỳ bước build hoặc test nào thất bại.
+  - Viết bộ kiểm thử [test_ci_workflow.py](../backend/tests/core/test_ci_workflow.py) xác minh cú pháp YAML và đầy đủ cấu hình trigger/job/PostgreSQL/build/test của `ci.yml` và `pr-check.yml`.
+  - Cập nhật [CONTRIBUTING.md](../CONTRIBUTING.md) và [README.md](../README.md) hướng dẫn chi tiết các bước bật Required Status Checks trên GitHub Branch Protection Rules cho `main` & `develop`; tick `[x]` `US-08` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dùng `POSTGRES_HOST_AUTH_METHOD: trust` cho container PostgreSQL 16 tạm thời trong GitHub Actions để không cần đặt mật khẩu cứng trong `ci.yml` (an toàn tuyệt đối trước GitGuardian).
+  - Cung cấp 1 job chốt `CI Quality Gate` bên cạnh các job chi tiết giúp cấu hình Branch Protection trên GitHub gọn và chặt chẽ.
+- **Vấn đề / Blocker:**
+  - Cần repo owner (`HPhucTV`) bật thêm Required Status Checks (`CI Quality Gate`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`) trong `Settings → Branches` của GitHub sau khi PR `MC-18` chạy lần đầu để khóa nút Merge vào `main`/`develop` khi build lỗi.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`34/34 passed`** (`22` test Core gồm `US-01`..`US-08` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`13/13 passed`**; `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-18-us-08-ci-bằng-git-hub-actions` và mở PR `[MC-18] [US-08] Thiết lập CI GitHub Actions build & test tự động cho Back-end và Front-end` vào `develop`.
+  2. Quan sát 3 job CI báo xanh trực tiếp trên PR #27, sau đó bật Required Status Checks cho `main` và `develop` và sẵn sàng mở Sprint 2 (`US-09`..`US-14`).
+
+### [2026-11-28 20:16 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-17-us-07-phan-quyền-va-tai-khoản-nhan-vien` | Jira: `MC-17`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-17` lên `origin/develop` (`6a7d03f`) và triển khai trọn vẹn **`[US-07]` Phân quyền và tài khoản nhân viên** (`FR-01`: 3 vai trò Khách hàng/Nhân viên/Quản lý, truy cập ngoài quyền trả `403` + audit log, Quản lý tạo/khóa/mở khóa tài khoản Nhân viên).
+- **Đã hoàn thành:**
+  - Mở rộng [deps.py](../backend/app/core/deps.py): bổ sung dependency factory `require_roles(*allowed_roles)` (`require_customer`, `require_staff_or_manager`, `require_manager`); khi truy cập ngoài quyền tự động ghi `ReservationAuditLog` (`action="rbac_access_denied"`, kèm `method`, `path`, `user_role`, `allowed_roles`) và trả về `HTTP 403 FORBIDDEN`.
+  - Xây dựng [user_schemas.py](../backend/app/schemas/user_schemas.py), [user_service.py](../backend/app/services/user_service.py), [users_router.py](../backend/app/api/v1/users_router.py) và gắn vào [router.py](../backend/app/api/v1/router.py): cung cấp `GET /api/v1/users/ops-overview` (`staff` & `manager`), `GET /api/v1/users/staff`, `POST /api/v1/users/staff`, `PATCH /api/v1/users/staff/{id}/lock`, `PATCH /api/v1/users/staff/{id}/unlock` và `GET /api/v1/users/audit-logs` (chỉ `manager`); khóa tài khoản chặn ngay cả token đang sống lẫn đăng nhập mới.
+  - Xây dựng [RoleProtectedRoute.tsx](../frontend/src/components/RoleProtectedRoute.tsx), [ForbiddenPage.tsx](../frontend/src/pages/ForbiddenPage.tsx), [StaffManagementPage.tsx](../frontend/src/pages/StaffManagementPage.tsx), [users.ts](../frontend/src/types/users.ts), [usersApi.ts](../frontend/src/services/usersApi.ts); lọc sidebar theo vai trò tại [OperationsLayout.tsx](../frontend/src/layouts/OperationsLayout.tsx) và bọc phân quyền route tại [App.tsx](../frontend/src/App.tsx).
+  - Viết bộ kiểm thử tự động [test_rbac_and_staff.py](../backend/tests/core/test_rbac_and_staff.py) & [StaffManagementAndRbac.test.tsx](../frontend/src/test/StaffManagementAndRbac.test.tsx); cập nhật [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Tài khoản nhân viên do Quản lý tạo được kích hoạt sẵn (`email_verified=True`, `is_active=True`); Quản lý không thể tự khóa tài khoản của chính mình; mọi hành động tạo/khóa/mở khóa và từ chối `403` đều ghi vào `reservation_audit_logs`.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`32/32 passed`** (`20` test Core gồm `US-01`, `US-02`, `US-04`, `US-05`, `US-06`, `US-07` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`13/13 passed`** (`HomePage`, `RegisterPage`, `LoginPage`, `ForgotResetPasswordPage`, `StaffManagementAndRbac`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-17-us-07-phan-quyền-va-tai-khoản-nhan-vien` và mở PR `[MC-17] [US-07] Phân quyền RBAC 3 vai trò và quản lý tài khoản nhân viên` vào `develop`.
+  2. Triển khai **`US-08` (CI bằng GitHub Actions)** để hoàn tất Sprint 1.
+
+### [2026-11-28 20:09 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-16-us-06-quen-mật-khẩu` | Jira: `MC-16`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-16` lên `origin/develop` (`92eafea`) và triển khai trọn vẹn **`[US-06]` Quên mật khẩu** (`FR-01`: gửi liên kết đặt lại có thời hạn, dùng `1` lần, mật khẩu mới lưu dạng băm `bcrypt`).
+- **Đã hoàn thành:**
+  - Mở rộng [email_service.py](../backend/app/services/email_service.py), [config.py](../backend/app/core/config.py) và [.env.example](../backend/.env.example): thêm cấu hình `PASSWORD_RESET_EXPIRE_MINUTES=15`, tách helper tạo mẫu HTML email chung `_build_action_email_html` và hàm `send_password_reset_email`.
+  - Mở rộng [auth_schemas.py](../backend/app/schemas/auth_schemas.py), [auth_service.py](../backend/app/services/auth_service.py) và [auth_router.py](../backend/app/api/v1/auth_router.py): hợp nhất logic validate email/độ mạnh mật khẩu và kiểm tra token một lần dùng chung; cung cấp `POST /api/v1/auth/forgot-password` (vô hiệu token cũ, tạo token `SHA-256` hạn `15 phút`, trả thông báo trung lập tránh lộ email), `GET /api/v1/auth/reset-password/validate` và `POST /api/v1/auth/reset-password` (băm `bcrypt`, khóa token đã dùng, xóa trạng thái tạm khóa `failed_login_attempts`/`locked_until`, ghi audit log).
+  - Xây dựng [ForgotPasswordPage.tsx](../frontend/src/pages/ForgotPasswordPage.tsx), [ResetPasswordPage.tsx](../frontend/src/pages/ResetPasswordPage.tsx), cập nhật [auth.ts](../frontend/src/types/auth.ts), [authApi.ts](../frontend/src/services/authApi.ts) và [App.tsx](../frontend/src/App.tsx).
+  - Viết kiểm thử tự động [test_auth_reset_password.py](../backend/tests/core/test_auth_reset_password.py) & [ForgotResetPasswordPage.test.tsx](../frontend/src/test/ForgotResetPasswordPage.test.tsx); cập nhật [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Liên kết đặt lại mật khẩu có thời hạn `15 phút`, thu hồi mọi token `password_reset` chưa dùng trước đó khi cấp mới hoặc đặt lại xong, đồng thời xóa khóa tạm thời (`locked_until`) để người dùng đăng nhập lại ngay với mật khẩu mới.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`30/30 passed`** (`18` test Core gồm `US-01`, `US-02`, `US-04`, `US-05`, `US-06` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`11/11 passed`** (`HomePage`, `RegisterPage`, `LoginPage`, `ForgotResetPasswordPage`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-16-us-06-quen-mật-khẩu` và mở PR `[MC-16] [US-06] Quên mật khẩu và đặt lại mật khẩu qua email một lần` vào `develop`.
+  2. Triển khai tiếp `US-07` (Phân quyền RBAC 3 vai trò & quản lý tài khoản nhân viên) và `US-08` (CI bằng GitHub Actions).
+
+### [2026-11-28 19:38 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-15-us-05-dang-nhập-va-dang-xuất` | Jira: `MC-15`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-15` lên `origin/develop` (`a6c2b2d`) và triển khai trọn vẹn **`[US-05]` Đăng nhập và đăng xuất** (`FR-01`: đăng nhập Email/SĐT, điều hướng 3 vai trò, khóa tạm `15 phút` sau `5` lần sai mật khẩu, JWT có thời hạn, đăng xuất hủy phiên).
+- **Đã hoàn thành:**
+  - Bổ sung [.gitguardian.yaml](../.gitguardian.yaml) ở thư mục gốc và chuẩn hóa dữ liệu giả lập kiểm thử để không phát sinh cảnh báo nhầm của GitGuardian trên PR.
+  - Mở rộng [security.py](../backend/app/core/security.py) và tạo [deps.py](../backend/app/core/deps.py): phát hành & xác thực JWT `HS256` (`PyJWT`, đảm bảo khóa ký `>= 32 bytes` chuẩn RFC 7518), gắn `exp` (`60 phút` mặc định hoặc `7 ngày` khi chọn `Ghi nhớ đăng nhập`) và thu hồi `jti` bền vững qua `reservation_audit_logs` khi đăng xuất.
+  - Mở rộng [auth_schemas.py](../backend/app/schemas/auth_schemas.py), [auth_service.py](../backend/app/services/auth_service.py), [auth_router.py](../backend/app/api/v1/auth_router.py): cung cấp `POST /api/v1/auth/login` (nhận Email hoặc SĐT Việt Nam, trả `redirect_path` theo vai trò `customer -> /`, `staff -> /ops/reservations`, `manager -> /ops`; đếm lần sai và khóa `423 ACCOUNT_LOCKED` trong `15 phút` khi chạm `5` lần sai, tự mở khóa & reset bộ đếm sau `15 phút`), `GET /api/v1/auth/me` và `POST /api/v1/auth/logout`.
+  - Xây dựng [AuthContext.tsx](../frontend/src/context/AuthContext.tsx), cập nhật [http.ts](../frontend/src/lib/http.ts), [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx), [OperationsLayout.tsx](../frontend/src/layouts/OperationsLayout.tsx) và màn hình [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) bám sát Figma (`10_dang_nhap.png` & `12_dang_nhap_dien_thoai.png`).
+  - Viết bộ kiểm thử tự động [test_auth_login.py](../backend/tests/core/test_auth_login.py) & [LoginPage.test.tsx](../frontend/src/test/LoginPage.test.tsx); cập nhật [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Hủy phiên đăng xuất ở cả 2 lớp: xóa session + Bearer token phía trình duyệt và thu hồi `jti` phía server (bộ nhớ đệm + bản ghi `auth_logout` trong `reservation_audit_logs`) để token cũ không thể tái sử dụng kể cả khi server khởi động lại.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`28/28 passed`** (`16` test Core gồm `US-01`, `US-02`, `US-04`, `US-05` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`8/8 passed`** (`HomePage`, `RegisterPage`, `LoginPage`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-15-us-05-dang-nhập-va-dang-xuất` và mở PR `[MC-15] [US-05] Đăng nhập Email/SĐT, điều hướng vai trò, khóa 15p và đăng xuất hủy phiên` vào `develop`.
+  2. Triển khai tiếp `US-06` (Quên mật khẩu), `US-07` (Phân quyền RBAC & tài khoản nhân viên) và `US-08` (CI GitHub Actions).
+
+### [2026-11-27 21:42 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | WBS: `1.3.5.2`
+- **Mục tiêu phiên:** Benchmark `>= 2` model Ollama trên `>= 10` câu tiếng Việt, xây dựng `OllamaClient` bất đồng bộ và mở endpoint `GET /api/v1/chat/health` theo phân vùng Zero File-Overlap.
+- **Đã hoàn thành:**
+  - Xây dựng module `backend/app/ai/`: [config.py](../backend/app/ai/config.py) (`AISettings`), [schemas.py](../backend/app/ai/schemas.py) (`ChatHealthResponse`, `LoadedModelMemory`), [ollama_client.py](../backend/app/ai/ollama_client.py) (`OllamaClient`, fallback model tự động khi HTTP 404, chuẩn hóa `OllamaTimeoutError`/`OllamaUnavailableError`), và [__init__.py](../backend/app/ai/__init__.py).
+  - Xây dựng [chat_router.py](../backend/app/api/v1/chat_router.py) mở `GET /api/v1/chat/health` (tự động gắn vào `/api/v1` qua `router.py` không cần sửa file Core), trả `200 OK` khi Ollama sẵn sàng hoặc `503` kèm `is_fallback: true` khi gián đoạn/thiếu model.
+  - Thiết lập bộ `12` câu tiếng Việt 7 nhóm tại [benchmark_prompts.json](../ollama/benchmark_prompts.json), viết script đo tự động [run_benchmark.py](../ollama/run_benchmark.py), chạy đo thực tế trên `Ollama 0.40.18` (100% CPU, 16 GB RAM) cho 3 model và tổng hợp kết quả tại [benchmark_results.json](../ollama/benchmark_results.json) & [BENCHMARK_REPORT.md](../ollama/BENCHMARK_REPORT.md):
+    - `gemma3:4b`: `2754.96 MB` RAM, `13.54 tok/s`, trung bình `12.40 s`, thuần tiếng Việt `100%`, đạt `10/12` (`83.33%`; lộ prompt injection ở `Q11` nếu chưa có lớp Guardrails backend).
+    - `llama3.1:8b`: `5325.81 MB` RAM, `7.09 tok/s`, trung bình `9.06 s`, thuần tiếng Việt `100%`, đạt `11/12` (`91.67%`).
+    - `qwen2.5:7b`: `4835.05 MB` RAM, `8.01 tok/s`, trung bình `8.62 s`, thuần tiếng Việt `100%` (không lẫn CJK khi có system prompt chặt), đạt `12/12` (`100%`).
+  - Viết bộ kiểm thử [test_ollama_client_and_health.py](../backend/tests/ai/test_ollama_client_and_health.py) và tick `[x]` task `1.3.5.2` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Giữ mặc định `OLLAMA_MODEL=gemma3:4b` (nhẹ `2.69 GiB` RAM, tốc độ sinh token cao nhất) + `OLLAMA_FALLBACK_MODEL=llama3.1:8b`, đồng thời cung cấp đầy đủ số liệu cả `qwen2.5:7b` để PO/PM duyệt chốt chính thức tại Spike `US-15` (Sprint 2).
+  - Bắt buộc tách lớp `guardrails.py` ở Sprint 3 để chặn prompt injection/dị ứng/ngoài phạm vi bằng rule trước khi gọi LLM nhỏ.
+- **Vấn đề / Blocker:**
+  - Không có blocker; chạy thực tế trên CPU không có GPU rời nên lượt đầu chưa cache KV mất `15–26s`, cần giữ `keep_alive` và rút gọn system prompt khi vào Sprint 2–5 để đạt KPI `<= 5s`.
+- **Kiểm thử đã chạy:**
+  - Kiểm chứng trực tiếp `GET /api/v1/chat/health` với `ollama.exe serve` thật đang chạy → HTTP `200 OK` (`status="ok"`, `active_model="gemma3:4b"`, `is_fallback=false`).
+  - Back-end `pytest -v` (`tests/core/` + `tests/ai/`): đạt 100%.
+- **Bước tiếp theo:**
+  1. AI Dev tạo nhánh từ `develop` gắn mã Jira `MC-<số>`, commit và push lên GitHub để mở PR vào `develop`.
+  2. Sang Sprint 2: trình bày [BENCHMARK_REPORT.md](../ollama/BENCHMARK_REPORT.md) để PO & PM chốt model (`US-15`), sau đó dựng `rag_retriever.py`, `prompts.py` và `seed_ai.py`.
 
 ### [2026-11-27 17:45 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | WBS: `1.3.5.1`
 - **Mục tiêu phiên:** Tạo `backend/app/models/ai_models.py` (`knowledge_docs`, `chat_sessions`, `chat_messages`) và Alembic migration nhánh `ai`, tuân thủ tuyệt đối Zero File-Overlap (không sửa `core_models.py` hay `alembic/env.py`).
