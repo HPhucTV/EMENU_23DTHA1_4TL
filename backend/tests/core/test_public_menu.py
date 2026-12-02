@@ -295,24 +295,33 @@ def test_search_and_filter_dishes_by_keyword_price_range_and_tag(
             for item in tag_data["items"]
         )
 
-        # 3. Lọc theo khoảng giá (100.000 - 200.000 VNĐ) kết hợp nhãn Đặc sản
+        # 3. Lọc theo khoảng giá bao gồm đúng mốc biên (145.000 - 185.000 VNĐ) kết hợp nhãn Đặc sản
         combo_resp = client.get(
             "/api/v1/menu/dishes",
             params={
-                "min_price": 100000,
-                "max_price": 200000,
+                "min_price": 145000,
+                "max_price": 185000,
                 "tag": "Đặc sản",
             },
         )
         assert combo_resp.status_code == 200
         combo_data = combo_resp.json()
-        assert combo_data["total_dishes"] >= 1
+        combo_codes = {item["code"] for item in combo_data["items"]}
+        assert {"VP-KV01", "VP-MC01"}.issubset(combo_codes)
         assert all(
-            100000 < item["price_vnd"] < 200000 for item in combo_data["items"]
+            145000 <= item["price_vnd"] <= 185000 for item in combo_data["items"]
         )
         assert combo_data["applied_filters"]["active_filter_count"] == 2
 
-        # 4. Không có kết quả khớp bộ lọc
+        # 4. Khoảng giá ngược (min_price > max_price) trả về 400 INVALID_PRICE_RANGE
+        invalid_range_resp = client.get(
+            "/api/v1/menu/dishes",
+            params={"min_price": 250000, "max_price": 100000},
+        )
+        assert invalid_range_resp.status_code == 400
+        assert invalid_range_resp.json()["code"] == "INVALID_PRICE_RANGE"
+
+        # 5. Không có kết quả khớp bộ lọc
         empty_resp = client.get(
             "/api/v1/menu/dishes",
             params={"q": "sushi ca hoi", "tag": "Chay"},
