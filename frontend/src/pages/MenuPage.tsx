@@ -11,6 +11,33 @@ const DRAFT_DISHES_STORAGE_KEY = 'emenu_draft_dishes_v1';
 const MAX_DISH_QUANTITY = 20;
 const DEPOSIT_RATIO = 0.3;
 
+type PriceRangeKey = 'all' | 'under_100' | '100_200' | '200_300' | 'over_300';
+
+interface PriceRangeOption {
+  key: PriceRangeKey;
+  label: string;
+  minPrice?: number;
+  maxPrice?: number;
+}
+
+const PRICE_RANGE_OPTIONS: PriceRangeOption[] = [
+  { key: 'all', label: 'Tất cả mức giá' },
+  { key: 'under_100', label: 'Dưới 100.000 ₫', maxPrice: 100_000 },
+  {
+    key: '100_200',
+    label: '100.000 ₫ – 200.000 ₫',
+    minPrice: 100_000,
+    maxPrice: 200_000,
+  },
+  {
+    key: '200_300',
+    label: '200.000 ₫ – 300.000 ₫',
+    minPrice: 200_000,
+    maxPrice: 300_000,
+  },
+  { key: 'over_300', label: 'Trên 300.000 ₫', minPrice: 300_000 },
+];
+
 function loadStoredDraftDishes(): Record<number, DraftSelectedDish> {
   if (typeof window === 'undefined') {
     return {};
@@ -68,18 +95,63 @@ function saveDraftDishes(draftMap: Record<number, DraftSelectedDish>): void {
 
 export function MenuPage() {
   const { isAuthenticated } = useAuth();
+  const [searchInput, setSearchInput] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
     null,
   );
+  const [priceRangeKey, setPriceRangeKey] = useState<PriceRangeKey>('all');
+  const [selectedTag, setSelectedTag] = useState<string | null>(null);
+
   const [draftDishes, setDraftDishes] = useState<
     Record<number, DraftSelectedDish>
   >(() => loadStoredDraftDishes());
   const [detailDish, setDetailDish] = useState<PublicDishItem | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
 
+  // Debounce ô tìm kiếm để giảm số lần gọi API khi khách đang gõ
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(searchInput.trim());
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  const activePriceOption = useMemo(
+    () =>
+      PRICE_RANGE_OPTIONS.find((opt) => opt.key === priceRangeKey) ??
+      PRICE_RANGE_OPTIONS[0],
+    [priceRangeKey],
+  );
+
+  const queryFilters = useMemo(
+    () => ({
+      q: debouncedSearch || null,
+      category_id: selectedCategoryId,
+      min_price: activePriceOption.minPrice ?? null,
+      max_price: activePriceOption.maxPrice ?? null,
+      tag: selectedTag,
+    }),
+    [debouncedSearch, selectedCategoryId, activePriceOption, selectedTag],
+  );
+
+  const hasActiveFilters = Boolean(
+    debouncedSearch ||
+      selectedCategoryId !== null ||
+      priceRangeKey !== 'all' ||
+      selectedTag,
+  );
+
   const menuQuery = useQuery({
-    queryKey: ['public-menu', selectedCategoryId],
-    queryFn: () => fetchPublicMenu(selectedCategoryId),
+    queryKey: [
+      'public-menu',
+      queryFilters.q,
+      queryFilters.category_id,
+      queryFilters.min_price,
+      queryFilters.max_price,
+      queryFilters.tag,
+    ],
+    queryFn: () => fetchPublicMenu(queryFilters),
     retry: 1,
   });
 
@@ -111,8 +183,7 @@ export function MenuPage() {
           } else {
             next[id] = entry;
           }
-        } else if (selectedCategoryId === null) {
-          // Đang xem toàn bộ thực đơn mà món không còn -> gỡ khỏi khay
+        } else if (!hasActiveFilters) {
           changed = true;
         } else {
           next[id] = entry;
@@ -120,7 +191,7 @@ export function MenuPage() {
       }
       return changed ? next : prev;
     });
-  }, [menuData, selectedCategoryId]);
+  }, [menuData, hasActiveFilters]);
 
   useEffect(() => {
     saveDraftDishes(draftDishes);
@@ -140,7 +211,6 @@ export function MenuPage() {
   }, [detailDish]);
 
   const handleAddDish = (dish: PublicDishItem) => {
-    // Khóa cứng nghiệp vụ FR-02: món Tạm hết không thêm được vào đơn
     if (!dish.can_add_to_order || dish.status !== 'available') {
       return;
     }
@@ -184,6 +254,24 @@ export function MenuPage() {
     setDraftDishes({});
     setMobileCartOpen(false);
   };
+
+  const handleResetAllFilters = () => {
+    setSearchInput('');
+    setDebouncedSearch('');
+    setSelectedCategoryId(null);
+    setPriceRangeKey('all');
+    setSelectedTag(null);
+  };
+
+  const selectedCategoryName = useMemo(() => {
+    if (selectedCategoryId === null || !menuData) {
+      return null;
+    }
+    return (
+      menuData.categories.find((cat) => cat.id === selectedCategoryId)?.name ??
+      null
+    );
+  }, [selectedCategoryId, menuData]);
 
   const selectedEntries = useMemo(
     () => Object.values(draftDishes),
@@ -231,12 +319,11 @@ export function MenuPage() {
       if (!activeCategory) {
         return [];
       }
-      return [
-        {
-          category: activeCategory,
-          dishes: itemsByCategory.get(activeCategory.id) ?? [],
-        },
-      ];
+      const dishes = itemsByCategory.get(activeCategory.id) ?? [];
+      if (dishes.length === 0) {
+        return [];
+      }
+      return [{ category: activeCategory, dishes }];
     }
 
     return menuData.categories
@@ -292,7 +379,7 @@ export function MenuPage() {
               >
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium text-stone-800">
-                    <span className="text-brand font-semibold">
+                    <span className="font-semibold text-brand">
                       {quantity} ×
                     </span>{' '}
                     {dish.name}
@@ -378,7 +465,7 @@ export function MenuPage() {
           aria-label="Điều hướng phân cấp"
           className="text-xs font-medium uppercase tracking-[0.16em] text-stone-500"
         >
-          <Link to="/" className="hover:text-brand transition-colors">
+          <Link to="/" className="transition-colors hover:text-brand">
             Trang chủ
           </Link>
           <span className="mx-2 text-stone-400">/</span>
@@ -415,15 +502,72 @@ export function MenuPage() {
           )}
         </header>
 
-        {/* Bố cục 2 cột trên Desktop (Trái: Danh mục + Lưới món, Phải: Bữa hẹn của bạn) */}
+        {/* Bố cục 2 cột trên Desktop (Trái: Tìm kiếm, Lọc, Lưới món; Phải: Bữa hẹn của bạn) */}
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">
-          {/* Cột chính: Danh mục & Thẻ món */}
-          <div className="space-y-7 lg:col-span-8">
+          {/* Cột chính */}
+          <div className="space-y-5 lg:col-span-8">
+            {/* Thanh tìm kiếm từ khóa + chọn khoảng giá (US-10) */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-12">
+              <div className="relative sm:col-span-8">
+                <label htmlFor="menu-search-input" className="sr-only">
+                  Tìm kiếm món ăn theo từ khóa
+                </label>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-stone-400"
+                >
+                  🔍
+                </span>
+                <input
+                  id="menu-search-input"
+                  type="search"
+                  value={searchInput}
+                  onChange={(event) => setSearchInput(event.target.value)}
+                  placeholder="Tìm tên món, nguyên liệu..."
+                  className="w-full rounded-xl border border-stone-200/90 bg-white py-2.5 pl-10 pr-10 text-sm text-stone-900 placeholder:text-stone-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                />
+                {searchInput && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchInput('');
+                      setDebouncedSearch('');
+                    }}
+                    aria-label="Xóa từ khóa tìm kiếm"
+                    className="absolute inset-y-0 right-2.5 flex items-center rounded-md px-1.5 text-xs text-stone-400 hover:text-stone-700"
+                  >
+                    ✕
+                  </button>
+                )}
+              </div>
+
+              <div className="sm:col-span-4">
+                <label htmlFor="menu-price-filter" className="sr-only">
+                  Lọc theo khoảng giá VNĐ
+                </label>
+                <select
+                  id="menu-price-filter"
+                  aria-label="Khoảng giá"
+                  value={priceRangeKey}
+                  onChange={(event) =>
+                    setPriceRangeKey(event.target.value as PriceRangeKey)
+                  }
+                  className="w-full rounded-xl border border-stone-200/90 bg-brand-soft/75 px-3.5 py-2.5 text-sm font-medium text-stone-800 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/15"
+                >
+                  {PRICE_RANGE_OPTIONS.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {option.key === 'all' ? 'Khoảng giá' : option.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
             {/* Thanh chọn danh mục responsive (cuộn ngang mượt trên điện thoại) */}
             <div
               role="tablist"
               aria-label="Danh mục thực đơn"
-              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+              className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
             >
               <button
                 type="button"
@@ -478,6 +622,129 @@ export function MenuPage() {
               })}
             </div>
 
+            {/* Bộ lọc theo nhãn món (US-10) */}
+            {menuData && menuData.available_tags.length > 0 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-medium text-stone-500">
+                    Lọc theo nhãn món:
+                  </span>
+                  {selectedTag && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTag(null)}
+                      className="text-xs font-medium text-brand hover:underline"
+                    >
+                      Bỏ lọc nhãn
+                    </button>
+                  )}
+                </div>
+                <div
+                  role="group"
+                  aria-label="Lọc theo nhãn món"
+                  className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={selectedTag === null}
+                    onClick={() => setSelectedTag(null)}
+                    className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                      selectedTag === null
+                        ? 'border-brand bg-brand/10 text-brand'
+                        : 'border-stone-200 bg-white text-stone-600 hover:border-brand/40 hover:text-brand'
+                    }`}
+                  >
+                    Tất cả nhãn
+                  </button>
+                  {menuData.available_tags.map((tag) => {
+                    const isTagActive = selectedTag === tag;
+                    return (
+                      <button
+                        key={tag}
+                        type="button"
+                        aria-pressed={isTagActive}
+                        onClick={() =>
+                          setSelectedTag(isTagActive ? null : tag)
+                        }
+                        className={`shrink-0 rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                          isTagActive
+                            ? 'border-brand bg-brand text-white'
+                            : 'border-stone-200 bg-white text-stone-600 hover:border-brand/40 hover:text-brand'
+                        }`}
+                      >
+                        {tag}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Tóm tắt bộ lọc đang bật để khách gỡ nhanh từng điều kiện */}
+            {hasActiveFilters && (
+              <div
+                aria-label="Bộ lọc đang áp dụng"
+                className="flex flex-wrap items-center gap-2 rounded-xl border border-stone-200/80 bg-white/80 px-3.5 py-2.5 text-xs"
+              >
+                <span className="font-medium text-stone-500">Đang lọc:</span>
+
+                {debouncedSearch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchInput('');
+                      setDebouncedSearch('');
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 font-medium text-brand hover:bg-brand-muted"
+                  >
+                    <span>Từ khóa: &ldquo;{debouncedSearch}&rdquo;</span>
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                )}
+
+                {selectedCategoryName && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategoryId(null)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 font-medium text-brand hover:bg-brand-muted"
+                  >
+                    <span>Danh mục: {selectedCategoryName}</span>
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                )}
+
+                {priceRangeKey !== 'all' && (
+                  <button
+                    type="button"
+                    onClick={() => setPriceRangeKey('all')}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 font-medium text-brand hover:bg-brand-muted"
+                  >
+                    <span>Giá: {activePriceOption.label}</span>
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                )}
+
+                {selectedTag && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedTag(null)}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-2.5 py-1 font-medium text-brand hover:bg-brand-muted"
+                  >
+                    <span>Nhãn: {selectedTag}</span>
+                    <span aria-hidden="true">✕</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={handleResetAllFilters}
+                  className="ml-auto font-semibold text-cancel-text hover:underline"
+                >
+                  Xóa tất cả bộ lọc
+                </button>
+              </div>
+            )}
+
             {/* Trạng thái đang tải */}
             {menuQuery.isLoading && (
               <div
@@ -519,36 +786,95 @@ export function MenuPage() {
                 <button
                   type="button"
                   onClick={() => menuQuery.refetch()}
-                  className="mt-4 inline-flex items-center rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark transition-colors"
+                  className="mt-4 inline-flex items-center rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-dark"
                 >
                   Thử tải lại thực đơn
                 </button>
               </div>
             )}
 
-            {/* Danh sách món ăn nhóm theo danh mục */}
+            {/* Danh sách món ăn hoặc thông báo không có kết quả kèm gợi ý bỏ bớt bộ lọc */}
             {!menuQuery.isLoading && !menuQuery.isError && menuData && (
               <>
                 {groupedSections.length === 0 ? (
-                  <div className="rounded-2xl border border-stone-200/80 bg-white p-8 text-center">
-                    <p className="font-serif text-2xl font-semibold text-brand">
-                      Thực đơn đang được cập nhật
-                    </p>
-                    <p className="mt-2 text-sm text-stone-600">
-                      Hiện chưa có món nào đang phục vụ trong danh mục này. Vui lòng chọn danh mục khác hoặc quay lại sau.
-                    </p>
-                    {selectedCategoryId !== null && (
-                      <button
-                        type="button"
-                        onClick={() => setSelectedCategoryId(null)}
-                        className="mt-4 inline-flex items-center rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark"
-                      >
-                        Xem tất cả danh mục
-                      </button>
+                  <div
+                    role="status"
+                    className="rounded-2xl border border-stone-200/80 bg-white p-8 text-center"
+                  >
+                    {hasActiveFilters ? (
+                      <>
+                        <p className="font-serif text-2xl font-semibold text-brand">
+                          Không tìm thấy món phù hợp
+                        </p>
+                        <p className="mx-auto mt-2 max-w-md text-sm text-stone-600">
+                          Không có món nào khớp với tổ hợp tìm kiếm hiện tại. Bạn có thể bỏ bớt bộ lọc bên dưới để xem thêm món ngon của Vườn Phố:
+                        </p>
+
+                        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
+                          {debouncedSearch && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSearchInput('');
+                                setDebouncedSearch('');
+                              }}
+                              className="rounded-lg border border-stone-200 bg-cream px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-brand hover:text-brand"
+                            >
+                              Bỏ từ khóa &ldquo;{debouncedSearch}&rdquo;
+                            </button>
+                          )}
+                          {priceRangeKey !== 'all' && (
+                            <button
+                              type="button"
+                              onClick={() => setPriceRangeKey('all')}
+                              className="rounded-lg border border-stone-200 bg-cream px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-brand hover:text-brand"
+                            >
+                              Bỏ lọc khoảng giá
+                            </button>
+                          )}
+                          {selectedTag && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedTag(null)}
+                              className="rounded-lg border border-stone-200 bg-cream px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-brand hover:text-brand"
+                            >
+                              Bỏ nhãn &ldquo;{selectedTag}&rdquo;
+                            </button>
+                          )}
+                          {selectedCategoryId !== null && (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedCategoryId(null)}
+                              className="rounded-lg border border-stone-200 bg-cream px-3 py-1.5 text-xs font-medium text-stone-700 hover:border-brand hover:text-brand"
+                            >
+                              Xem tất cả danh mục
+                            </button>
+                          )}
+                        </div>
+
+                        <div className="mt-5">
+                          <button
+                            type="button"
+                            onClick={handleResetAllFilters}
+                            className="inline-flex items-center rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+                          >
+                            Xóa tất cả bộ lọc
+                          </button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-serif text-2xl font-semibold text-brand">
+                          Thực đơn đang được cập nhật
+                        </p>
+                        <p className="mt-2 text-sm text-stone-600">
+                          Hiện chưa có món nào đang phục vụ. Vui lòng quay lại sau.
+                        </p>
+                      </>
                     )}
                   </div>
                 ) : (
-                  <div className="space-y-9">
+                  <div className="space-y-9 pt-1">
                     {groupedSections.map(({ category, dishes }) => (
                       <section
                         key={category.id}
@@ -625,7 +951,7 @@ export function MenuPage() {
           <button
             type="button"
             onClick={() => setMobileCartOpen(true)}
-            className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
+            className="rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
           >
             {totalSelectedCount > 0
               ? `Xem bữa hẹn (${totalSelectedCount})`
@@ -769,7 +1095,7 @@ export function MenuPage() {
                       handleAddDish(detailDish);
                       setDetailDish(null);
                     }}
-                    className="rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
+                    className="rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
                   >
                     + Thêm vào đơn
                   </button>

@@ -1,4 +1,4 @@
-"""Pydantic schemas cho phân hệ Xem thực đơn công khai (FR-02 — US-09)."""
+"""Pydantic schemas cho phân hệ Xem, tìm kiếm và lọc thực đơn công khai (FR-02 — US-09, US-10)."""
 
 from typing import Literal
 
@@ -50,6 +50,17 @@ class PublicDishItem(BaseModel):
     )
 
 
+class AppliedMenuFilters(BaseModel):
+    """Tổng hợp các bộ lọc thực đơn đang được áp dụng (US-10)."""
+
+    q: str | None = None
+    category_id: int | None = None
+    min_price: int | None = None
+    max_price: int | None = None
+    tag: str | None = None
+    active_filter_count: int = 0
+
+
 class PublicMenuCategoriesResponse(BaseModel):
     """Phản hồi danh sách danh mục thực đơn công khai."""
 
@@ -60,12 +71,14 @@ class PublicMenuCategoriesResponse(BaseModel):
 
 
 class PublicMenuResponse(BaseModel):
-    """Phản hồi tổng hợp thực đơn công khai theo danh mục (US-09)."""
+    """Phản hồi tổng hợp thực đơn công khai có hỗ trợ tìm kiếm & lọc (US-09, US-10)."""
 
     currency: Literal["VND"] = "VND"
     timezone: str = "Asia/Ho_Chi_Minh"
     selected_category_id: int | None = None
     categories: list[MenuCategorySummary]
+    available_tags: list[str] = Field(default_factory=list)
+    applied_filters: AppliedMenuFilters = Field(default_factory=AppliedMenuFilters)
     total_dishes: int
     available_dishes: int
     out_of_stock_dishes: int

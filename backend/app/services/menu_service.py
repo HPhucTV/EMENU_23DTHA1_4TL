@@ -1,4 +1,6 @@
-"""Nghiệp vụ truy xuất thực đơn công khai theo danh mục (FR-02 — US-09)."""
+"""Nghiệp vụ truy xuất, tìm kiếm và lọc thực đơn công khai (FR-02 — US-09, US-10)."""
+
+import unicodedata
 
 from sqlalchemy import case, select
 from sqlalchemy.orm import Session, joinedload
@@ -7,6 +9,7 @@ from app.core.config import get_settings
 from app.core.timezone import format_vnd
 from app.models.core_models import Category, Dish
 from app.schemas.menu_schemas import (
+    AppliedMenuFilters,
     MenuCategorySummary,
     PublicDishItem,
     PublicDishStatus,
@@ -40,6 +43,16 @@ def _normalize_tags(raw_tags: object) -> list[str]:
     if not isinstance(raw_tags, list):
         return []
     return [str(tag).strip() for tag in raw_tags if str(tag).strip()]
+
+
+def _normalize_search_text(value: str) -> str:
+    """Chuẩn hóa chuỗi tiếng Việt về chữ thường không dấu để tìm kiếm thân thiện."""
+    lowered = value.strip().lower().replace("đ", "d")
+    decomposed = unicodedata.normalize("NFD", lowered)
+    without_marks = "".join(
+        ch for ch in decomposed if unicodedata.category(ch) != "Mn"
+    )
+    return " ".join(without_marks.split())
 
 
 def _to_public_dish_item(dish: Dish) -> PublicDishItem:
@@ -111,6 +124,48 @@ def _fetch_public_categories_with_counts(db: Session) -> list[MenuCategorySummar
     return summaries
 
 
+def _collect_available_tags(db: Session) -> list[str]:
+    """Thu thập toàn bộ nhãn món công khai duy nhất để hiển thị bộ lọc nhãn."""
+    raw_tag_lists = db.scalars(
+        select(Dish.tags)
+        .join(Category, Dish.category_id == Category.id)
+        .where(
+            Category.is_deleted.is_(False),
+            Dish.is_deleted.is_(False),
+            Dish.status.in_(PUBLIC_VISIBLE_DISH_STATUSES),
+        )
+    ).all()
+
+    seen: dict[str, str] = {}
+    for raw_tags in raw_tag_lists:
+        for tag in _normalize_tags(raw_tags):
+            normalized = _normalize_search_text(tag)
+            if normalized and normalized not in seen:
+                seen[normalized] = tag
+
+    return sorted(seen.values(), key=_normalize_search_text)
+
+
+def _matches_keyword(dish: Dish, normalized_keyword: str) -> bool:
+    searchable_parts = [
+        dish.name or "",
+        dish.description or "",
+        dish.code or "",
+        dish.category.name if dish.category else "",
+        " ".join(_normalize_tags(dish.tags)),
+    ]
+    haystack = _normalize_search_text(" ".join(searchable_parts))
+    return normalized_keyword in haystack
+
+
+def _matches_tag(dish: Dish, normalized_tag: str) -> bool:
+    dish_tags = _normalize_tags(dish.tags)
+    return any(
+        _normalize_search_text(existing_tag) == normalized_tag
+        for existing_tag in dish_tags
+    )
+
+
 def list_public_categories(db: Session) -> PublicMenuCategoriesResponse:
     """Trả về danh mục thực đơn công khai cho khách vãng lai & khách hàng."""
     categories = _fetch_public_categories_with_counts(db)
@@ -125,10 +180,15 @@ def list_public_categories(db: Session) -> PublicMenuCategoriesResponse:
 def get_public_menu(
     db: Session,
     *,
+    q: str | None = None,
     category_id: int | None = None,
+    min_price: int | None = None,
+    max_price: int | None = None,
+    tag: str | None = None,
 ) -> PublicMenuResponse:
-    """Trả về danh mục và danh sách món hiển thị công khai (US-09 — FR-02)."""
+    """Trả về danh mục và danh sách món hiển thị công khai kèm tìm kiếm & lọc (US-09, US-10)."""
     categories = _fetch_public_categories_with_counts(db)
+    available_tags = _collect_available_tags(db)
 
     if category_id is not None:
         valid_category_ids = {cat.id for cat in categories}
@@ -137,6 +197,9 @@ def get_public_menu(
                 code="CATEGORY_NOT_FOUND",
                 message="Danh mục thực đơn không tồn tại hoặc đã ngừng hiển thị.",
             )
+
+    cleaned_q = q.strip() if q and q.strip() else None
+    cleaned_tag = tag.strip() if tag and tag.strip() else None
 
     status_priority = case(
         (Dish.status == "available", 0),
@@ -154,6 +217,10 @@ def get_public_menu(
     )
     if category_id is not None:
         stmt = stmt.where(Dish.category_id == category_id)
+    if min_price is not None:
+        stmt = stmt.where(Dish.price > min_price)
+    if max_price is not None:
+        stmt = stmt.where(Dish.price < max_price)
 
     stmt = stmt.order_by(
         Category.sort_order.asc(),
@@ -163,15 +230,46 @@ def get_public_menu(
     )
 
     dishes = db.scalars(stmt).all()
+
+    if cleaned_q is not None:
+        normalized_q = _normalize_search_text(cleaned_q)
+        dishes = [
+            dish for dish in dishes if _matches_keyword(dish, normalized_q)
+        ]
+
+    if cleaned_tag is not None:
+        normalized_tag = _normalize_search_text(cleaned_tag)
+        dishes = [
+            dish for dish in dishes if _matches_tag(dish, normalized_tag)
+        ]
+
     items = [_to_public_dish_item(dish) for dish in dishes]
     available_dishes = sum(1 for item in items if item.status == "available")
     out_of_stock_dishes = sum(1 for item in items if item.status == "out_of_stock")
+
+    active_filter_count = sum(
+        [
+            1 if cleaned_q is not None else 0,
+            1 if category_id is not None else 0,
+            1 if (min_price is not None or max_price is not None) else 0,
+            1 if cleaned_tag is not None else 0,
+        ]
+    )
 
     return PublicMenuResponse(
         currency="VND",
         timezone=get_settings().timezone,
         selected_category_id=category_id,
         categories=categories,
+        available_tags=available_tags,
+        applied_filters=AppliedMenuFilters(
+            q=cleaned_q,
+            category_id=category_id,
+            min_price=min_price,
+            max_price=max_price,
+            tag=cleaned_tag,
+            active_filter_count=active_filter_count,
+        ),
         total_dishes=len(items),
         available_dishes=available_dishes,
         out_of_stock_dishes=out_of_stock_dishes,

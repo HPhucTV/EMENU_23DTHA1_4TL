@@ -136,7 +136,7 @@
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [x] | `US-09` | Xem thực đơn | `EP-02` | `FR-02` | `1.5.3.1` | High | 3 | Dev Fullstack | Chỉ hiện món đang bán; món hết hiện `Tạm hết` & khóa thêm vào đơn; giá `VNĐ`; khách vãng lai xem tốt trên mobile (`MC-19`) |
-| [ ] | `US-10` | Tìm kiếm và lọc món | `EP-02` | `FR-02` | `1.5.3.1` | Med | 3 | Dev Fullstack | Tìm từ khóa; lọc danh mục, khoảng giá, nhãn món; không có kết quả gợi ý bỏ bớt lọc |
+| [x] | `US-10` | Tìm kiếm và lọc món | `EP-02` | `FR-02` | `1.5.3.1` | Med | 3 | Dev Fullstack | Tìm từ khóa có dấu/không dấu; lọc danh mục, khoảng giá VNĐ, nhãn món; không có kết quả thông báo & gợi ý bỏ bớt lọc (`MC-20`) |
 | [ ] | `US-11` | Quản lý danh mục và món | `EP-02` | `FR-03` | `1.5.3.2` | High | 5 | Dev Fullstack | Validate tên, giá `> 0`, ảnh; xóa mềm, không xóa món đã có đơn; đồng bộ ngay cho khách |
 | [ ] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán; lưu lịch sử giá; món hết không thêm được vào đơn |
 | [ ] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); chặn xóa/ngưng bàn có đơn tương lai |

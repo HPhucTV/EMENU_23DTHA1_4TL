@@ -31,6 +31,15 @@ const MOCK_FULL_MENU: PublicMenuResponse = {
       out_of_stock_count: 1,
     },
   ],
+  available_tags: ['Bán chạy', 'Chay', 'Đặc sản', 'Hải sản'],
+  applied_filters: {
+    q: null,
+    category_id: null,
+    min_price: null,
+    max_price: null,
+    tag: null,
+    active_filter_count: 0,
+  },
   total_dishes: 2,
   available_dishes: 1,
   out_of_stock_dishes: 1,
@@ -89,7 +98,7 @@ function renderMenuPage() {
   );
 }
 
-describe('US-09 Public Menu Viewing by Category (FR-02)', () => {
+describe('US-09 & US-10 Public Menu Viewing, Search & Filtering (FR-02)', () => {
   beforeEach(() => {
     window.localStorage.clear();
     vi.restoreAllMocks();
@@ -105,21 +114,15 @@ describe('US-09 Public Menu Viewing by Category (FR-02)', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('Tôm càng xanh nướng muối ớt')).toBeInTheDocument();
 
-    // Giá hiển thị bằng VNĐ
     expect(screen.getByText(/185\.000\s*₫/)).toBeInTheDocument();
     expect(screen.getByText(/320\.000\s*₫/)).toBeInTheDocument();
 
-    // Món tạm hết hiển thị nhãn Tạm hết và nút bị khóa không thể thêm vào đơn
     const outOfStockCard = screen.getByTestId('dish-card-102');
     const disabledOutButton = outOfStockCard.querySelector('button[disabled]');
     expect(disabledOutButton).not.toBeNull();
     expect(disabledOutButton).toHaveTextContent('Tạm hết');
     expect(disabledOutButton).toBeDisabled();
 
-    // Khách vãng lai thêm món đang bán vào khay dự kiến
-    const availableCard = screen.getByTestId('dish-card-101');
-    const addButton = availableCard.querySelector('button:not([disabled])');
-    expect(addButton).not.toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: /\+?\s*Thêm vào đơn/i }),
     );
@@ -127,18 +130,17 @@ describe('US-09 Public Menu Viewing by Category (FR-02)', () => {
     await waitFor(() => {
       expect(screen.getByText(/Tạm tính \(1 phần\)/i)).toBeInTheDocument();
     });
-    // Đặt cọc dự kiến 30% của 185.000đ = 55.500 ₫
     expect(screen.getByText(/55\.500\s*₫/)).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Đăng nhập để đặt bàn/i }),
     ).toBeInTheDocument();
   });
 
-  it('fetches dishes filtered by category when selecting a category tab', async () => {
+  it('fetches dishes filtered by category, price range, tag and keyword', async () => {
     const fetchSpy = vi
       .spyOn(menuApi, 'fetchPublicMenu')
-      .mockImplementation(async (categoryId) => {
-        if (categoryId === 2) {
+      .mockImplementation(async (filters) => {
+        if (filters?.category_id === 2) {
           return {
             ...MOCK_FULL_MENU,
             selected_category_id: 2,
@@ -160,13 +162,100 @@ describe('US-09 Public Menu Viewing by Category (FR-02)', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Hải sản/i }));
 
     await waitFor(() => {
-      expect(fetchSpy).toHaveBeenCalledWith(2);
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ category_id: 2 }),
+      );
     });
+
+    fireEvent.change(screen.getByLabelText('Khoảng giá'), {
+      target: { value: '100_200' },
+    });
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          category_id: 2,
+          min_price: 100_000,
+          max_price: 200_000,
+        }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặc sản' }));
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          tag: 'Đặc sản',
+        }),
+      );
+    });
+  });
+
+  it('shows empty state with filter removal suggestions and resets all filters when clicked', async () => {
+    const fetchSpy = vi
+      .spyOn(menuApi, 'fetchPublicMenu')
+      .mockImplementation(async (filters) => {
+        if (filters?.q === 'pizza') {
+          return {
+            ...MOCK_FULL_MENU,
+            total_dishes: 0,
+            available_dishes: 0,
+            out_of_stock_dishes: 0,
+            items: [],
+            applied_filters: {
+              q: 'pizza',
+              category_id: null,
+              min_price: null,
+              max_price: 100_000,
+              tag: null,
+              active_filter_count: 2,
+            },
+          };
+        }
+        return MOCK_FULL_MENU;
+      });
+
+    renderMenuPage();
+
     expect(
-      await screen.findByText('Tôm càng xanh nướng muối ớt'),
+      await screen.findByText('Bò cuốn lá lốt nướng than'),
+    ).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText('Tìm tên món, nguyên liệu...'), {
+      target: { value: 'pizza' },
+    });
+    fireEvent.change(screen.getByLabelText('Khoảng giá'), {
+      target: { value: 'under_100' },
+    });
+
+    expect(
+      await screen.findByText('Không tìm thấy món phù hợp'),
     ).toBeInTheDocument();
     expect(
-      screen.queryByText('Bò cuốn lá lốt nướng than'),
-    ).not.toBeInTheDocument();
+      screen.getByRole('button', { name: /Bỏ từ khóa/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Bỏ lọc khoảng giá/i }),
+    ).toBeInTheDocument();
+
+    // Bấm nút xóa tất cả bộ lọc trong khối trạng thái rỗng
+    const resetButtons = screen.getAllByRole('button', {
+      name: 'Xóa tất cả bộ lọc',
+    });
+    fireEvent.click(resetButtons[resetButtons.length - 1]);
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenLastCalledWith({
+        q: null,
+        category_id: null,
+        min_price: null,
+        max_price: null,
+        tag: null,
+      });
+    });
+    expect(
+      await screen.findByText('Bò cuốn lá lốt nướng than'),
+    ).toBeInTheDocument();
   });
 });

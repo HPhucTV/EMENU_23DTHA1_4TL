@@ -27,6 +27,23 @@ export interface PublicDishItem {
   can_add_to_order: boolean;
 }
 
+export interface AppliedMenuFilters {
+  q: string | null;
+  category_id: number | null;
+  min_price: number | null;
+  max_price: number | null;
+  tag: string | null;
+  active_filter_count: number;
+}
+
+export interface PublicMenuQueryParams {
+  q?: string | null;
+  category_id?: number | null;
+  min_price?: number | null;
+  max_price?: number | null;
+  tag?: string | null;
+}
+
 export interface PublicMenuCategoriesResponse {
   currency: 'VND';
   timezone: string;
@@ -39,6 +56,8 @@ export interface PublicMenuResponse {
   timezone: string;
   selected_category_id: number | null;
   categories: MenuCategorySummary[];
+  available_tags: string[];
+  applied_filters: AppliedMenuFilters;
   total_dishes: number;
   available_dishes: number;
   out_of_stock_dishes: number;

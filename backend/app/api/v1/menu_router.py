@@ -1,4 +1,4 @@
-"""REST API công khai xem thực đơn theo danh mục (FR-02 — US-09)."""
+"""REST API công khai xem, tìm kiếm và lọc thực đơn (FR-02 — US-09, US-10)."""
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
@@ -40,19 +40,46 @@ def get_public_categories_endpoint(
             "description": "Danh mục lọc không tồn tại hoặc đã bị ẩn",
         }
     },
-    summary="Xem thực đơn theo danh mục kèm hình ảnh, mô tả, giá VNĐ và trạng thái",
+    summary="Xem, tìm kiếm từ khóa và lọc thực đơn theo danh mục, khoảng giá, nhãn món",
 )
 def get_public_menu_endpoint(
+    q: str | None = Query(
+        default=None,
+        max_length=100,
+        description="Tìm kiếm theo tên món, mô tả, mã món hoặc nhãn món.",
+    ),
     category_id: int | None = Query(
         default=None,
         ge=1,
         description="Lọc theo mã danh mục (bỏ trống để lấy toàn bộ thực đơn).",
     ),
+    min_price: int | None = Query(
+        default=None,
+        ge=0,
+        description="Mức giá tối thiểu (VNĐ).",
+    ),
+    max_price: int | None = Query(
+        default=None,
+        ge=0,
+        description="Mức giá tối đa (VNĐ).",
+    ),
+    tag: str | None = Query(
+        default=None,
+        max_length=50,
+        description="Lọc theo nhãn món (VD: Chay, Hải sản, Đặc sản, Cay nhẹ).",
+    ),
     db: Session = Depends(get_db),
 ) -> PublicMenuResponse | JSONResponse:
     """API công khai (không cần đăng nhập): chỉ hiện món Đang bán & Tạm hết."""
     try:
-        return get_public_menu(db, category_id=category_id)
+        return get_public_menu(
+            db,
+            q=q,
+            category_id=category_id,
+            min_price=min_price,
+            max_price=max_price,
+            tag=tag,
+        )
     except MenuResourceNotFoundError as exc:
         return JSONResponse(
             status_code=status.HTTP_404_NOT_FOUND,

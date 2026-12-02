@@ -8,10 +8,10 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP` & merge `MC-18`; bắt đầu triển khai `EP-02` với `US-09` = `3 SP`)* |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP`; Sprint 2 đã xong `US-09`, `US-10` = `6 SP`)* |
 | **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
-| **Tiến độ mã nguồn** | Sprint 1 (`US-01`, `US-02`, `US-04`..`US-08`, `MC-70`..`MC-72`) đã merge `develop`. Sprint 2 vừa hoàn tất **`US-09` (`MC-19`)**: REST API công khai `/api/v1/menu/*` (`categories`, `dishes`, `dishes/{id}`), giao diện [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) responsive theo Figma (`02_thuc_don_va_dat_mon.png`) cho khách vãng lai & khách hàng, khóa món `Tạm hết`, ẩn món `Ngừng bán`/xóa mềm, kèm script nạp thực đơn mẫu [seed_core.py](../backend/scripts/seed_core.py) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `README.md` (lệnh `seed_core.py` trên Docker), `docs/ROADMAP.md` (tick `[x]` `US-09`), `docs/SESSION_LOG.md` |
+| **Tiến độ mã nguồn** | Sprint 1 (`US-01`..`US-08`) và `US-09` (`MC-19`) đã merge `develop`. Vừa hoàn tất **`US-10` (`MC-20`)**: Tìm kiếm từ khóa có dấu/không dấu, lọc danh mục, khoảng giá `VNĐ`, nhãn món (`GET /api/v1/menu/dishes?q=&category_id=&min_price=&max_price=&tag=`) và màn hình thông báo gợi ý bỏ bớt bộ lọc khi không có kết quả |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-10`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
@@ -41,6 +41,23 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-02 11:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-20-us-10-tim-kiếm-va-lọc-mon` | Jira: `MC-20`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-20` lên `origin/develop` (`15351e3`) và triển khai **`[US-10]` Tìm kiếm và lọc món** (`FR-02`, `WBS 1.5.3.1`, Sprint 2, `3 SP`: tìm từ khóa, lọc danh mục/khoảng giá/nhãn món, thông báo và gợi ý bỏ bớt bộ lọc khi không có kết quả).
+- **Đã hoàn thành:**
+  - Mở rộng Back-end [menu_schemas.py](../backend/app/schemas/menu_schemas.py), [menu_service.py](../backend/app/services/menu_service.py) và [menu_router.py](../backend/app/api/v1/menu_router.py): bổ sung query params `q`, `min_price`, `max_price`, `tag` trên `GET /api/v1/menu/dishes`; chuẩn hóa tiếng Việt không dấu khi tìm kiếm; trả kèm `available_tags` và `applied_filters`.
+  - Cập nhật Front-end [menu.ts](../frontend/src/types/menu.ts), [menuApi.ts](../frontend/src/services/menuApi.ts) và [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx): thêm ô tìm kiếm từ khóa (debounce `200ms`), dropdown `Khoảng giá` (`VNĐ`), bộ lọc nhãn món động, thanh tóm tắt bộ lọc đang bật và trạng thái rỗng `Không tìm thấy món phù hợp` kèm các nút gợi ý bỏ từng bộ lọc / `Xóa tất cả bộ lọc`.
+  - Bổ sung kiểm thử tự động trong [test_public_menu.py](../backend/tests/core/test_public_menu.py) & [MenuPage.test.tsx](../frontend/src/test/MenuPage.test.tsx); tick `[x]` `US-10` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Chuẩn hóa tìm kiếm tiếng Việt không phân biệt dấu và hoa/thường để khách gõ nhanh trên điện thoại vẫn ra đúng món.
+- **Vấn đề / Blocker:**
+  - Chờ review PR `MC-20` vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`38/38 passed`** (`26` test Core + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`16/16 passed`** (`6/6` file test); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-20-us-10-tim-kiếm-va-lọc-mon` và mở PR `[MC-20] [US-10] Tìm kiếm và lọc thực đơn theo từ khóa, danh mục, khoảng giá và nhãn món` vào `develop`.
+  2. Tiếp nhận phản hồi review (nếu có) và triển khai tiếp `US-11` (Quản lý danh mục và món), `US-12` (Tình trạng món & lịch sử giá).
 
 ### [2026-12-02 09:24 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-19-us-09-xem-thực-dơn` | Jira: `MC-19`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-19` lên `origin/develop` (`72324d6`) và triển khai trọn vẹn **`[US-09]` Xem thực đơn** (`FR-02`, `WBS 1.5.3.1`, Sprint 2, `3 SP`: xem thực đơn theo danh mục kèm ảnh/mô tả/giá `VNĐ`, chỉ hiện món đang bán, món hết hiển thị `Tạm hết` và khóa thêm vào đơn, khách vãng lai xem tốt trên điện thoại).
