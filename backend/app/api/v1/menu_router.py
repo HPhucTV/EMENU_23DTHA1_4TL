@@ -11,6 +11,7 @@ from app.schemas.menu_schemas import (
     PublicMenuResponse,
 )
 from app.services.menu_service import (
+    InvalidMenuFilterError,
     MenuResourceNotFoundError,
     get_public_dish_detail,
     get_public_menu,
@@ -36,9 +37,12 @@ def get_public_categories_endpoint(
     "/dishes",
     response_model=PublicMenuResponse,
     responses={
+        status.HTTP_400_BAD_REQUEST: {
+            "description": "Khoảng giá lọc không hợp lệ (min_price > max_price)",
+        },
         status.HTTP_404_NOT_FOUND: {
             "description": "Danh mục lọc không tồn tại hoặc đã bị ẩn",
-        }
+        },
     },
     summary="Xem, tìm kiếm từ khóa và lọc thực đơn theo danh mục, khoảng giá, nhãn món",
 )
@@ -79,6 +83,11 @@ def get_public_menu_endpoint(
             min_price=min_price,
             max_price=max_price,
             tag=tag,
+        )
+    except InvalidMenuFilterError as exc:
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={"code": exc.code, "message": exc.message},
         )
     except MenuResourceNotFoundError as exc:
         return JSONResponse(

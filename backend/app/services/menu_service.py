@@ -39,6 +39,15 @@ class MenuResourceNotFoundError(Exception):
         self.message = message
 
 
+class InvalidMenuFilterError(Exception):
+    """Ngoại lệ khi tham số lọc thực đơn không hợp lệ (VD: min_price > max_price)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
 def _normalize_tags(raw_tags: object) -> list[str]:
     if not isinstance(raw_tags, list):
         return []
@@ -198,6 +207,16 @@ def get_public_menu(
                 message="Danh mục thực đơn không tồn tại hoặc đã ngừng hiển thị.",
             )
 
+    if (
+        min_price is not None
+        and max_price is not None
+        and min_price > max_price
+    ):
+        raise InvalidMenuFilterError(
+            code="INVALID_PRICE_RANGE",
+            message="Giá tối thiểu không được lớn hơn giá tối đa.",
+        )
+
     cleaned_q = q.strip() if q and q.strip() else None
     cleaned_tag = tag.strip() if tag and tag.strip() else None
 
@@ -218,9 +237,9 @@ def get_public_menu(
     if category_id is not None:
         stmt = stmt.where(Dish.category_id == category_id)
     if min_price is not None:
-        stmt = stmt.where(Dish.price > min_price)
+        stmt = stmt.where(Dish.price >= min_price)
     if max_price is not None:
-        stmt = stmt.where(Dish.price < max_price)
+        stmt = stmt.where(Dish.price <= max_price)
 
     stmt = stmt.order_by(
         Category.sort_order.asc(),
