@@ -129,13 +129,13 @@
 ---
 
 ### Sprint 2 — Quản lý Thực đơn, Sơ đồ bàn & Lõi RAG Ollama
-- **Thời gian:** `30/11 – 06/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `57 SP`) \| **Mốc:** Demo Increment S2 \| **Trạng thái:** `Chưa bắt đầu`
+- **Thời gian:** `30/11 – 06/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `57 SP`) \| **Mốc:** Demo Increment S2 \| **Trạng thái:** `Đang thực hiện`
 - **Sprint Goal:** Khách xem/tìm thực đơn; Quản lý quản lý thực đơn & sơ đồ bàn kéo thả với dữ liệu mẫu ẩn danh; chốt phương án LLM (`US-15`) & dựng lõi RAG.
 - **Sản phẩm QLDA:** Cost Baseline & **EVM lần 1**; quyết định Make-or-Buy LLM (`US-15`); cập nhật Sổ rủi ro.
 
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
-| [ ] | `US-09` | Xem thực đơn | `EP-02` | `FR-02` | `1.5.3.1` | High | 3 | Dev Fullstack | Chỉ hiện món đang bán; món hết hiện `Tạm hết` & khóa thêm vào đơn; giá `VNĐ`; responsive |
+| [x] | `US-09` | Xem thực đơn | `EP-02` | `FR-02` | `1.5.3.1` | High | 3 | Dev Fullstack | Chỉ hiện món đang bán; món hết hiện `Tạm hết` & khóa thêm vào đơn; giá `VNĐ`; khách vãng lai xem tốt trên mobile (`MC-19`) |
 | [ ] | `US-10` | Tìm kiếm và lọc món | `EP-02` | `FR-02` | `1.5.3.1` | Med | 3 | Dev Fullstack | Tìm từ khóa; lọc danh mục, khoảng giá, nhãn món; không có kết quả gợi ý bỏ bớt lọc |
 | [ ] | `US-11` | Quản lý danh mục và món | `EP-02` | `FR-03` | `1.5.3.2` | High | 5 | Dev Fullstack | Validate tên, giá `> 0`, ảnh; xóa mềm, không xóa món đã có đơn; đồng bộ ngay cho khách |
 | [ ] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán; lưu lịch sử giá; món hết không thêm được vào đơn |

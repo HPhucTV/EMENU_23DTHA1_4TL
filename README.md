@@ -26,9 +26,10 @@ Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Sau khi container khởi động, chạy migration tạo bảng trên PostgreSQL:
+Sau khi container khởi động, chạy migration tạo bảng và nạp dữ liệu thực đơn mẫu trên PostgreSQL:
 ```powershell
 docker compose exec backend alembic upgrade heads
+docker compose exec backend python -m scripts.seed_core
 ```
 
 Các địa chỉ truy cập:
