@@ -4,22 +4,21 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 29/11/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 02/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 1** *(đã hoàn tất 100% phần việc Dev Fullstack `US-01, US-02, US-04..US-08` = `23/23 SP` & toàn bộ task PM/AI; sẵn sàng đóng mốc `M2` ngày `29/11/2026`)* |
-| **Mốc kế tiếp** | Đóng mốc **`M2: Lưu Baseline MS Project (29/11/2026)`** → mở **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** |
-| **Tiến độ mã nguồn** | Đã hoàn tất **`US-01` (`MC-11`)**, **`US-02` (`MC-13`)**, **`US-04` (`MC-14`)**, **`US-05` (`MC-15`)**, **`US-06` (`MC-16`)**, **`US-07` (`MC-17`)**, **`MC-70`**, **`MC-71`**, **`MC-72`** (đều đã merge `develop`) và **`US-08` (`MC-18`)**: Thiết lập GitHub Actions CI (`.github/workflows/ci.yml`) tự động chạy PostgreSQL 16 + Alembic 16 bảng + `btree_gist` + `pytest` (`34` test) + `vitest` (`13` test) + `vite build` + `CI Quality Gate` trên mọi PR vào `develop`/`main` |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `CONTRIBUTING.md` (hướng dẫn bật Required Status Checks chặn merge khi CI lỗi), `README.md`, `docs/ROADMAP.md`, `docs/SESSION_LOG.md` cùng trọn bộ hồ sơ M2 (`BASELINE_M2_REPORT.md`, `DOR_DOD_QUALITY.md`, `RISK_REGISTER.md`, `ERD.md`, `BENCHMARK_REPORT.md`) |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP` & merge `MC-18`; bắt đầu triển khai `EP-02` với `US-09` = `3 SP`)* |
+| **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
+| **Tiến độ mã nguồn** | Sprint 1 (`US-01`, `US-02`, `US-04`..`US-08`, `MC-70`..`MC-72`) đã merge `develop`. Sprint 2 vừa hoàn tất **`US-09` (`MC-19`)**: REST API công khai `/api/v1/menu/*` (`categories`, `dishes`, `dishes/{id}`), giao diện [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) responsive theo Figma (`02_thuc_don_va_dat_mon.png`) cho khách vãng lai & khách hàng, khóa món `Tạm hết`, ẩn món `Ngừng bán`/xóa mềm, kèm script nạp thực đơn mẫu [seed_core.py](../backend/scripts/seed_core.py) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `README.md` (lệnh `seed_core.py` trên Docker), `docs/ROADMAP.md` (tick `[x]` `US-09`), `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
-1. **Kích hoạt Required Status Checks trên GitHub (`main` & `develop`)**: Sau khi merge PR `MC-18` vào `develop` (và Release PR Sprint 1 vào `main`), trưởng nhóm (`HPhucTV`) vào `Settings → Branches → Branch protection rules` cho `main` & `develop`, tick bắt buộc **`CI Quality Gate`** (cùng `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `Check Jira Key & PR Convention`) để GitHub khóa cứng nút Merge khi build/test lỗi.
-2. **Đầu việc kế tiếp**:
-   - `[FS]` Mở PR `MC-18` (`US-08`) vào `develop`, kiểm tra 3 job CI báo xanh ngay trên PR, sau đó sẵn sàng sang Sprint 2 (`US-09`..`US-14`: Thực đơn & Sơ đồ bàn kéo thả + `seed_core.py`).
-   - `[BA]` Hoàn tất nghiệm thu `US-03` (Prototype Figma luồng chính) & chuẩn bị `US-16` (Dữ liệu mẫu ẩn danh `>= 30–50` món).
-   - `[AI]` Trình bày `ollama/BENCHMARK_REPORT.md` chốt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
+1. **Đầu việc kế tiếp**:
+   - `[FS]` Mở PR `MC-19` (`US-09`) vào `develop`, sau đó triển khai tiếp **`US-10` (Tìm kiếm & lọc món)**, **`US-11` (Quản lý danh mục & món)**, **`US-12` (Tình trạng món & lịch sử giá)**, **`US-13`/`US-14` (Khu vực & sơ đồ bàn kéo thả)** và bổ sung seed khu vực/bàn vào `seed_core.py`.
+   - `[BA]` Hoàn tất nghiệm thu `US-03` & cung cấp bộ dữ liệu mẫu ẩn danh chuẩn hóa `>= 30–50` món (`US-16`).
+   - `[AI]` Chốt duyệt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
 
 ---
 
@@ -42,6 +41,24 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-02 09:24 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-19-us-09-xem-thực-dơn` | Jira: `MC-19`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-19` lên `origin/develop` (`72324d6`) và triển khai trọn vẹn **`[US-09]` Xem thực đơn** (`FR-02`, `WBS 1.5.3.1`, Sprint 2, `3 SP`: xem thực đơn theo danh mục kèm ảnh/mô tả/giá `VNĐ`, chỉ hiện món đang bán, món hết hiển thị `Tạm hết` và khóa thêm vào đơn, khách vãng lai xem tốt trên điện thoại).
+- **Đã hoàn thành:**
+  - Xây dựng Back-end API công khai (`FR-02`): [menu_schemas.py](../backend/app/schemas/menu_schemas.py), [menu_service.py](../backend/app/services/menu_service.py), [menu_router.py](../backend/app/api/v1/menu_router.py) và đăng ký vào [router.py](../backend/app/api/v1/router.py) với 3 endpoint không yêu cầu đăng nhập: `GET /api/v1/menu/categories`, `GET /api/v1/menu/dishes` (hỗ trợ `?category_id=`), `GET /api/v1/menu/dishes/{dish_id}`. Tự động ẩn món `discontinued`, món xóa mềm và danh mục xóa mềm; chuẩn hóa giá `VNĐ` (`185.000 ₫`) và cờ `can_add_to_order` (`false` khi `out_of_stock`).
+  - Khởi tạo script nạp thực đơn mẫu idempotent [seed_core.py](../backend/scripts/seed_core.py) (`6` danh mục, `18` món Vườn Phố gồm `15` món Đang bán, `2` món Tạm hết và `1` món Ngừng bán để kiểm chứng nghiệp vụ) và bổ sung lệnh chạy vào [README.md](../README.md).
+  - Xây dựng Front-end bám sát Figma (`02_thuc_don_va_dat_mon.png`): [menu.ts](../frontend/src/types/menu.ts), [menuApi.ts](../frontend/src/services/menuApi.ts), [DishCard.tsx](../frontend/src/components/DishCard.tsx), [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) và gắn route công khai `/menu` trong [App.tsx](../frontend/src/App.tsx) (tab danh mục cuộn ngang trên mobile, nhóm món theo danh mục, badge & khóa nút `Tạm hết`, modal chi tiết món, khay chọn món dự kiến "Bữa hẹn của bạn" sticky desktop + bottom bar drawer mobile).
+  - Viết bộ kiểm thử tự động [test_public_menu.py](../backend/tests/core/test_public_menu.py) & [MenuPage.test.tsx](../frontend/src/test/MenuPage.test.tsx); tick `[x]` `US-09` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dữ liệu khay món dự kiến lưu tạm `localStorage` (`emenu_draft_dishes_v1`) và tự đồng bộ loại bỏ món vừa chuyển `out_of_stock` từ API, chuẩn bị sẵn cầu nối cho `US-21` (Giỏ món đặt trước) mà không làm phá vỡ ranh giới `US-09`.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`37/37 passed`** (`25` test Core gồm `US-01`..`US-09` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`15/15 passed`** (`6/6` file test gồm `MenuPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-19-us-09-xem-thực-dơn` và mở PR `[MC-19] [US-09] Xem thực đơn công khai theo danh mục, hiển thị giá VNĐ và khóa món Tạm hết` vào `develop`.
+  2. Triển khai tiếp `US-10` (Tìm kiếm và lọc món), `US-11` (Quản lý danh mục và món), `US-12` (Tình trạng món & lịch sử giá).
 
 ### [2026-11-29 10:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-18-us-08-ci-bằng-git-hub-actions` | Jira: `MC-18`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-18` lên `origin/develop` (`ed98443`) và triển khai trọn vẹn **`[US-08]` CI bằng GitHub Actions** (`WBS 1.3.3.3`: PR tự động kích hoạt build & test, hiển thị kết quả trực tiếp trên PR và chặn merge vào `main` khi build/test lỗi).

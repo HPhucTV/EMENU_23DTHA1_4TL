@@ -7,6 +7,7 @@ import { OperationsLayout } from './layouts/OperationsLayout';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MenuPage } from './pages/MenuPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -32,16 +33,7 @@ export function App() {
           <Routes>
             <Route element={<CustomerLayout />}>
               <Route path="/" element={<HomePage />} />
-              <Route
-                path="/menu"
-                element={
-                  <PlaceholderPage
-                    title="Thực đơn & Đặt món trước"
-                    storyRef="Sprint 2–3 • US-09, US-10, US-21"
-                    description="Màn hình xem, tìm kiếm, lọc thực đơn và giỏ món đặt trước sẽ được triển khai trên khung này ở Sprint 2 và Sprint 3."
-                  />
-                }
-              />
+              <Route path="/menu" element={<MenuPage />} />
               <Route
                 path="/booking"
                 element={
