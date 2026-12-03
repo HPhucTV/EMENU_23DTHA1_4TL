@@ -1,9 +1,12 @@
 """Điểm khởi chạy ứng dụng Python FastAPI — Nhà hàng Ẩm thực Vườn Phố (QL09-W)."""
 
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
@@ -81,6 +84,14 @@ def create_application() -> FastAPI:
         return build_health_payload()
 
     application.include_router(api_v1_router, prefix="/api/v1")
+
+    uploads_dir = Path(__file__).resolve().parents[1] / "uploads"
+    (uploads_dir / "dishes").mkdir(parents=True, exist_ok=True)
+    application.mount(
+        "/uploads",
+        StaticFiles(directory=str(uploads_dir)),
+        name="uploads",
+    )
 
     return application
 
