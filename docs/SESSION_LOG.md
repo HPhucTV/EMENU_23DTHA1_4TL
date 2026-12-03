@@ -8,10 +8,10 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất 100% nhóm Thực đơn `EP-02`: `US-09`, `US-10`, `US-11`, `US-12` = `14 SP`)* |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất `US-09`..`US-13` = `19/24 SP` của Dev Fullstack + `seed_core.py`; còn `US-14` Sơ đồ bàn kéo thả = `5 SP`)* |
 | **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
-| **Tiến độ mã nguồn** | Đã hoàn tất trọn bộ `EP-01` (`US-01`..`US-08`) & `EP-02` (`US-09`..`US-12`). Vừa hoàn tất **`US-12` (`MC-22`)**: API đổi trạng thái món (`PATCH /api/v1/menu/admin/dishes/{id}/status`: Quản lý 3 trạng thái, Nhân viên chỉ đổi `Đang bán ↔ Tạm hết` + chặn `403` audit log), đổi giá & xem lịch sử đổi giá (`PATCH .../price`, `GET .../price-history`, `GET /admin/price-history`), kiểm chứng chặn món `Tạm hết`/`Ngừng bán` thêm vào đơn mới (`POST /api/v1/menu/validate-selection` trả `409`), mở `/ops/menu` phân quyền theo vai trò Quản lý & Nhân viên |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-12`) và `docs/SESSION_LOG.md` |
+| **Tiến độ mã nguồn** | Đã hoàn tất trọn bộ `EP-01` (`US-01`..`US-08`), `EP-02` (`US-09`..`US-12`) và **`US-13` (`MC-23`)**: REST API quản lý khu vực & bàn (`/api/v1/tables/areas/*`, `/api/v1/tables/*`, `/bookable-check`), mã bàn duy nhất, sức chứa `>= 1`, cờ ghép bàn, chặn xóa/ngưng bàn & khu vực có đơn tương lai (`409`), giao diện `/ops/tables` ([TableManagementPage.tsx](../frontend/src/pages/TableManagementPage.tsx)) phân quyền Quản lý toàn quyền & Nhân viên chỉ xem, mở rộng [seed_core.py](../backend/scripts/seed_core.py) nạp đủ thực đơn + 3 khu vực + 12 bàn |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-13` & task `seed_core.py`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
@@ -41,6 +41,28 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-03 13:51 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-23-us-13-quản-ly-khu-vực-va-ban` | Jira: `MC-23`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-23` lên `origin/develop` (`925915a`) và triển khai trọn vẹn **`[US-13]` Quản lý khu vực và bàn** (`FR-04`, `WBS 1.5.4.1`, Sprint 2, `5 SP`: tạo khu vực, thêm/sửa bàn mã duy nhất, số chỗ `>= 1`, ghép bàn, bàn `Ngưng sử dụng` không nhận đơn mới, chặn xóa/ngưng bàn có đơn tương lai) cùng mở rộng `seed_core.py` (`1.5.3.3`).
+- **Đã hoàn thành:**
+  - Xây dựng Back-end [table_schemas.py](../backend/app/schemas/table_schemas.py), [table_service.py](../backend/app/services/table_service.py), [tables_router.py](../backend/app/api/v1/tables_router.py) và gắn vào [router.py](../backend/app/api/v1/router.py):
+    - CRUD Khu vực (`/api/v1/tables/areas/*`, kèm `/api/v1/tables/public/areas`) & CRUD/xóa mềm/khôi phục Bàn (`/api/v1/tables/*`) với phân quyền `FR-04` (Quản lý toàn quyền, Nhân viên chỉ xem, Khách hàng bị chặn `403`).
+    - Kiểm tra mã bàn duy nhất không phân biệt hoa/thường (`409 DUPLICATE_TABLE_CODE`), sức chứa `1–50`, đánh dấu `can_combine`, tự sinh tọa độ lưới sẵn sàng cho `US-14`.
+    - Chặn chuyển `Ngưng sử dụng` hoặc xóa mềm bàn/khu vực có đơn đặt chỗ hiệu lực trong tương lai (`409 TABLE_HAS_FUTURE_RESERVATIONS` / `AREA_HAS_FUTURE_RESERVATIONS`), chặn xóa bàn đã có lịch sử đơn (`409 TABLE_HAS_RESERVATIONS`).
+    - Cung cấp `GET /api/v1/tables/{id}/bookable-check` xác nhận bàn `Ngưng sử dụng` không nhận đơn mới (`bookable: false`, `TABLE_INACTIVE`).
+  - Mở rộng [seed_core.py](../backend/scripts/seed_core.py) nạp idempotent 3 khu vực (`Sân vườn`, `Tầng trệt`, `Phòng riêng VIP`) và 12 bàn mẫu kèm tọa độ sơ đồ bàn (bao gồm bàn ghép và 1 bàn `Ngưng sử dụng`).
+  - Xây dựng Front-end [tables.ts](../frontend/src/types/tables.ts), [tablesApi.ts](../frontend/src/services/tablesApi.ts), [TableManagementPage.tsx](../frontend/src/pages/TableManagementPage.tsx) và gắn route `/ops/tables` trong [App.tsx](../frontend/src/App.tsx) (Quản lý đầy đủ 2 tab Bàn/Khu vực; Nhân viên chế độ chỉ xem).
+  - Viết kiểm thử tự động [test_areas_and_tables.py](../backend/tests/core/test_areas_and_tables.py) & [TableManagementPage.test.tsx](../frontend/src/test/TableManagementPage.test.tsx); tick `[x]` `US-13` và task `seed_core.py` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Chuẩn hóa so sánh mốc `end_at > now_gmt7()` theo `VN_TZ` trong tầng service để đảm bảo kiểm tra đơn tương lai hoạt động nhất quán trên cả PostgreSQL 16 (CI/Docker) lẫn SQLite (Pytest local).
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`45/45 passed`** (`33` test Core gồm `US-01`..`US-13` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`22/22 passed`** (`8/8` file test gồm `TableManagementPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-23-us-13-quản-ly-khu-vực-va-ban` và mở PR `[MC-23] [US-13] Quản lý khu vực và bàn ăn (FR-04)` vào `develop`.
+  2. Triển khai **`US-14` (Sơ đồ bàn trực quan kéo thả)** để hoàn tất 100% khối lượng Sprint 2 của Dev Fullstack (`24/24 SP`).
 
 ### [2026-12-03 13:37 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-22-us-12-tinh-trạng-mon-va-lịch-sử-gia` | Jira: `MC-22`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-22` lên `origin/develop` (`f38e1b0`) và triển khai trọn vẹn **`[US-12]` Tình trạng món và lịch sử giá** (`FR-03`, `WBS 1.5.3.2`, Sprint 2, `3 SP`: trạng thái Đang bán/Tạm hết/Ngừng bán theo đúng quyền Quản lý & Nhân viên, lưu và tra cứu lịch sử đổi giá, chặn món Tạm hết/Ngừng bán thêm vào đơn mới).
