@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { DishCard } from '../components/DishCard';
 import { useAuth } from '../context/AuthContext';
 import { formatVND } from '../lib/formatters';
-import { fetchPublicMenu } from '../services/menuApi';
+import { fetchPublicMenu, resolveMenuImageUrl } from '../services/menuApi';
 import type { DraftSelectedDish, PublicDishItem } from '../types/menu';
 
 const DRAFT_DISHES_STORAGE_KEY = 'emenu_draft_dishes_v1';
@@ -1002,9 +1002,9 @@ export function MenuPage() {
             onClick={(event) => event.stopPropagation()}
           >
             <div className="relative aspect-[16/10] w-full bg-brand-soft">
-              {detailDish.image_url ? (
+              {resolveMenuImageUrl(detailDish.image_url) ? (
                 <img
-                  src={detailDish.image_url}
+                  src={resolveMenuImageUrl(detailDish.image_url) ?? undefined}
                   alt={detailDish.name}
                   className={`h-full w-full object-cover ${
                     detailDish.status === 'out_of_stock'
