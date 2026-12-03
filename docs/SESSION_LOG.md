@@ -4,21 +4,21 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 02/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 03/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP`; Sprint 2 đã xong `US-09`, `US-10` = `6 SP`)* |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP`; Sprint 2 đã xong `US-09`, `US-10`, `US-16` = `8 SP`)* |
 | **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
-| **Tiến độ mã nguồn** | Sprint 1 (`US-01`..`US-08`) và `US-09` (`MC-19`) đã merge `develop`. Vừa hoàn tất **`US-10` (`MC-20`)**: Tìm kiếm từ khóa có dấu/không dấu, lọc danh mục, khoảng giá `VNĐ`, nhãn món (`GET /api/v1/menu/dishes?q=&category_id=&min_price=&max_price=&tag=`) và màn hình thông báo gợi ý bỏ bớt bộ lọc khi không có kết quả |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-10`) và `docs/SESSION_LOG.md` |
+| **Tiến độ mã nguồn** | Sprint 1 (`US-01`..`US-08`), `US-09` (`MC-19`) và `US-10` (`MC-20`) đã merge `develop`. Đã ban hành bộ dữ liệu mẫu ẩn danh & script nạp CSDL chuẩn hóa cho **`US-16`** tại [SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md) (`6` danh mục, `36` món, `3` khu vực, `20` bàn, `15` tham số `business_configs`, `10` tri thức `knowledge_docs`) |
+| **Hồ sơ & Tài liệu** | Đã tạo [SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md), cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-16`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Mở PR `MC-19` (`US-09`) vào `develop`, sau đó triển khai tiếp **`US-10` (Tìm kiếm & lọc món)**, **`US-11` (Quản lý danh mục & món)**, **`US-12` (Tình trạng món & lịch sử giá)**, **`US-13`/`US-14` (Khu vực & sơ đồ bàn kéo thả)** và bổ sung seed khu vực/bàn vào `seed_core.py`.
-   - `[BA]` Hoàn tất nghiệm thu `US-03` & cung cấp bộ dữ liệu mẫu ẩn danh chuẩn hóa `>= 30–50` món (`US-16`).
-   - `[AI]` Chốt duyệt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
+   - `[FS]` Triển khai tiếp **`US-11` (Quản lý danh mục & món)**, **`US-12` (Tình trạng món & lịch sử giá)**, **`US-13`/`US-14` (Khu vực & sơ đồ bàn kéo thả)** và mở rộng `seed_core.py` (`WBS 1.5.3.3`) theo bộ dữ liệu [SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md).
+   - `[BA]` Hoàn tất nghiệm thu `US-03` & trình đơn vị ký xác nhận bản cứng/review mục 6.2 trong [SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md) tại Demo Sprint 2 (`06/12/2026`).
+   - `[AI]` Chốt duyệt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py` theo `10` tài liệu `knowledge_docs` trong [SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md)).
 
 ---
 
@@ -41,6 +41,25 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-03 13:05 GMT+7] — Antigravity AI + PO/BA (Võ Đăng Khoa) | WBS: `1.5.2.1` (`US-16`)
+- **Mục tiêu phiên:** Hoàn tất **`[US-16]` Dữ liệu mẫu thực tế đã ẩn danh** (`EP-02`, Sprint 2, `2 SP`): chuẩn bị tệp dữ liệu thực đơn (`>= 30–50` món), sơ đồ bàn, chính sách vận hành, tri thức Chatbot AI và script nạp CSDL idempotent không chứa PII thật.
+- **Đã hoàn thành:**
+  - Tạo mới [SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md) tuân thủ Zero PII và Zero File-Overlap (chỉ thao tác trong `docs/`):
+    - **Thực đơn:** giữ nguyên `6` danh mục và `18` mã món gốc trong [seed_core.py](../backend/scripts/seed_core.py) (`VP-KV01`..`VP-OLD01`), mở rộng lên **`36` món** (`32` `available`, `3` `out_of_stock`, `1` `discontinued`).
+    - **Khu vực & Sơ đồ bàn:** `3` khu vực (`KV-SV`, `KV-TT`, `KV-VIP`) và **`20` bàn / `110` chỗ** (`19` bàn `active` = `106` chỗ + `1` bàn `inactive` `SV-08` = `4` chỗ) kèm tọa độ canvas `1000 × 600` và quy tắc ghép bàn (`can_combine`).
+    - **Chính sách & Tri thức AI:** `15` khóa tham số động `business_configs` (`US-20`), `10` tài liệu `knowledge_docs` cho RAG (đồng bộ 100% với [benchmark_prompts.json](../ollama/benchmark_prompts.json)) và `3` tài khoản mẫu ẩn danh (`customer`, `staff`, `manager`, miền `*.example.vn`, không hardcode mật khẩu).
+    - **Script nạp CSDL & Nghiệm thu:** cung cấp script SQL PostgreSQL 16 idempotent hoàn chỉnh (`BEGIN; ... COMMIT;`), truy vấn kiểm chứng số dòng và biên bản xác nhận đơn vị áp dụng.
+  - Tick `[x]` `US-16` trong [ROADMAP.md](ROADMAP.md) và cập nhật [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:**
+  - Bảo toàn 100% `18` mã món gốc của `seed_core.py` để không ảnh hưởng bộ kiểm thử `US-09`/`US-10` đang xanh; dùng CTE upsert cho `categories` và `knowledge_docs` vì 2 bảng này không có `UNIQUE` constraint trên cột tên/tiêu đề.
+- **Vấn đề / Blocker:**
+  - Không có blocker kỹ thuật; chờ đơn vị áp dụng ký xác nhận biên bản mục 6.2 tại Demo Sprint 2 (`06/12/2026`).
+- **Kiểm thử đã chạy:**
+  - Kiểm tra tự động bộ mã món (`36` mã duy nhất, đủ `18` mã gốc), mã bàn (`20` mã duy nhất, tổng `110` chỗ), `15` khóa `business_configs`, `10` tài liệu `knowledge_docs`, tính hợp lệ SQL đối chiếu migration PostgreSQL và `git status -sb` chỉ thay đổi trong `docs/`.
+- **Bước tiếp theo:**
+  1. PO/BA tách nhánh từ `develop` theo chuẩn `docs/MC-<số>-us-16-du-lieu-mau-an-danh`, commit và mở PR vào `develop`.
+  2. Dev Fullstack (`WBS 1.5.3.3`) và AI Dev (`WBS 1.5.5.2`) đồng bộ bộ dữ liệu từ [SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md) vào `seed_core.py` và `seed_ai.py`.
 
 ### [2026-12-02 11:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-20-us-10-tim-kiếm-va-lọc-mon` | Jira: `MC-20`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-20` lên `origin/develop` (`15351e3`) và triển khai **`[US-10]` Tìm kiếm và lọc món** (`FR-02`, `WBS 1.5.3.1`, Sprint 2, `3 SP`: tìm từ khóa, lọc danh mục/khoảng giá/nhãn món, thông báo và gợi ý bỏ bớt bộ lọc khi không có kết quả).

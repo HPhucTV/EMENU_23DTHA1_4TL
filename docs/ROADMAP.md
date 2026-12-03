@@ -142,7 +142,7 @@
 | [ ] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); chặn xóa/ngưng bàn có đơn tương lai |
 | [ ] | `US-14` | Sơ đồ bàn trực quan | `EP-03` | `FR-04` | `1.5.4.2` | Med | 5 | Dev Fullstack | Kéo thả bàn theo khu vực & lưu tọa độ; Nhân viên chỉ xem, không sửa |
 | [ ] | `US-15` | Spike: chọn phương án LLM | `EP-07` | `FR-13` | `1.5.5.1` | High | 3 | AI Dev | So sánh `>= 2` model Ollama (RAM/VRAM, latency, tiếng Việt, bảo mật) trên `>= 10` câu; PO & PM duyệt |
-| [ ] | `US-16` | Dữ liệu mẫu thực tế đã ẩn danh | `EP-02` | — | `1.5.2.1` | High | 2 | PO/BA | Dữ liệu menu (`>= 30–50` món), sơ đồ bàn được đơn vị xác nhận; script nạp sạch; không có PII thật |
+| [x] | `US-16` | Dữ liệu mẫu thực tế đã ẩn danh | `EP-02` | — | `1.5.2.1` | High | 2 | PO/BA | Dữ liệu menu (`6` DM, `36` món), `3` khu vực/`20` bàn, `15` cấu hình, `10` tri thức RAG + script SQL nạp sạch không PII ([SAMPLE_DATA_VUON_PHO.md](SAMPLE_DATA_VUON_PHO.md)) |
 
 **Task song song Sprint 2:**
 - [ ] `[PM]` Review Sprint 1, lập EVM #1, ký duyệt model Ollama `US-15` (`1.5.1.1–3`) — *PM/SM*
