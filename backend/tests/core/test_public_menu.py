@@ -265,3 +265,71 @@ def test_seed_core_menu_is_idempotent_and_feeds_public_menu(
         assert all(item["code"] != "VP-OLD01" for item in data["items"])
     finally:
         app.dependency_overrides.clear()
+
+
+def test_search_and_filter_dishes_by_keyword_price_range_and_tag(
+    tmp_path: Path,
+) -> None:
+    client, session_factory = _setup_test_env(tmp_path)
+    try:
+        with session_factory() as db:
+            seed_menu_data(db)
+
+        # 1. Tìm kiếm theo từ khóa không dấu tiếng Việt
+        kw_resp = client.get("/api/v1/menu/dishes", params={"q": "bo cuon"})
+        assert kw_resp.status_code == 200
+        kw_data = kw_resp.json()
+        assert kw_data["total_dishes"] == 1
+        assert kw_data["items"][0]["code"] == "VP-MC01"
+        assert kw_data["applied_filters"]["q"] == "bo cuon"
+        assert kw_data["applied_filters"]["active_filter_count"] == 1
+        assert len(kw_data["available_tags"]) >= 5
+
+        # 2. Lọc theo nhãn món (Chay)
+        tag_resp = client.get("/api/v1/menu/dishes", params={"tag": "chay"})
+        assert tag_resp.status_code == 200
+        tag_data = tag_resp.json()
+        assert tag_data["total_dishes"] >= 3
+        assert all(
+            any("chay" in t.lower() for t in item["tags"])
+            for item in tag_data["items"]
+        )
+
+        # 3. Lọc theo khoảng giá bao gồm đúng mốc biên (145.000 - 185.000 VNĐ) kết hợp nhãn Đặc sản
+        combo_resp = client.get(
+            "/api/v1/menu/dishes",
+            params={
+                "min_price": 145000,
+                "max_price": 185000,
+                "tag": "Đặc sản",
+            },
+        )
+        assert combo_resp.status_code == 200
+        combo_data = combo_resp.json()
+        combo_codes = {item["code"] for item in combo_data["items"]}
+        assert {"VP-KV01", "VP-MC01"}.issubset(combo_codes)
+        assert all(
+            145000 <= item["price_vnd"] <= 185000 for item in combo_data["items"]
+        )
+        assert combo_data["applied_filters"]["active_filter_count"] == 2
+
+        # 4. Khoảng giá ngược (min_price > max_price) trả về 400 INVALID_PRICE_RANGE
+        invalid_range_resp = client.get(
+            "/api/v1/menu/dishes",
+            params={"min_price": 250000, "max_price": 100000},
+        )
+        assert invalid_range_resp.status_code == 400
+        assert invalid_range_resp.json()["code"] == "INVALID_PRICE_RANGE"
+
+        # 5. Không có kết quả khớp bộ lọc
+        empty_resp = client.get(
+            "/api/v1/menu/dishes",
+            params={"q": "sushi ca hoi", "tag": "Chay"},
+        )
+        assert empty_resp.status_code == 200
+        empty_data = empty_resp.json()
+        assert empty_data["total_dishes"] == 0
+        assert empty_data["items"] == []
+        assert empty_data["applied_filters"]["active_filter_count"] == 2
+    finally:
+        app.dependency_overrides.clear()
