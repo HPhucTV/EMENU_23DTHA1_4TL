@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import require_manager
+from app.core.deps import require_manager, require_staff_or_manager
 from app.models.core_models import User
 from app.schemas.menu_schemas import (
     AdminCategoryActionResponse,
@@ -16,6 +16,11 @@ from app.schemas.menu_schemas import (
     CategoryUpdateRequest,
     DishCreateRequest,
     DishImageUploadResponse,
+    DishPriceHistoryListResponse,
+    DishPriceUpdateRequest,
+    DishSelectionValidateRequest,
+    DishSelectionValidateResponse,
+    DishStatusUpdateRequest,
     DishUpdateRequest,
     PublicDishItem,
     PublicMenuCategoriesResponse,
@@ -24,6 +29,7 @@ from app.schemas.menu_schemas import (
 from app.services.menu_service import (
     InvalidMenuFilterError,
     MenuConflictError,
+    MenuPermissionError,
     MenuResourceNotFoundError,
     create_category,
     create_dish,
@@ -31,6 +37,7 @@ from app.services.menu_service import (
     get_public_menu,
     list_admin_categories,
     list_admin_dishes,
+    list_dish_price_history,
     list_public_categories,
     restore_category,
     restore_dish,
@@ -38,7 +45,10 @@ from app.services.menu_service import (
     soft_delete_dish,
     update_category,
     update_dish,
+    update_dish_price,
+    update_dish_status,
     validate_and_save_dish_image,
+    validate_dishes_for_order,
 )
 
 router = APIRouter(prefix="/menu", tags=["Menu"])
@@ -50,10 +60,13 @@ def _error_response(
     code: str,
     message: str,
     field_errors: dict[str, str] | None = None,
+    extra: dict | None = None,
 ) -> JSONResponse:
     payload: dict[str, object] = {"code": code, "message": message}
     if field_errors:
         payload["field_errors"] = field_errors
+    if extra:
+        payload.update(extra)
     return JSONResponse(status_code=status_code, content={"detail": payload, **payload})
 
 
@@ -160,8 +173,33 @@ def get_public_dish_detail_endpoint(
         )
 
 
+@router.post(
+    "/validate-selection",
+    response_model=DishSelectionValidateResponse,
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "description": "Có món Tạm hết, Ngừng bán hoặc đã ẩn nên không thể thêm vào đơn mới",
+        }
+    },
+    summary="Kiểm tra danh sách món chọn trước có hợp lệ cho đơn mới (chặn món Tạm hết/Ngừng bán)",
+)
+def validate_dish_selection_endpoint(
+    payload: DishSelectionValidateRequest,
+    db: Session = Depends(get_db),
+) -> DishSelectionValidateResponse | JSONResponse:
+    try:
+        return validate_dishes_for_order(db, items=payload.items)
+    except MenuConflictError as exc:
+        return _error_response(
+            status.HTTP_409_CONFLICT,
+            code=exc.code,
+            message=exc.message,
+            extra=exc.extra,
+        )
+
+
 # ====================================
-# Endpoints Quản trị Thực đơn (FR-03 — US-11, chỉ Quản lý)
+# Endpoints Quản trị Thực đơn (FR-03 — US-11, US-12)
 # ====================================
 
 
@@ -194,11 +232,11 @@ async def upload_dish_image_endpoint(
 @router.get(
     "/admin/categories",
     response_model=AdminCategoryListResponse,
-    summary="Quản lý xem danh sách toàn bộ danh mục (bao gồm cả đã ẩn)",
+    summary="Quản lý & Nhân viên xem danh sách danh mục vận hành",
 )
 def list_admin_categories_endpoint(
     include_deleted: bool = Query(default=True),
-    _manager: User = Depends(require_manager),
+    _actor: User = Depends(require_staff_or_manager),
     db: Session = Depends(get_db),
 ) -> AdminCategoryListResponse:
     return list_admin_categories(db, include_deleted=include_deleted)
@@ -303,7 +341,7 @@ def restore_category_endpoint(
 @router.get(
     "/admin/dishes",
     response_model=AdminDishListResponse,
-    summary="Quản lý xem danh sách toàn bộ món ăn (kèm trạng thái đơn liên quan)",
+    summary="Quản lý & Nhân viên xem danh sách thực đơn vận hành (kèm tình trạng & đơn liên quan)",
 )
 def list_admin_dishes_endpoint(
     q: str | None = Query(default=None, max_length=100),
@@ -313,7 +351,7 @@ def list_admin_dishes_endpoint(
         description="Lọc trạng thái: available | out_of_stock | discontinued",
     ),
     include_deleted: bool = Query(default=True),
-    _manager: User = Depends(require_manager),
+    _actor: User = Depends(require_staff_or_manager),
     db: Session = Depends(get_db),
 ) -> AdminDishListResponse:
     return list_admin_dishes(
@@ -430,4 +468,95 @@ def restore_dish_endpoint(
     except MenuConflictError as exc:
         return _error_response(
             status.HTTP_409_CONFLICT, code=exc.code, message=exc.message
+        )
+
+
+@router.patch(
+    "/admin/dishes/{dish_id}/status",
+    response_model=AdminDishActionResponse,
+    summary="Quản lý đổi 3 trạng thái món (Đang bán/Tạm hết/Ngừng bán); Nhân viên chỉ đổi Đang bán <-> Tạm hết",
+)
+def update_dish_status_endpoint(
+    dish_id: int,
+    payload: DishStatusUpdateRequest,
+    actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> AdminDishActionResponse | JSONResponse:
+    try:
+        return update_dish_status(
+            db, actor=actor, dish_id=dish_id, new_status=payload.status
+        )
+    except MenuResourceNotFoundError as exc:
+        return _error_response(
+            status.HTTP_404_NOT_FOUND, code=exc.code, message=exc.message
+        )
+    except MenuPermissionError as exc:
+        return _error_response(
+            status.HTTP_403_FORBIDDEN, code=exc.code, message=exc.message
+        )
+    except MenuConflictError as exc:
+        return _error_response(
+            status.HTTP_409_CONFLICT, code=exc.code, message=exc.message
+        )
+
+
+@router.patch(
+    "/admin/dishes/{dish_id}/price",
+    response_model=AdminDishActionResponse,
+    summary="Quản lý cập nhật nhanh giá món (VNĐ > 0) và tự động ghi lịch sử đổi giá",
+)
+def update_dish_price_endpoint(
+    dish_id: int,
+    payload: DishPriceUpdateRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> AdminDishActionResponse | JSONResponse:
+    try:
+        return update_dish_price(
+            db,
+            manager=manager,
+            dish_id=dish_id,
+            new_price_vnd=payload.price_vnd,
+        )
+    except MenuResourceNotFoundError as exc:
+        return _error_response(
+            status.HTTP_404_NOT_FOUND, code=exc.code, message=exc.message
+        )
+
+
+@router.get(
+    "/admin/dishes/{dish_id}/price-history",
+    response_model=DishPriceHistoryListResponse,
+    summary="Xem lịch sử thay đổi giá của một món ăn (người sửa, thời điểm, giá cũ, giá mới)",
+)
+def get_dish_price_history_endpoint(
+    dish_id: int,
+    limit: int = Query(default=50, ge=1, le=200),
+    _actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> DishPriceHistoryListResponse | JSONResponse:
+    try:
+        return list_dish_price_history(db, dish_id=dish_id, limit=limit)
+    except MenuResourceNotFoundError as exc:
+        return _error_response(
+            status.HTTP_404_NOT_FOUND, code=exc.code, message=exc.message
+        )
+
+
+@router.get(
+    "/admin/price-history",
+    response_model=DishPriceHistoryListResponse,
+    summary="Quản lý xem tổng hợp lịch sử đổi giá gần đây trên toàn thực đơn",
+)
+def list_all_price_history_endpoint(
+    dish_id: int | None = Query(default=None, ge=1),
+    limit: int = Query(default=50, ge=1, le=200),
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> DishPriceHistoryListResponse | JSONResponse:
+    try:
+        return list_dish_price_history(db, dish_id=dish_id, limit=limit)
+    except MenuResourceNotFoundError as exc:
+        return _error_response(
+            status.HTTP_404_NOT_FOUND, code=exc.code, message=exc.message
         )

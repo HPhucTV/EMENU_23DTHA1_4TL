@@ -108,6 +108,9 @@ export function MenuPage() {
   >(() => loadStoredDraftDishes());
   const [detailDish, setDetailDish] = useState<PublicDishItem | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+  const [removedUnavailableNames, setRemovedUnavailableNames] = useState<
+    string[]
+  >([]);
 
   // Debounce ô tìm kiếm để giảm số lần gọi API khi khách đang gõ
   useEffect(() => {
@@ -157,12 +160,13 @@ export function MenuPage() {
 
   const menuData = menuQuery.data;
 
-  // Đồng bộ khay chọn nháp với dữ liệu thực tế từ API (tự loại món vừa chuyển Tạm hết)
+  // Đồng bộ khay chọn nháp với dữ liệu thực tế từ API (tự loại món vừa chuyển Tạm hết / Ngừng bán)
   useEffect(() => {
     if (!menuData) {
       return;
     }
     const dishesById = new Map(menuData.items.map((dish) => [dish.id, dish]));
+    const removedNames: string[] = [];
     setDraftDishes((prev) => {
       let changed = false;
       const next: Record<number, DraftSelectedDish> = {};
@@ -172,6 +176,7 @@ export function MenuPage() {
         if (fresh) {
           if (!fresh.can_add_to_order || fresh.status !== 'available') {
             changed = true;
+            removedNames.push(entry.dish.name);
             continue;
           }
           if (
@@ -185,12 +190,16 @@ export function MenuPage() {
           }
         } else if (!hasActiveFilters) {
           changed = true;
+          removedNames.push(entry.dish.name);
         } else {
           next[id] = entry;
         }
       }
       return changed ? next : prev;
     });
+    if (removedNames.length > 0) {
+      setRemovedUnavailableNames(removedNames);
+    }
   }, [menuData, hasActiveFilters]);
 
   useEffect(() => {
@@ -501,6 +510,27 @@ export function MenuPage() {
             </div>
           )}
         </header>
+
+        {/* Thông báo nếu có món trong khay nháp vừa chuyển Tạm hết / Ngừng bán */}
+        {removedUnavailableNames.length > 0 && (
+          <div
+            role="status"
+            className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-hold-bg/80 px-4 py-3 text-sm text-hold-text"
+          >
+            <span>
+              Các món{' '}
+              <strong>{removedUnavailableNames.join(', ')}</strong> vừa chuyển sang{' '}
+              <strong>Tạm hết</strong> hoặc <strong>Ngừng bán</strong> nên đã được tự động gỡ khỏi danh sách chọn trước.
+            </span>
+            <button
+              type="button"
+              onClick={() => setRemovedUnavailableNames([])}
+              className="shrink-0 text-xs font-semibold hover:underline"
+            >
+              Đóng
+            </button>
+          </div>
+        )}
 
         {/* Bố cục 2 cột trên Desktop (Trái: Tìm kiếm, Lọc, Lưới món; Phải: Bữa hẹn của bạn) */}
         <div className="mt-8 grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-start">

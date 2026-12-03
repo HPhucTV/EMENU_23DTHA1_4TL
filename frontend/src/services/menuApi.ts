@@ -5,9 +5,11 @@ import type {
   AdminCategoryListResponse,
   AdminDishActionResponse,
   AdminDishListResponse,
+  AdminDishStatus,
   CategoryPayload,
   DishImageUploadResponse,
   DishPayload,
+  DishPriceHistoryListResponse,
   PublicDishItem,
   PublicMenuCategoriesResponse,
   PublicMenuQueryParams,
@@ -191,6 +193,50 @@ export async function restoreAdminDish(
 ): Promise<AdminDishActionResponse> {
   const { data } = await httpClient.patch<AdminDishActionResponse>(
     `/api/v1/menu/admin/dishes/${dishId}/restore`,
+  );
+  return data;
+}
+
+export async function updateAdminDishStatus(
+  dishId: number,
+  status: AdminDishStatus,
+): Promise<AdminDishActionResponse> {
+  const { data } = await httpClient.patch<AdminDishActionResponse>(
+    `/api/v1/menu/admin/dishes/${dishId}/status`,
+    { status },
+  );
+  return data;
+}
+
+export async function updateAdminDishPrice(
+  dishId: number,
+  priceVnd: number,
+): Promise<AdminDishActionResponse> {
+  const { data } = await httpClient.patch<AdminDishActionResponse>(
+    `/api/v1/menu/admin/dishes/${dishId}/price`,
+    { price_vnd: priceVnd },
+  );
+  return data;
+}
+
+export async function fetchDishPriceHistory(
+  dishId: number,
+  limit = 50,
+): Promise<DishPriceHistoryListResponse> {
+  const { data } = await httpClient.get<DishPriceHistoryListResponse>(
+    `/api/v1/menu/admin/dishes/${dishId}/price-history`,
+    { params: { limit } },
+  );
+  return data;
+}
+
+export async function fetchAllPriceHistory(params?: {
+  dish_id?: number;
+  limit?: number;
+}): Promise<DishPriceHistoryListResponse> {
+  const { data } = await httpClient.get<DishPriceHistoryListResponse>(
+    '/api/v1/menu/admin/price-history',
+    { params },
   );
   return data;
 }
