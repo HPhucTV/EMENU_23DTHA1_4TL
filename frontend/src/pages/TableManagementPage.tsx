@@ -1,5 +1,6 @@
 import { type FormEvent, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { TableFloorMap } from '../components/TableFloorMap';
 import { useAuth } from '../context/AuthContext';
 import { extractApiError } from '../services/authApi';
 import {
@@ -56,7 +57,9 @@ export function TableManagementPage() {
   const isManager = user?.role === 'manager';
 
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'tables' | 'areas'>('tables');
+  const [activeTab, setActiveTab] = useState<'floor_map' | 'tables' | 'areas'>(
+    'floor_map',
+  );
   const [search, setSearch] = useState('');
   const [areaFilter, setAreaFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
@@ -110,6 +113,7 @@ export function TableManagementPage() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ['ops-areas'] }),
       queryClient.invalidateQueries({ queryKey: ['ops-tables'] }),
+      queryClient.invalidateQueries({ queryKey: ['ops-area-layout'] }),
     ]);
   };
 
@@ -353,16 +357,16 @@ export function TableManagementPage() {
       <div className="flex flex-col gap-2">
         <span className="inline-flex w-fit rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold text-brand">
           {isManager
-            ? 'FR-04 • US-13 • Quản lý Khu vực & Bàn ăn'
-            : 'FR-04 • US-13 • Quyền Nhân viên (Chỉ xem)'}
+            ? 'FR-04 • US-13 & US-14 • Quản lý Khu vực & Sơ đồ bàn'
+            : 'FR-04 • US-13 & US-14 • Quyền Nhân viên (Chỉ xem)'}
         </span>
         <h1 className="font-serif text-3xl font-semibold text-brand sm:text-4xl">
-          {isManager ? 'Quản lý khu vực và bàn ăn' : 'Danh sách khu vực và bàn ăn'}
+          {isManager ? 'Sơ đồ bàn & Quản lý khu vực' : 'Sơ đồ bàn trực quan'}
         </h1>
         <p className="text-sm text-stone-600">
           {isManager
-            ? 'Khai báo khu vực, mã bàn duy nhất, sức chứa và khả năng ghép bàn. Bàn Ngưng sử dụng không nhận đơn mới; bàn có đơn tương lai được khóa không cho xóa hoặc ngưng.'
-            : 'Chế độ chỉ xem dành cho Nhân viên theo dõi khu vực, sức chứa và tình trạng hoạt động của bàn.'}
+            ? 'Sắp xếp bố trí bàn trực quan bằng kéo thả theo khu vực, đồng thời khai báo khu vực, mã bàn duy nhất, sức chứa và bàn ghép.'
+            : 'Chế độ chỉ xem dành cho Nhân viên theo dõi bố trí bàn thực tế, sức chứa và tình trạng hoạt động theo từng khu vực.'}
         </p>
       </div>
 
@@ -420,12 +424,25 @@ export function TableManagementPage() {
         </div>
       )}
 
-      {/* Tabs Bàn ăn / Khu vực */}
+      {/* Tabs Sơ đồ trực quan / Danh sách bàn / Khu vực */}
       <div
         role="tablist"
         aria-label="Phân mục quản lý bàn"
         className="flex flex-wrap gap-2 border-b border-stone-200 pb-3"
       >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'floor_map'}
+          onClick={() => setActiveTab('floor_map')}
+          className={`rounded-xl px-4 py-2 text-sm font-semibold transition-colors ${
+            activeTab === 'floor_map'
+              ? 'bg-brand text-white shadow-sm'
+              : 'bg-white text-stone-700 hover:bg-brand-soft'
+          }`}
+        >
+          Sơ đồ trực quan
+        </button>
         <button
           type="button"
           role="tab"
@@ -453,6 +470,16 @@ export function TableManagementPage() {
           Khu vực ({areasData?.total ?? 0})
         </button>
       </div>
+
+      {/* ================= TAB SƠ ĐỒ BÀN TRỰC QUAN (US-14) ================= */}
+      {activeTab === 'floor_map' && (
+        <TableFloorMap
+          areas={areasData?.items ?? []}
+          isManager={isManager}
+          onEditTableInfo={startEditTable}
+          onFeedback={setFeedback}
+        />
+      )}
 
       {/* ================= TAB DANH SÁCH BÀN ================= */}
       {activeTab === 'tables' && (

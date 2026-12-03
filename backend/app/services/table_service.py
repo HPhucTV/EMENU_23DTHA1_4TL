@@ -18,6 +18,9 @@ from app.schemas.table_schemas import (
     AreaActionResponse,
     AreaCreateRequest,
     AreaItem,
+    AreaLayoutResponse,
+    AreaLayoutUpdateRequest,
+    AreaLayoutUpdateResponse,
     AreaListResponse,
     AreaUpdateRequest,
     TableActionResponse,
@@ -892,4 +895,124 @@ def check_table_bookable(
         bookable=True,
         code="TABLE_BOOKABLE",
         message=f"Bàn '{table.code}' đang hoạt động và sẵn sàng nhận đơn đặt chỗ mới.",
+    )
+
+
+# ====================================
+# Sơ đồ bàn trực quan kéo thả — FR-04 (US-14)
+# ====================================
+
+
+def get_area_layout(db: Session, *, area_id: int) -> AreaLayoutResponse:
+    """Lấy bố trí sơ đồ bàn (tọa độ pos_x, pos_y) của một khu vực."""
+    area = db.get(Area, area_id)
+    if area is None:
+        raise TableResourceNotFoundError(
+            code="AREA_NOT_FOUND",
+            message="Không tìm thấy khu vực cần xem sơ đồ bàn.",
+        )
+
+    tables = db.scalars(
+        select(DiningTable)
+        .options(joinedload(DiningTable.area))
+        .where(
+            DiningTable.area_id == area.id,
+            DiningTable.is_deleted.is_(False),
+        )
+        .order_by(DiningTable.code.asc())
+    ).all()
+
+    future_counts, total_counts = _get_table_reservation_stats(
+        db, table_ids=[t.id for t in tables]
+    )
+    items = [
+        _to_table_item(
+            tbl,
+            future_reservation_count=future_counts.get(tbl.id, 0),
+            total_reservation_count=total_counts.get(tbl.id, 0),
+        )
+        for tbl in tables
+    ]
+    return AreaLayoutResponse(
+        area_id=area.id,
+        area_name=area.name,
+        area_code=area.code,
+        total_tables=len(items),
+        items=items,
+    )
+
+
+def update_area_layout(
+    db: Session,
+    *,
+    manager: User,
+    area_id: int,
+    payload: AreaLayoutUpdateRequest,
+) -> AreaLayoutUpdateResponse:
+    """Quản lý lưu vị trí (pos_x, pos_y) sau khi kéo thả bàn trên sơ đồ theo khu vực."""
+    area = db.get(Area, area_id)
+    if area is None:
+        raise TableResourceNotFoundError(
+            code="AREA_NOT_FOUND",
+            message="Không tìm thấy khu vực cần lưu sơ đồ bàn.",
+        )
+
+    requested_ids = [pos.table_id for pos in payload.positions]
+    if len(requested_ids) != len(set(requested_ids)):
+        raise TableValidationError(
+            code="DUPLICATE_TABLE_IN_LAYOUT",
+            message="Danh sách tọa độ chứa mã bàn bị trùng lặp.",
+        )
+
+    tables = db.scalars(
+        select(DiningTable)
+        .options(joinedload(DiningTable.area))
+        .where(
+            DiningTable.id.in_(requested_ids),
+            DiningTable.is_deleted.is_(False),
+        )
+    ).all()
+    tables_by_id = {tbl.id: tbl for tbl in tables}
+
+    for pos in payload.positions:
+        tbl = tables_by_id.get(pos.table_id)
+        if tbl is None or tbl.area_id != area.id:
+            raise TableValidationError(
+                code="TABLE_NOT_IN_AREA",
+                message=(
+                    f"Bàn #{pos.table_id} không tồn tại hoặc không thuộc khu vực '{area.name}'."
+                ),
+            )
+
+    old_positions: dict[str, dict[str, float]] = {}
+    new_positions: dict[str, dict[str, float]] = {}
+
+    for pos in payload.positions:
+        tbl = tables_by_id[pos.table_id]
+        rounded_x = round(float(pos.pos_x), 1)
+        rounded_y = round(float(pos.pos_y), 1)
+        old_positions[tbl.code] = {"pos_x": tbl.pos_x, "pos_y": tbl.pos_y}
+        new_positions[tbl.code] = {"pos_x": rounded_x, "pos_y": rounded_y}
+        tbl.pos_x = rounded_x
+        tbl.pos_y = rounded_y
+
+    _record_table_audit_log(
+        db,
+        actor=manager,
+        action="area_layout_updated",
+        old_value={"area_id": area.id, "positions": old_positions},
+        new_value={"area_id": area.id, "positions": new_positions},
+    )
+    db.commit()
+
+    refreshed_layout = get_area_layout(db, area_id=area.id)
+    return AreaLayoutUpdateResponse(
+        message=(
+            f"Đã lưu vị trí sơ đồ cho {len(payload.positions)} bàn "
+            f"tại khu vực '{area.name}'."
+        ),
+        area_id=area.id,
+        area_name=area.name,
+        updated_count=len(payload.positions),
+        items=refreshed_layout.items,
     )

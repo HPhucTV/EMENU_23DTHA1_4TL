@@ -1,11 +1,14 @@
 import { httpClient } from '../lib/http';
 import type {
   AreaActionResponse,
+  AreaLayoutResponse,
+  AreaLayoutUpdateResponse,
   AreaListResponse,
   AreaPayload,
   TableActionResponse,
   TableListResponse,
   TablePayload,
+  TablePositionUpdate,
 } from '../types/tables';
 
 export async function fetchAreas(
@@ -95,6 +98,26 @@ export async function restoreTable(
 ): Promise<TableActionResponse> {
   const { data } = await httpClient.patch<TableActionResponse>(
     `/api/v1/tables/${tableId}/restore`,
+  );
+  return data;
+}
+
+export async function fetchAreaLayout(
+  areaId: number,
+): Promise<AreaLayoutResponse> {
+  const { data } = await httpClient.get<AreaLayoutResponse>(
+    `/api/v1/tables/areas/${areaId}/layout`,
+  );
+  return data;
+}
+
+export async function updateAreaLayout(
+  areaId: number,
+  positions: TablePositionUpdate[],
+): Promise<AreaLayoutUpdateResponse> {
+  const { data } = await httpClient.put<AreaLayoutUpdateResponse>(
+    `/api/v1/tables/areas/${areaId}/layout`,
+    { positions },
   );
   return data;
 }

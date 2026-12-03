@@ -6,7 +6,11 @@ import { AuthProvider } from '../context/AuthContext';
 import { TableManagementPage } from '../pages/TableManagementPage';
 import * as tablesApi from '../services/tablesApi';
 import type { UserRole } from '../types/auth';
-import type { AreaListResponse, TableListResponse } from '../types/tables';
+import type {
+  AreaLayoutResponse,
+  AreaListResponse,
+  TableListResponse,
+} from '../types/tables';
 
 const AUTH_STORAGE_KEY = 'emenu_auth_session';
 
@@ -99,6 +103,14 @@ const MOCK_TABLES: TableListResponse = {
   ],
 };
 
+const MOCK_AREA_LAYOUT: AreaLayoutResponse = {
+  area_id: 1,
+  area_name: 'Sân vườn',
+  area_code: 'SV',
+  total_tables: 2,
+  items: MOCK_TABLES.items,
+};
+
 function renderPage(role: UserRole = 'manager') {
   window.localStorage.setItem(
     AUTH_STORAGE_KEY,
@@ -134,13 +146,14 @@ function renderPage(role: UserRole = 'manager') {
   );
 }
 
-describe('US-13 TableManagementPage (FR-04)', () => {
+describe('US-13 & US-14 TableManagementPage & Visual Floor Map (FR-04)', () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
     vi.restoreAllMocks();
     vi.spyOn(tablesApi, 'fetchAreas').mockResolvedValue(MOCK_AREAS);
     vi.spyOn(tablesApi, 'fetchTables').mockResolvedValue(MOCK_TABLES);
+    vi.spyOn(tablesApi, 'fetchAreaLayout').mockResolvedValue(MOCK_AREA_LAYOUT);
   });
 
   it('validates table form, blocks deactivate/delete on table with future reservations, and creates table & area', async () => {
@@ -148,7 +161,12 @@ describe('US-13 TableManagementPage (FR-04)', () => {
       .spyOn(tablesApi, 'createTable')
       .mockResolvedValue({
         message: "Đã thêm bàn 'SV-07' (4 chỗ) vào khu vực 'Sân vườn'.",
-        table: { ...MOCK_TABLES.items[1], id: 103, code: 'SV-07', status: 'active' },
+        table: {
+          ...MOCK_TABLES.items[1],
+          id: 103,
+          code: 'SV-07',
+          status: 'active',
+        },
       });
     const createAreaSpy = vi.spyOn(tablesApi, 'createArea').mockResolvedValue({
       message: "Đã tạo khu vực 'Tầng 2' thành công.",
@@ -156,6 +174,8 @@ describe('US-13 TableManagementPage (FR-04)', () => {
     });
 
     renderPage('manager');
+    fireEvent.click(screen.getByRole('tab', { name: /Danh sách bàn/i }));
+
     const futureRow = await screen.findByTestId('table-row-101');
     expect(futureRow).toHaveTextContent('Có 1 đơn tương lai');
     const deactivateBtn = Array.from(futureRow.querySelectorAll('button')).find(
@@ -166,14 +186,12 @@ describe('US-13 TableManagementPage (FR-04)', () => {
     const inactiveRow = screen.getByTestId('table-row-102');
     expect(inactiveRow).toHaveTextContent('Không nhận đơn đặt chỗ mới');
 
-    // Submit form trống mã bàn -> báo lỗi validation
     fireEvent.click(screen.getByRole('button', { name: /\+ Thêm bàn mới/i }));
     expect(
       await screen.findAllByText('Mã bàn không được để trống.'),
     ).not.toHaveLength(0);
     expect(createTableSpy).not.toHaveBeenCalled();
 
-    // Điền mã bàn hợp lệ & submit
     fireEvent.change(screen.getByLabelText(/Mã bàn/i), {
       target: { value: 'sv-07' },
     });
@@ -188,7 +206,6 @@ describe('US-13 TableManagementPage (FR-04)', () => {
       );
     });
 
-    // Chuyển tab Khu vực và tạo khu vực mới
     fireEvent.click(screen.getByRole('tab', { name: /Khu vực/i }));
     fireEvent.change(screen.getByLabelText(/Tên khu vực/i), {
       target: { value: 'Tầng 2' },
@@ -201,17 +218,66 @@ describe('US-13 TableManagementPage (FR-04)', () => {
     });
   });
 
-  it('shows read-only view for staff role without management forms or edit actions', async () => {
+  it('allows manager to reposition tables on the visual floor map and save layout', async () => {
+    const saveLayoutSpy = vi
+      .spyOn(tablesApi, 'updateAreaLayout')
+      .mockResolvedValue({
+        message: "Đã lưu vị trí sơ đồ cho 2 bàn tại khu vực 'Sân vườn'.",
+        area_id: 1,
+        area_name: 'Sân vườn',
+        updated_count: 2,
+        items: MOCK_TABLES.items,
+      });
+
+    renderPage('manager');
+
+    // Mặc định mở tab Sơ đồ trực quan
+    const tableCard = await screen.findByTestId('floor-table-101');
+    expect(tableCard).toBeInTheDocument();
+
+    // Bật chế độ chỉnh sửa sơ đồ
+    fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa sơ đồ' }));
+    expect(screen.getByText(/Đang ở chế độ kéo thả/i)).toBeInTheDocument();
+
+    // Di chuyển bàn SV-01 sang phải 20px bằng phím mũi tên + tinh chỉnh tọa độ Y
+    fireEvent.keyDown(tableCard, { key: 'ArrowRight', shiftKey: true });
+    fireEvent.change(screen.getByLabelText('Tọa độ Y'), {
+      target: { value: '150' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Lưu vị trí/i }));
+
+    await waitFor(() => {
+      expect(saveLayoutSpy).toHaveBeenCalledWith(
+        1,
+        expect.arrayContaining([
+          expect.objectContaining({ table_id: 101, pos_x: 100, pos_y: 150 }),
+          expect.objectContaining({ table_id: 102, pos_x: 320, pos_y: 80 }),
+        ]),
+      );
+    });
+  });
+
+  it('restricts staff role to read-only floor map and read-only table list', async () => {
     renderPage('staff');
-    expect(await screen.findByTestId('table-row-101')).toBeInTheDocument();
+
+    // Trên sơ đồ bàn trực quan: Nhân viên chỉ xem, không có nút chỉnh sửa
+    expect(await screen.findByTestId('floor-table-101')).toBeInTheDocument();
+    expect(screen.getByTestId('floor-readonly-badge')).toHaveTextContent(
+      'Chế độ chỉ xem (Nhân viên)',
+    );
     expect(
-      screen.getByText('Danh sách khu vực và bàn ăn'),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /\+ Thêm bàn mới/i }),
+      screen.queryByRole('button', { name: 'Chỉnh sửa sơ đồ' }),
     ).not.toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: 'Ngưng sử dụng' }),
+      screen.queryByRole('button', { name: /Lưu vị trí/i }),
+    ).not.toBeInTheDocument();
+
+    // Chuyển tab Danh sách bàn: vẫn chỉ xem
+    fireEvent.click(screen.getByRole('tab', { name: /Danh sách bàn/i }));
+    expect(await screen.findByTestId('table-row-101')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /\+ Thêm bàn mới/i }),
     ).not.toBeInTheDocument();
   });
 });

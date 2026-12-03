@@ -8,17 +8,17 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất `US-09`..`US-13` = `19/24 SP` của Dev Fullstack + `seed_core.py`; còn `US-14` Sơ đồ bàn kéo thả = `5 SP`)* |
-| **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
-| **Tiến độ mã nguồn** | Đã hoàn tất trọn bộ `EP-01` (`US-01`..`US-08`), `EP-02` (`US-09`..`US-12`) và **`US-13` (`MC-23`)**: REST API quản lý khu vực & bàn (`/api/v1/tables/areas/*`, `/api/v1/tables/*`, `/bookable-check`), mã bàn duy nhất, sức chứa `>= 1`, cờ ghép bàn, chặn xóa/ngưng bàn & khu vực có đơn tương lai (`409`), giao diện `/ops/tables` ([TableManagementPage.tsx](../frontend/src/pages/TableManagementPage.tsx)) phân quyền Quản lý toàn quyền & Nhân viên chỉ xem, mở rộng [seed_core.py](../backend/scripts/seed_core.py) nạp đủ thực đơn + 3 khu vực + 12 bàn |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-13` & task `seed_core.py`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất **100% khối lượng Dev Fullstack Sprint 2**: `US-09`..`US-14` = `24/24 SP` + `seed_core.py`)* |
+| **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)** → chuẩn bị mở **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng `US-17`..`US-19`, Đặt món trước `US-21`..`US-22`, Tham số `US-20`)** |
+| **Tiến độ mã nguồn** | Đã hoàn tất trọn bộ Dev Fullstack Sprint 1 (`US-01`..`US-08`) & Sprint 2 (`US-09`..`US-14`). Vừa hoàn tất **`US-14` (`MC-24`)**: Sơ đồ bàn trực quan kéo thả theo khu vực (`GET/PUT /api/v1/tables/areas/{id}/layout`, [TableFloorMap.tsx](../frontend/src/components/TableFloorMap.tsx) bám sát Figma `07_so_do_ban.png` gắn tại `/ops/tables`), Quản lý kéo thả/tinh chỉnh/xếp lưới & lưu vị trí nguyên tử, Nhân viên chỉ xem (`403` nếu gọi API lưu) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-14`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Mở PR `MC-21` (`US-11`) vào `develop`, sau đó triển khai tiếp **`US-12` (Tình trạng món & lịch sử giá)**, **`US-13`/`US-14` (Khu vực & sơ đồ bàn kéo thả)** và bổ sung seed khu vực/bàn vào `seed_core.py`.
-   - `[BA]` Hoàn tất nghiệm thu `US-03` & cung cấp bộ dữ liệu mẫu ẩn danh chuẩn hóa `>= 30–50` món (`US-16`).
-   - `[AI]` Chốt duyệt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
+   - `[FS]` Mở PR `MC-24` (`US-14`) vào `develop`, chốt Demo Increment S2, sau đó bắt đầu **Sprint 3 (`US-17` Kiểm tra bàn trống, `US-18` Giữ chỗ 10p chống trùng bàn + Concurrent Test, `US-19` Giao diện đặt bàn, `US-21`/`US-22` Giỏ món & giá chốt)**.
+   - `[BA]` Hoàn tất nghiệm thu `US-03` & chốt dữ liệu mẫu `US-16`.
+   - `[AI]` Chốt duyệt model LLM tại `US-15` và hoàn thiện lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
 
 ---
 
@@ -41,6 +41,28 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-03 14:45 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-24-us-14-sơ-dồ-ban-trực-quan` | Jira: `MC-24`
+- **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-14]` Sơ đồ bàn trực quan** (`FR-04`, `WBS 1.5.4.2`, Sprint 2, `5 SP`: Quản lý kéo thả bàn trên sơ đồ theo khu vực và lưu vị trí; Nhân viên chỉ xem, không sửa) — hoàn tất 100% khối lượng Dev Fullstack Sprint 2 (`24/24 SP`).
+- **Đã hoàn thành:**
+  - Mở rộng Back-end [table_schemas.py](../backend/app/schemas/table_schemas.py), [table_service.py](../backend/app/services/table_service.py) và [tables_router.py](../backend/app/api/v1/tables_router.py):
+    - `GET /api/v1/tables/areas/{area_id}/layout` (`require_staff_or_manager`): lấy bố trí tọa độ `(pos_x, pos_y)` các bàn hoạt động/ngưng trong khu vực.
+    - `PUT /api/v1/tables/areas/{area_id}/layout` (`require_manager`): lưu đồng loạt tọa độ bàn sau kéo thả trong cùng 1 transaction, kiểm tra chống trùng `table_id` và đảm bảo bàn thuộc đúng khu vực (`400 TABLE_NOT_IN_AREA`), ghi audit log `area_layout_updated`; Nhân viên/Khách hàng gọi nhận `403`.
+  - Xây dựng Front-end [TableFloorMap.tsx](../frontend/src/components/TableFloorMap.tsx) bám sát Figma (`07_so_do_ban.png`), mở rộng [tables.ts](../frontend/src/types/tables.ts), [tablesApi.ts](../frontend/src/services/tablesApi.ts) và tích hợp làm tab mặc định **`Sơ đồ trực quan`** trên `/ops/tables` ([TableManagementPage.tsx](../frontend/src/pages/TableManagementPage.tsx)):
+    - Hiển thị trực quan mặt bàn, ghế theo sức chứa, mã bàn, cờ ghép bàn, trạng thái hoạt động/ngưng và panel chi tiết bàn bên phải.
+    - Chế độ Quản lý: nút **`Chỉnh sửa sơ đồ`**, kéo thả mượt bằng Pointer Events (snap lưới `10px`, kẹp biên canvas), hỗ trợ phím mũi tên, tinh chỉnh số `X/Y`, **`Xếp lưới gọn`**, **`Hủy thay đổi`**, **`Lưu vị trí`**.
+    - Chế độ Nhân viên: hiển thị nhãn **`Chế độ chỉ xem (Nhân viên)`**, vô hiệu hóa hoàn toàn chỉnh sửa/kéo thả.
+  - Bổ sung kiểm thử tự động trong [test_areas_and_tables.py](../backend/tests/core/test_areas_and_tables.py) & [TableManagementPage.test.tsx](../frontend/src/test/TableManagementPage.test.tsx); tick `[x]` `US-14` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dùng Pointer Events + snap lưới `10px` thay vì thư viện kéo thả nặng giúp bundle gọn, hoạt động mượt trên cả chuột lẫn màn hình cảm ứng và dễ kiểm thử tự động.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`46/46 passed`** (`34` test Core gồm `US-01`..`US-14` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`23/23 passed`** (`8/8` file test); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-24-us-14-sơ-dồ-ban-trực-quan` và mở PR `[MC-24] [US-14] Sơ đồ bàn trực quan kéo thả theo khu vực (FR-04)` vào `develop`.
+  2. Chuẩn bị Demo Increment S2 (`06/12/2026`) và mở Sprint 3 (`US-17`..`US-22`).
 
 ### [2026-12-03 13:51 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-23-us-13-quản-ly-khu-vực-va-ban` | Jira: `MC-23`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-23` lên `origin/develop` (`925915a`) và triển khai trọn vẹn **`[US-13]` Quản lý khu vực và bàn** (`FR-04`, `WBS 1.5.4.1`, Sprint 2, `5 SP`: tạo khu vực, thêm/sửa bàn mã duy nhất, số chỗ `>= 1`, ghép bàn, bàn `Ngưng sử dụng` không nhận đơn mới, chặn xóa/ngưng bàn có đơn tương lai) cùng mở rộng `seed_core.py` (`1.5.3.3`).
