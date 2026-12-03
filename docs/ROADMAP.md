@@ -140,7 +140,7 @@
 | [x] | `US-11` | Quản lý danh mục và món | `EP-02` | `FR-03` | `1.5.3.2` | High | 5 | Dev Fullstack | Validate tên, giá `> 0`, ảnh (`JPG/PNG/WebP <= 2 MB`); xóa mềm, chặn xóa món/danh mục đã phát sinh đơn (`409`); đồng bộ ngay cho khách (`MC-21`) |
 | [x] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán (NV chỉ đổi Đang bán↔Tạm hết); lưu & xem lịch sử giá; món hết/ngừng bán bị chặn thêm vào đơn (`MC-22`) |
 | [x] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); bàn `Ngưng sử dụng` không nhận đơn mới; chặn xóa/ngưng bàn có đơn tương lai (`MC-23`) |
-| [ ] | `US-14` | Sơ đồ bàn trực quan | `EP-03` | `FR-04` | `1.5.4.2` | Med | 5 | Dev Fullstack | Kéo thả bàn theo khu vực & lưu tọa độ; Nhân viên chỉ xem, không sửa |
+| [x] | `US-14` | Sơ đồ bàn trực quan | `EP-03` | `FR-04` | `1.5.4.2` | Med | 5 | Dev Fullstack | Kéo thả bàn theo khu vực & lưu tọa độ (`PUT /api/v1/tables/areas/{id}/layout`); Nhân viên chỉ xem, không sửa (`MC-24`) |
 | [ ] | `US-15` | Spike: chọn phương án LLM | `EP-07` | `FR-13` | `1.5.5.1` | High | 3 | AI Dev | So sánh `>= 2` model Ollama (RAM/VRAM, latency, tiếng Việt, bảo mật) trên `>= 10` câu; PO & PM duyệt |
 | [ ] | `US-16` | Dữ liệu mẫu thực tế đã ẩn danh | `EP-02` | — | `1.5.2.1` | High | 2 | PO/BA | Dữ liệu menu (`>= 30–50` món), sơ đồ bàn được đơn vị xác nhận; script nạp sạch; không có PII thật |
 

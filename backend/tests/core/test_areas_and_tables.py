@@ -337,3 +337,92 @@ def test_seed_areas_and_tables_is_idempotent(tmp_path: Path) -> None:
             )
     finally:
         app.dependency_overrides.clear()
+
+
+def test_us14_area_layout_drag_drop_save_and_staff_readonly_rbac(
+    tmp_path: Path,
+) -> None:
+    client, session_factory = _setup_test_env(tmp_path)
+    try:
+        mgr_hdr, staff_hdr, cust_hdr = _create_role_headers(session_factory)
+
+        area_sv_id = client.post(
+            "/api/v1/tables/areas",
+            headers=mgr_hdr,
+            json={"name": "Sân vườn", "code": "SV", "sort_order": 1},
+        ).json()["area"]["id"]
+        area_t1_id = client.post(
+            "/api/v1/tables/areas",
+            headers=mgr_hdr,
+            json={"name": "Tầng trệt", "code": "T1", "sort_order": 2},
+        ).json()["area"]["id"]
+
+        sv01_id = client.post(
+            "/api/v1/tables",
+            headers=mgr_hdr,
+            json={"area_id": area_sv_id, "code": "SV-01", "capacity": 4},
+        ).json()["table"]["id"]
+        sv02_id = client.post(
+            "/api/v1/tables",
+            headers=mgr_hdr,
+            json={"area_id": area_sv_id, "code": "SV-02", "capacity": 6},
+        ).json()["table"]["id"]
+        t101_id = client.post(
+            "/api/v1/tables",
+            headers=mgr_hdr,
+            json={"area_id": area_t1_id, "code": "T1-01", "capacity": 4},
+        ).json()["table"]["id"]
+
+        # 1. Khách hàng bị chặn 403; Nhân viên chỉ xem được layout, không được lưu sửa (403)
+        assert (
+            client.get(
+                f"/api/v1/tables/areas/{area_sv_id}/layout", headers=cust_hdr
+            ).status_code
+            == 403
+        )
+        staff_view = client.get(
+            f"/api/v1/tables/areas/{area_sv_id}/layout", headers=staff_hdr
+        )
+        assert staff_view.status_code == 200
+        assert staff_view.json()["total_tables"] == 2
+
+        staff_edit = client.put(
+            f"/api/v1/tables/areas/{area_sv_id}/layout",
+            headers=staff_hdr,
+            json={"positions": [{"table_id": sv01_id, "pos_x": 150, "pos_y": 120}]},
+        )
+        assert staff_edit.status_code == 403
+
+        # 2. Chặn gửi bàn thuộc khu vực khác vào layout Sân vườn -> 400 TABLE_NOT_IN_AREA
+        wrong_area = client.put(
+            f"/api/v1/tables/areas/{area_sv_id}/layout",
+            headers=mgr_hdr,
+            json={"positions": [{"table_id": t101_id, "pos_x": 100, "pos_y": 100}]},
+        )
+        assert wrong_area.status_code == 400
+        assert wrong_area.json()["code"] == "TABLE_NOT_IN_AREA"
+
+        # 3. Quản lý lưu vị trí mới sau kéo thả -> phản ánh chính xác khi Nhân viên xem lại
+        save_resp = client.put(
+            f"/api/v1/tables/areas/{area_sv_id}/layout",
+            headers=mgr_hdr,
+            json={
+                "positions": [
+                    {"table_id": sv01_id, "pos_x": 140.0, "pos_y": 110.0},
+                    {"table_id": sv02_id, "pos_x": 420.0, "pos_y": 260.0},
+                ]
+            },
+        )
+        assert save_resp.status_code == 200
+        assert save_resp.json()["updated_count"] == 2
+
+        reloaded = client.get(
+            f"/api/v1/tables/areas/{area_sv_id}/layout", headers=staff_hdr
+        ).json()
+        by_code = {item["code"]: item for item in reloaded["items"]}
+        assert by_code["SV-01"]["pos_x"] == 140.0
+        assert by_code["SV-01"]["pos_y"] == 110.0
+        assert by_code["SV-02"]["pos_x"] == 420.0
+        assert by_code["SV-02"]["pos_y"] == 260.0
+    finally:
+        app.dependency_overrides.clear()

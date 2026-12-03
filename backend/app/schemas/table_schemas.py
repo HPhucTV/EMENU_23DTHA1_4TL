@@ -235,3 +235,42 @@ class TableBookableCheckResponse(BaseModel):
     bookable: bool
     code: str
     message: str
+
+
+# =========================
+# Schemas Sơ đồ bàn trực quan kéo thả — FR-04 (US-14)
+# =========================
+
+
+class TablePositionUpdate(BaseModel):
+    """Tọa độ mới (pos_x, pos_y) của một bàn trên sơ đồ khu vực."""
+
+    table_id: int = Field(..., ge=1)
+    pos_x: float = Field(..., ge=0, le=2000)
+    pos_y: float = Field(..., ge=0, le=2000)
+
+
+class AreaLayoutUpdateRequest(BaseModel):
+    """Lưu đồng loạt vị trí các bàn trong cùng một khu vực sau khi kéo thả."""
+
+    positions: list[TablePositionUpdate] = Field(..., min_length=1, max_length=200)
+
+
+class AreaLayoutResponse(BaseModel):
+    """Phản hồi sơ đồ bàn trực quan của một khu vực."""
+
+    area_id: int
+    area_name: str
+    area_code: str | None = None
+    total_tables: int
+    items: list[TableItem]
+
+
+class AreaLayoutUpdateResponse(BaseModel):
+    """Kết quả lưu tọa độ sơ đồ bàn trực quan."""
+
+    message: str
+    area_id: int
+    area_name: str
+    updated_count: int
+    items: list[TableItem]
