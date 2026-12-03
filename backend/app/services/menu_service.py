@@ -30,12 +30,17 @@ from app.schemas.menu_schemas import (
     CategoryUpdateRequest,
     DishCreateRequest,
     DishImageUploadResponse,
+    DishPriceHistoryItem,
+    DishPriceHistoryListResponse,
+    DishSelectionItemRequest,
+    DishSelectionValidateResponse,
     DishUpdateRequest,
     MenuCategorySummary,
     PublicDishItem,
     PublicDishStatus,
     PublicMenuCategoriesResponse,
     PublicMenuResponse,
+    UnavailableDishSelectionDetail,
 )
 
 # FR-02: Chỉ hiển thị món 'available' (Đang bán) và 'out_of_stock' (Tạm hết).
@@ -89,18 +94,29 @@ class InvalidMenuFilterError(Exception):
 
 
 class MenuConflictError(Exception):
-    """Ngoại lệ xung đột nghiệp vụ (trùng tên/mã hoặc chặn xóa bản ghi đã có đơn)."""
+    """Ngoại lệ xung đột nghiệp vụ (trùng tên/mã hoặc chặn xóa/đặt món không khả dụng)."""
 
     def __init__(
         self,
         code: str,
         message: str,
         field_errors: dict[str, str] | None = None,
+        extra: dict | None = None,
     ) -> None:
         super().__init__(message)
         self.code = code
         self.message = message
         self.field_errors = field_errors or {}
+        self.extra = extra or {}
+
+
+class MenuPermissionError(Exception):
+    """Ngoại lệ khi Nhân viên thao tác trạng thái/nghiệp vụ chỉ dành cho Quản lý (403)."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
 def _normalize_tags(raw_tags: object) -> list[str]:
@@ -1139,4 +1155,296 @@ def restore_dish(
     return AdminDishActionResponse(
         message=f"Đã khôi phục món '{dish.name}' về thực đơn.",
         dish=_to_admin_dish_item(dish, order_item_count=order_count),
+    )
+
+
+# ==================================================
+# Tình trạng món, Lịch sử giá & Chặn món hết/ngừng bán — FR-03 (US-12)
+# ==================================================
+
+
+def update_dish_status(
+    db: Session,
+    *,
+    actor: User,
+    dish_id: int,
+    new_status: AdminDishStatus,
+) -> AdminDishActionResponse:
+    """Cập nhật tình trạng món: Quản lý đổi 3 trạng thái; Nhân viên chỉ đổi Đang bán <-> Tạm hết."""
+    dish = db.scalar(
+        select(Dish).options(joinedload(Dish.category)).where(Dish.id == dish_id)
+    )
+    if dish is None:
+        raise MenuResourceNotFoundError(
+            code="DISH_NOT_FOUND",
+            message="Không tìm thấy món ăn cần cập nhật tình trạng.",
+        )
+
+    if dish.is_deleted:
+        raise MenuConflictError(
+            code="DISH_ALREADY_DELETED",
+            message="Món ăn đang bị ẩn (xóa mềm). Vui lòng khôi phục trước khi đổi tình trạng.",
+        )
+
+    if actor.role == "staff" and (
+        new_status == "discontinued" or dish.status == "discontinued"
+    ):
+        _record_menu_audit_log(
+            db,
+            actor=actor,
+            action="rbac_access_denied",
+            old_value={"dish_id": dish.id, "status": dish.status},
+            new_value={
+                "dish_id": dish.id,
+                "attempted_status": new_status,
+                "user_role": actor.role,
+                "allowed_roles": ["manager"],
+            },
+        )
+        db.commit()
+        raise MenuPermissionError(
+            code="STAFF_STATUS_FORBIDDEN",
+            message=(
+                "Nhân viên chỉ được chuyển trạng thái giữa Đang bán và Tạm hết. "
+                "Trạng thái Ngừng bán chỉ dành cho Quản lý."
+            ),
+        )
+
+    old_status = dish.status
+    dish.status = new_status
+    _record_menu_audit_log(
+        db,
+        actor=actor,
+        action="menu_dish_status_updated",
+        old_value={
+            "dish_id": dish.id,
+            "name": dish.name,
+            "status": old_status,
+        },
+        new_value={
+            "dish_id": dish.id,
+            "name": dish.name,
+            "status": new_status,
+            "actor_role": actor.role,
+        },
+    )
+    db.commit()
+    db.refresh(dish)
+
+    order_count = int(
+        db.scalar(
+            select(func.count(ReservationItem.id)).where(
+                ReservationItem.dish_id == dish.id
+            )
+        )
+        or 0
+    )
+    return AdminDishActionResponse(
+        message=(
+            f"Đã cập nhật tình trạng món '{dish.name}' thành "
+            f"'{DISH_STATUS_LABELS[new_status]}'."
+        ),
+        dish=_to_admin_dish_item(dish, order_item_count=order_count),
+    )
+
+
+def update_dish_price(
+    db: Session,
+    *,
+    manager: User,
+    dish_id: int,
+    new_price_vnd: int,
+) -> AdminDishActionResponse:
+    """Quản lý cập nhật nhanh giá món và tự động lưu bản ghi lịch sử đổi giá."""
+    dish = db.scalar(
+        select(Dish).options(joinedload(Dish.category)).where(Dish.id == dish_id)
+    )
+    if dish is None:
+        raise MenuResourceNotFoundError(
+            code="DISH_NOT_FOUND",
+            message="Không tìm thấy món ăn cần cập nhật giá.",
+        )
+
+    old_price = dish.price
+    if new_price_vnd != old_price:
+        db.add(
+            DishPriceHistory(
+                dish_id=dish.id,
+                old_price=old_price,
+                new_price=new_price_vnd,
+                changed_by=manager.id,
+            )
+        )
+        dish.price = new_price_vnd
+        _record_menu_audit_log(
+            db,
+            actor=manager,
+            action="menu_dish_price_updated",
+            old_value={
+                "dish_id": dish.id,
+                "name": dish.name,
+                "price_vnd": old_price,
+            },
+            new_value={
+                "dish_id": dish.id,
+                "name": dish.name,
+                "price_vnd": new_price_vnd,
+            },
+        )
+        db.commit()
+        db.refresh(dish)
+        msg = (
+            f"Đã cập nhật giá món '{dish.name}' từ {format_vnd(old_price)} "
+            f"thành {format_vnd(new_price_vnd)} và lưu lịch sử đổi giá."
+        )
+    else:
+        msg = f"Giá món '{dish.name}' giữ nguyên {format_vnd(old_price)}."
+
+    order_count = int(
+        db.scalar(
+            select(func.count(ReservationItem.id)).where(
+                ReservationItem.dish_id == dish.id
+            )
+        )
+        or 0
+    )
+    return AdminDishActionResponse(
+        message=msg,
+        dish=_to_admin_dish_item(dish, order_item_count=order_count),
+    )
+
+
+def list_dish_price_history(
+    db: Session,
+    *,
+    dish_id: int | None = None,
+    limit: int = 50,
+) -> DishPriceHistoryListResponse:
+    """Truy vấn lịch sử đổi giá kèm thông tin người sửa, thời điểm, giá cũ và giá mới."""
+    if dish_id is not None:
+        existing_dish = db.get(Dish, dish_id)
+        if existing_dish is None:
+            raise MenuResourceNotFoundError(
+                code="DISH_NOT_FOUND",
+                message="Không tìm thấy món ăn cần tra cứu lịch sử giá.",
+            )
+
+    stmt = (
+        select(
+            DishPriceHistory,
+            Dish.name,
+            Dish.code,
+            User.full_name,
+            User.role,
+        )
+        .join(Dish, DishPriceHistory.dish_id == Dish.id)
+        .outerjoin(User, DishPriceHistory.changed_by == User.id)
+        .order_by(DishPriceHistory.changed_at.desc(), DishPriceHistory.id.desc())
+        .limit(limit)
+    )
+    if dish_id is not None:
+        stmt = stmt.where(DishPriceHistory.dish_id == dish_id)
+
+    rows = db.execute(stmt).all()
+    items: list[DishPriceHistoryItem] = []
+    for history, dish_name, dish_code, actor_name, actor_role in rows:
+        items.append(
+            DishPriceHistoryItem(
+                id=history.id,
+                dish_id=history.dish_id,
+                dish_name=dish_name,
+                dish_code=dish_code,
+                old_price_vnd=history.old_price,
+                old_price_formatted=format_vnd(history.old_price),
+                new_price_vnd=history.new_price,
+                new_price_formatted=format_vnd(history.new_price),
+                price_diff_vnd=history.new_price - history.old_price,
+                changed_by_id=history.changed_by,
+                changed_by_name=actor_name or "Hệ thống",
+                changed_by_role=actor_role,
+                changed_at=history.changed_at,
+            )
+        )
+
+    return DishPriceHistoryListResponse(
+        currency="VND",
+        total=len(items),
+        items=items,
+    )
+
+
+def validate_dishes_for_order(
+    db: Session,
+    *,
+    items: list[DishSelectionItemRequest],
+) -> DishSelectionValidateResponse:
+    """Kiểm tra danh sách món đặt trước: chặn mọi món Tạm hết, Ngừng bán hoặc đã ẩn."""
+    dish_ids = list({item.dish_id for item in items})
+    dishes = db.scalars(
+        select(Dish)
+        .options(joinedload(Dish.category))
+        .where(Dish.id.in_(dish_ids))
+    ).all()
+    dishes_by_id = {dish.id: dish for dish in dishes}
+
+    unavailable: list[UnavailableDishSelectionDetail] = []
+    subtotal_vnd = 0
+
+    for requested in items:
+        dish = dishes_by_id.get(requested.dish_id)
+        if dish is None or dish.is_deleted or (
+            dish.category is not None and dish.category.is_deleted
+        ):
+            unavailable.append(
+                UnavailableDishSelectionDetail(
+                    dish_id=requested.dish_id,
+                    dish_name=dish.name if dish else None,
+                    status="deleted",
+                    reason="Món ăn không tồn tại hoặc đã bị ẩn khỏi thực đơn.",
+                )
+            )
+            continue
+
+        if dish.status == "out_of_stock":
+            unavailable.append(
+                UnavailableDishSelectionDetail(
+                    dish_id=dish.id,
+                    dish_name=dish.name,
+                    status="out_of_stock",
+                    reason=f"Món '{dish.name}' hiện đang Tạm hết, không thể thêm vào đơn mới.",
+                )
+            )
+            continue
+
+        if dish.status == "discontinued":
+            unavailable.append(
+                UnavailableDishSelectionDetail(
+                    dish_id=dish.id,
+                    dish_name=dish.name,
+                    status="discontinued",
+                    reason=f"Món '{dish.name}' đã Ngừng bán, không thể thêm vào đơn mới.",
+                )
+            )
+            continue
+
+        subtotal_vnd += dish.price * requested.quantity
+
+    if unavailable:
+        raise MenuConflictError(
+            code="DISH_UNAVAILABLE_FOR_ORDER",
+            message=(
+                "Có món Tạm hết, Ngừng bán hoặc không còn phục vụ nên không thể thêm vào đơn mới."
+            ),
+            extra={
+                "unavailable_items": [item.model_dump() for item in unavailable]
+            },
+        )
+
+    return DishSelectionValidateResponse(
+        valid=True,
+        message="Tất cả món đã chọn đều đang bán và hợp lệ cho đơn mới.",
+        subtotal_vnd=subtotal_vnd,
+        subtotal_formatted=format_vnd(subtotal_vnd),
+        currency="VND",
+        unavailable_items=[],
     )

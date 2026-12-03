@@ -155,3 +155,25 @@ export interface DishImageUploadResponse {
   content_type: string;
   size_bytes: number;
 }
+
+export interface DishPriceHistoryItem {
+  id: number;
+  dish_id: number;
+  dish_name: string;
+  dish_code: string | null;
+  old_price_vnd: number;
+  old_price_formatted: string;
+  new_price_vnd: number;
+  new_price_formatted: string;
+  price_diff_vnd: number;
+  changed_by_id: number | null;
+  changed_by_name: string;
+  changed_by_role: string | null;
+  changed_at: string;
+}
+
+export interface DishPriceHistoryListResponse {
+  currency: 'VND';
+  total: number;
+  items: DishPriceHistoryItem[];
+}

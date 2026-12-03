@@ -97,7 +97,7 @@ export function App() {
               <Route
                 path="menu"
                 element={
-                  <RoleProtectedRoute allowedRoles={['manager']}>
+                  <RoleProtectedRoute allowedRoles={['staff', 'manager']}>
                     <MenuManagementPage />
                   </RoleProtectedRoute>
                 }

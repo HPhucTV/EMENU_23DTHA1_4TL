@@ -409,3 +409,87 @@ class DishImageUploadResponse(BaseModel):
     filename: str
     content_type: str
     size_bytes: int
+
+
+# =========================
+# Schemas Tình trạng món & Lịch sử giá — FR-03 (US-12)
+# =========================
+
+
+class DishStatusUpdateRequest(BaseModel):
+    """Payload đổi nhanh trạng thái bán món (US-12)."""
+
+    status: AdminDishStatus = Field(
+        ...,
+        description="Trạng thái mới: available (Đang bán) | out_of_stock (Tạm hết) | discontinued (Ngừng bán).",
+    )
+
+
+class DishPriceUpdateRequest(BaseModel):
+    """Payload cập nhật nhanh đơn giá món (chỉ Quản lý — tự ghi lịch sử đổi giá)."""
+
+    price_vnd: int = Field(..., description="Đơn giá mới (VNĐ > 0).")
+
+    @field_validator("price_vnd")
+    @classmethod
+    def validate_price(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("Giá món phải lớn hơn 0 VNĐ.")
+        if value > 100_000_000:
+            raise ValueError("Giá món vượt quá giới hạn cho phép.")
+        return value
+
+
+class DishPriceHistoryItem(BaseModel):
+    """Bản ghi lịch sử đổi giá: người sửa, thời điểm, giá cũ, giá mới."""
+
+    id: int
+    dish_id: int
+    dish_name: str
+    dish_code: str | None = None
+    old_price_vnd: int
+    old_price_formatted: str
+    new_price_vnd: int
+    new_price_formatted: str
+    price_diff_vnd: int
+    changed_by_id: int | None = None
+    changed_by_name: str
+    changed_by_role: str | None = None
+    changed_at: datetime
+
+
+class DishPriceHistoryListResponse(BaseModel):
+    currency: Literal["VND"] = "VND"
+    total: int
+    items: list[DishPriceHistoryItem]
+
+
+class DishSelectionItemRequest(BaseModel):
+    """Một dòng món khách muốn thêm vào đơn mới."""
+
+    dish_id: int = Field(..., ge=1)
+    quantity: int = Field(default=1, ge=1, le=20)
+
+
+class DishSelectionValidateRequest(BaseModel):
+    """Kiểm tra danh sách món đặt trước có đủ điều kiện thêm vào đơn mới hay không."""
+
+    items: list[DishSelectionItemRequest] = Field(..., min_length=1, max_length=50)
+
+
+class UnavailableDishSelectionDetail(BaseModel):
+    dish_id: int
+    dish_name: str | None = None
+    status: str
+    reason: str
+
+
+class DishSelectionValidateResponse(BaseModel):
+    valid: bool
+    message: str
+    subtotal_vnd: int
+    subtotal_formatted: str
+    currency: Literal["VND"] = "VND"
+    unavailable_items: list[UnavailableDishSelectionDetail] = Field(
+        default_factory=list
+    )

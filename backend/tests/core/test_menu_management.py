@@ -447,3 +447,176 @@ def test_block_deleting_dish_and_category_with_existing_orders(
         assert client.get("/api/v1/menu/dishes").json()["total_dishes"] == 0
     finally:
         app.dependency_overrides.clear()
+
+
+def test_us12_status_rbac_price_history_and_block_unavailable_selection(
+    tmp_path: Path,
+) -> None:
+    client, session_factory = _setup_test_env(tmp_path)
+    try:
+        mgr_hdr, staff_hdr, cust_hdr = _create_users(session_factory)
+
+        cat_id = client.post(
+            "/api/v1/menu/admin/categories",
+            headers=mgr_hdr,
+            json={"name": "Món chính"},
+        ).json()["category"]["id"]
+
+        dish_available_id = client.post(
+            "/api/v1/menu/admin/dishes",
+            headers=mgr_hdr,
+            json={
+                "category_id": cat_id,
+                "name": "Bò cuốn lá lốt",
+                "code": "VP-US12-1",
+                "price_vnd": 185000,
+                "status": "available",
+            },
+        ).json()["dish"]["id"]
+
+        dish_second_id = client.post(
+            "/api/v1/menu/admin/dishes",
+            headers=mgr_hdr,
+            json={
+                "category_id": cat_id,
+                "name": "Cơm chiên trái thơm",
+                "code": "VP-US12-2",
+                "price_vnd": 125000,
+                "status": "available",
+            },
+        ).json()["dish"]["id"]
+
+        # 1. Khách hàng không được truy cập /admin/dishes hoặc đổi trạng thái -> 403
+        assert (
+            client.get("/api/v1/menu/admin/dishes", headers=cust_hdr).status_code
+            == 403
+        )
+        assert (
+            client.patch(
+                f"/api/v1/menu/admin/dishes/{dish_available_id}/status",
+                headers=cust_hdr,
+                json={"status": "out_of_stock"},
+            ).status_code
+            == 403
+        )
+
+        # 2. Nhân viên xem được danh sách vận hành và chuyển Đang bán <-> Tạm hết
+        assert (
+            client.get("/api/v1/menu/admin/dishes", headers=staff_hdr).status_code
+            == 200
+        )
+        to_out = client.patch(
+            f"/api/v1/menu/admin/dishes/{dish_available_id}/status",
+            headers=staff_hdr,
+            json={"status": "out_of_stock"},
+        )
+        assert to_out.status_code == 200
+        assert to_out.json()["dish"]["status"] == "out_of_stock"
+        assert to_out.json()["dish"]["status_label"] == "Tạm hết"
+
+        # 3. Nhân viên KHÔNG được chuyển sang Ngừng bán -> 403
+        staff_discontinue = client.patch(
+            f"/api/v1/menu/admin/dishes/{dish_available_id}/status",
+            headers=staff_hdr,
+            json={"status": "discontinued"},
+        )
+        assert staff_discontinue.status_code == 403
+        assert staff_discontinue.json()["code"] == "STAFF_STATUS_FORBIDDEN"
+
+        # 4. Món Tạm hết KHÔNG thể thêm vào đơn mới -> 409 DISH_UNAVAILABLE_FOR_ORDER
+        blocked_out = client.post(
+            "/api/v1/menu/validate-selection",
+            json={"items": [{"dish_id": dish_available_id, "quantity": 2}]},
+        )
+        assert blocked_out.status_code == 409
+        assert blocked_out.json()["code"] == "DISH_UNAVAILABLE_FOR_ORDER"
+        assert blocked_out.json()["unavailable_items"][0]["status"] == "out_of_stock"
+
+        # 5. Quản lý chuyển món thứ 2 sang Ngừng bán -> ẩn khỏi khách & chặn thêm vào đơn mới
+        mgr_discontinue = client.patch(
+            f"/api/v1/menu/admin/dishes/{dish_second_id}/status",
+            headers=mgr_hdr,
+            json={"status": "discontinued"},
+        )
+        assert mgr_discontinue.status_code == 200
+        assert mgr_discontinue.json()["dish"]["status_label"] == "Ngừng bán"
+
+        # Nhân viên không thể tự mở bán lại món đang Ngừng bán -> 403
+        staff_reopen = client.patch(
+            f"/api/v1/menu/admin/dishes/{dish_second_id}/status",
+            headers=staff_hdr,
+            json={"status": "available"},
+        )
+        assert staff_reopen.status_code == 403
+
+        blocked_stopped = client.post(
+            "/api/v1/menu/validate-selection",
+            json={"items": [{"dish_id": dish_second_id, "quantity": 1}]},
+        )
+        assert blocked_stopped.status_code == 409
+        assert blocked_stopped.json()["unavailable_items"][0]["status"] == "discontinued"
+
+        # Mở lại món 1 sang Đang bán -> kiểm chứng validate-selection hợp lệ (200)
+        reopen_ok = client.patch(
+            f"/api/v1/menu/admin/dishes/{dish_available_id}/status",
+            headers=staff_hdr,
+            json={"status": "available"},
+        )
+        assert reopen_ok.status_code == 200
+
+        # 6. Quản lý đổi giá 2 lần -> lưu lịch sử đầy đủ người sửa, thời điểm, giá cũ, giá mới
+        p1 = client.patch(
+            f"/api/v1/menu/admin/dishes/{dish_available_id}/price",
+            headers=mgr_hdr,
+            json={"price_vnd": 195000},
+        )
+        assert p1.status_code == 200
+        assert p1.json()["dish"]["price_vnd"] == 195000
+
+        p2 = client.patch(
+            f"/api/v1/menu/admin/dishes/{dish_available_id}/price",
+            headers=mgr_hdr,
+            json={"price_vnd": 205000},
+        )
+        assert p2.status_code == 200
+
+        # Nhân viên không được sửa giá -> 403
+        assert (
+            client.patch(
+                f"/api/v1/menu/admin/dishes/{dish_available_id}/price",
+                headers=staff_hdr,
+                json={"price_vnd": 150000},
+            ).status_code
+            == 403
+        )
+
+        hist_resp = client.get(
+            f"/api/v1/menu/admin/dishes/{dish_available_id}/price-history",
+            headers=mgr_hdr,
+        )
+        assert hist_resp.status_code == 200
+        hist_items = hist_resp.json()["items"]
+        assert len(hist_items) == 2
+        assert hist_items[0]["old_price_vnd"] == 195000
+        assert hist_items[0]["new_price_vnd"] == 205000
+        assert hist_items[0]["price_diff_vnd"] == 10000
+        assert hist_items[0]["changed_by_name"] == "Quản lý Thực đơn"
+        assert hist_items[0]["changed_at"] is not None
+        assert hist_items[1]["old_price_vnd"] == 185000
+        assert hist_items[1]["new_price_vnd"] == 195000
+
+        all_hist = client.get(
+            "/api/v1/menu/admin/price-history", headers=mgr_hdr
+        )
+        assert all_hist.status_code == 200
+        assert all_hist.json()["total"] == 2
+
+        valid_sel = client.post(
+            "/api/v1/menu/validate-selection",
+            json={"items": [{"dish_id": dish_available_id, "quantity": 2}]},
+        )
+        assert valid_sel.status_code == 200
+        assert valid_sel.json()["valid"] is True
+        assert valid_sel.json()["subtotal_vnd"] == 410000
+    finally:
+        app.dependency_overrides.clear()

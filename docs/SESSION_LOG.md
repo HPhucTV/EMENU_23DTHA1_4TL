@@ -8,10 +8,10 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP`; Sprint 2 đã xong `US-09`, `US-10`, `US-11` = `11 SP`)* |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất 100% nhóm Thực đơn `EP-02`: `US-09`, `US-10`, `US-11`, `US-12` = `14 SP`)* |
 | **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
-| **Tiến độ mã nguồn** | Sprint 1 (`US-01`..`US-08`) và `US-09`..`US-10` đã hoàn tất. Vừa hoàn tất **`US-11` (`MC-21`)**: Quản trị danh mục & món (`POST/PATCH/DELETE/restore` trên `/api/v1/menu/admin/*`, `require_manager`), upload & validate ảnh (`JPG/PNG/WebP <= 2 MB` kiểm tra magic bytes, phục vụ qua `/uploads/dishes/`), xóa mềm & chặn xóa món/danh mục đã phát sinh đơn (`409`), giao diện `/ops/menu` ([MenuManagementPage.tsx](../frontend/src/pages/MenuManagementPage.tsx)) đồng bộ tức thì sang trang khách |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-11`) và `docs/SESSION_LOG.md` |
+| **Tiến độ mã nguồn** | Đã hoàn tất trọn bộ `EP-01` (`US-01`..`US-08`) & `EP-02` (`US-09`..`US-12`). Vừa hoàn tất **`US-12` (`MC-22`)**: API đổi trạng thái món (`PATCH /api/v1/menu/admin/dishes/{id}/status`: Quản lý 3 trạng thái, Nhân viên chỉ đổi `Đang bán ↔ Tạm hết` + chặn `403` audit log), đổi giá & xem lịch sử đổi giá (`PATCH .../price`, `GET .../price-history`, `GET /admin/price-history`), kiểm chứng chặn món `Tạm hết`/`Ngừng bán` thêm vào đơn mới (`POST /api/v1/menu/validate-selection` trả `409`), mở `/ops/menu` phân quyền theo vai trò Quản lý & Nhân viên |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-12`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
@@ -41,6 +41,26 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-03 13:37 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-22-us-12-tinh-trạng-mon-va-lịch-sử-gia` | Jira: `MC-22`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-22` lên `origin/develop` (`f38e1b0`) và triển khai trọn vẹn **`[US-12]` Tình trạng món và lịch sử giá** (`FR-03`, `WBS 1.5.3.2`, Sprint 2, `3 SP`: trạng thái Đang bán/Tạm hết/Ngừng bán theo đúng quyền Quản lý & Nhân viên, lưu và tra cứu lịch sử đổi giá, chặn món Tạm hết/Ngừng bán thêm vào đơn mới).
+- **Đã hoàn thành:**
+  - Mở rộng Back-end [menu_schemas.py](../backend/app/schemas/menu_schemas.py), [menu_service.py](../backend/app/services/menu_service.py) và [menu_router.py](../backend/app/api/v1/menu_router.py):
+    - `PATCH /api/v1/menu/admin/dishes/{dish_id}/status` (`require_staff_or_manager`): Quản lý đổi cả 3 trạng thái (`available`, `out_of_stock`, `discontinued`); Nhân viên chỉ đổi `available ↔ out_of_stock`, chạm `discontinued` trả `403 STAFF_STATUS_FORBIDDEN` + ghi `rbac_access_denied`.
+    - `PATCH /api/v1/menu/admin/dishes/{dish_id}/price` (`require_manager`), `GET /api/v1/menu/admin/dishes/{dish_id}/price-history` (`require_staff_or_manager`) và `GET /api/v1/menu/admin/price-history` (`require_manager`): lưu và hiển thị đầy đủ người sửa, thời điểm `GMT+7`, giá cũ, giá mới, chênh lệch `VNĐ`.
+    - `POST /api/v1/menu/validate-selection`: kiểm chứng danh sách món cho đơn mới, chặn mọi món `out_of_stock` / `discontinued` / đã ẩn với `409 DISH_UNAVAILABLE_FOR_ORDER`.
+  - Nâng cấp Front-end [MenuManagementPage.tsx](../frontend/src/pages/MenuManagementPage.tsx), [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx), [menu.ts](../frontend/src/types/menu.ts), [menuApi.ts](../frontend/src/services/menuApi.ts) và mở route `/ops/menu` cho `['staff', 'manager']` trong [App.tsx](../frontend/src/App.tsx): thêm thanh đổi nhanh trạng thái ngay trên từng món, modal Lịch sử giá + đổi giá nhanh, tab Lịch sử đổi giá toàn thực đơn (Quản lý), chế độ gọn cho Nhân viên (`Đang bán ↔ Tạm hết`), và thông báo gỡ món tự động ở `/menu` nếu món vừa chuyển Tạm hết/Ngừng bán.
+  - Mở rộng bộ kiểm thử tự động [test_menu_management.py](../backend/tests/core/test_menu_management.py) & [MenuManagementPage.test.tsx](../frontend/src/test/MenuManagementPage.test.tsx); tick `[x]` `US-12` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Áp dụng đúng ma trận phân quyền `FR-03`: Nhân viên chỉ thao tác `Đang bán ↔ Tạm hết`, không thể ngừng bán hoặc tự mở lại món Quản lý đã ngừng bán; đồng thời sửa `step={1}` + `noValidate` cho ô nhập giá `VNĐ` để tránh lỗi HTML5 step validation khi nhập mức giá tròn nghìn.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`42/42 passed`** (`30` test Core gồm `US-01`..`US-12` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`20/20 passed`** (`7/7` file test gồm cả chế độ Quản lý & Nhân viên); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-22-us-12-tinh-trạng-mon-va-lịch-sử-gia` và mở PR `[MC-22] [US-12] Cập nhật tình trạng món, lịch sử đổi giá và chặn món hết/ngừng bán` vào `develop`.
+  2. Triển khai tiếp nhóm sơ đồ bàn `EP-03`: `US-13` (Quản lý khu vực và bàn) và `US-14` (Sơ đồ bàn trực quan kéo thả) kèm mở rộng `seed_core.py`.
 
 ### [2026-12-03 12:58 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-21-us-11-quản-ly-danh-mục-va-mon` | Jira: `MC-21`
 - **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-11]` Quản lý danh mục và món** (`FR-03`, `WBS 1.5.3.2`, Sprint 2, `5 SP`: Quản lý thêm, sửa, ẩn danh mục & món; kiểm tra tên không rỗng, giá `> 0`, hình ảnh đúng định dạng & dung lượng; xóa mềm, chặn xóa món đã phát sinh đơn; đồng bộ hiển thị ngay cho khách).

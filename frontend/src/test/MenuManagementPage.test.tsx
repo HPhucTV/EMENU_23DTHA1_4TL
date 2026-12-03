@@ -2,12 +2,17 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthProvider } from '../context/AuthContext';
 import { MenuManagementPage } from '../pages/MenuManagementPage';
 import * as menuApi from '../services/menuApi';
+import type { UserRole } from '../types/auth';
 import type {
   AdminCategoryListResponse,
   AdminDishListResponse,
+  DishPriceHistoryListResponse,
 } from '../types/menu';
+
+const AUTH_STORAGE_KEY = 'emenu_auth_session';
 
 const MOCK_ADMIN_CATEGORIES: AdminCategoryListResponse = {
   total: 1,
@@ -81,7 +86,47 @@ const MOCK_ADMIN_DISHES: AdminDishListResponse = {
   ],
 };
 
-function renderPage() {
+const MOCK_PRICE_HISTORY: DishPriceHistoryListResponse = {
+  currency: 'VND',
+  total: 1,
+  items: [
+    {
+      id: 501,
+      dish_id: 10,
+      dish_name: 'Bò cuốn lá lốt',
+      dish_code: 'VP-MC01',
+      old_price_vnd: 175000,
+      old_price_formatted: '175.000 ₫',
+      new_price_vnd: 185000,
+      new_price_formatted: '185.000 ₫',
+      price_diff_vnd: 10000,
+      changed_by_id: 1,
+      changed_by_name: 'Quản lý Vườn Phố',
+      changed_by_role: 'manager',
+      changed_at: '2026-12-03T11:30:00+07:00',
+    },
+  ],
+};
+
+function renderPage(role: UserRole = 'manager') {
+  window.localStorage.setItem(
+    AUTH_STORAGE_KEY,
+    JSON.stringify({
+      accessToken: 'mock-token',
+      expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+      redirectPath: role === 'manager' ? '/ops' : '/ops/reservations',
+      user: {
+        id: role === 'manager' ? 1 : 2,
+        full_name: role === 'manager' ? 'Quản lý Vườn Phố' : 'Nhân viên Bếp',
+        email: role === 'manager' ? 'manager@vuonpho.vn' : 'staff@vuonpho.vn',
+        phone: '0901234567',
+        role,
+        is_active: true,
+        email_verified: true,
+      },
+    }),
+  );
+
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -90,14 +135,18 @@ function renderPage() {
       <MemoryRouter
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
-        <MenuManagementPage />
+        <AuthProvider>
+          <MenuManagementPage />
+        </AuthProvider>
       </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
-describe('US-11 MenuManagementPage (FR-03)', () => {
+describe('US-11 & US-12 MenuManagementPage (FR-03)', () => {
   beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
     vi.restoreAllMocks();
     vi.spyOn(menuApi, 'fetchAdminCategories').mockResolvedValue(
       MOCK_ADMIN_CATEGORIES,
@@ -108,10 +157,9 @@ describe('US-11 MenuManagementPage (FR-03)', () => {
   it('validates empty dish name, non-positive price, and invalid image file format', async () => {
     const createSpy = vi.spyOn(menuApi, 'createAdminDish');
 
-    renderPage();
+    renderPage('manager');
     expect(await screen.findByText('Bò cuốn lá lốt')).toBeInTheDocument();
 
-    // Submit form trống -> báo lỗi tên & giá
     fireEvent.click(
       screen.getByRole('button', { name: /\+ Thêm món vào thực đơn/i }),
     );
@@ -123,7 +171,6 @@ describe('US-11 MenuManagementPage (FR-03)', () => {
     ).toBeInTheDocument();
     expect(createSpy).not.toHaveBeenCalled();
 
-    // Upload file sai định dạng (.txt)
     const fileInput = screen.getByLabelText(/Hình ảnh món/i);
     const badFile = new File(['hello'], 'menu.txt', { type: 'text/plain' });
     fireEvent.change(fileInput, { target: { files: [badFile] } });
@@ -153,16 +200,16 @@ describe('US-11 MenuManagementPage (FR-03)', () => {
         },
       });
 
-    renderPage();
+    renderPage('manager');
     expect(await screen.findByText('Bò cuốn lá lốt')).toBeInTheDocument();
 
-    // Món đã phát sinh đơn -> hiển thị badge và khóa nút xóa
     const orderedRow = screen.getByTestId('admin-dish-row-10');
     expect(orderedRow).toHaveTextContent('Đã có đơn (3)');
-    const blockedBtn = orderedRow.querySelector('button[disabled]');
-    expect(blockedBtn).toHaveTextContent('Không thể xóa');
+    const blockedBtn = Array.from(orderedRow.querySelectorAll('button')).find(
+      (b) => b.textContent?.includes('Không thể xóa'),
+    );
+    expect(blockedBtn).toBeDisabled();
 
-    // Món chưa có đơn -> cho phép ẩn (xóa mềm)
     const unusedRow = screen.getByTestId('admin-dish-row-11');
     const hideBtn = Array.from(unusedRow.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Ẩn món'),
@@ -174,7 +221,6 @@ describe('US-11 MenuManagementPage (FR-03)', () => {
       expect(deleteDishSpy).toHaveBeenCalledWith(11);
     });
 
-    // Chuyển sang tab Danh mục và thêm danh mục mới
     fireEvent.click(screen.getByRole('tab', { name: /Quản lý danh mục/i }));
     fireEvent.change(screen.getByLabelText(/Tên danh mục/i), {
       target: { value: 'Tráng miệng' },
@@ -185,6 +231,99 @@ describe('US-11 MenuManagementPage (FR-03)', () => {
       expect(createCatSpy).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Tráng miệng' }),
       );
+    });
+  });
+
+  it('allows manager to switch dish statuses and inspect/update price history', async () => {
+    const statusSpy = vi
+      .spyOn(menuApi, 'updateAdminDishStatus')
+      .mockResolvedValue({
+        message: "Đã cập nhật tình trạng món 'Bò cuốn lá lốt' thành 'Tạm hết'.",
+        dish: {
+          ...MOCK_ADMIN_DISHES.items[0],
+          status: 'out_of_stock',
+          status_label: 'Tạm hết',
+        },
+      });
+    vi.spyOn(menuApi, 'fetchDishPriceHistory').mockResolvedValue(
+      MOCK_PRICE_HISTORY,
+    );
+    const priceSpy = vi
+      .spyOn(menuApi, 'updateAdminDishPrice')
+      .mockResolvedValue({
+        message: "Đã cập nhật giá món 'Bò cuốn lá lốt' thành 199.000 ₫.",
+        dish: {
+          ...MOCK_ADMIN_DISHES.items[0],
+          price_vnd: 199000,
+          price_formatted: '199.000 ₫',
+        },
+      });
+
+    renderPage('manager');
+    expect(await screen.findByText('Bò cuốn lá lốt')).toBeInTheDocument();
+
+    const row = await screen.findByTestId('admin-dish-row-10');
+    const outBtn = Array.from(row.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Tạm hết',
+    );
+    expect(outBtn).toBeDefined();
+    fireEvent.click(outBtn!);
+
+    await waitFor(() => {
+      expect(statusSpy).toHaveBeenCalledWith(10, 'out_of_stock');
+    });
+
+    // Mở Modal Lịch sử giá và cập nhật nhanh giá mới
+    const historyBtn = Array.from(row.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Lịch sử giá',
+    );
+    fireEvent.click(historyBtn!);
+
+    expect(await screen.findByText('Quản lý Vườn Phố')).toBeInTheDocument();
+    expect(screen.getByText(/175\.000\s*₫/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Cập nhật nhanh giá mới/i), {
+      target: { value: '199000' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Cập nhật giá' }));
+
+    await waitFor(() => {
+      expect(priceSpy).toHaveBeenCalledWith(10, 199000);
+    });
+  });
+
+  it('restricts staff role to only toggling available/out_of_stock without discontinued or CRUD forms', async () => {
+    const statusSpy = vi
+      .spyOn(menuApi, 'updateAdminDishStatus')
+      .mockResolvedValue({
+        message: "Đã cập nhật tình trạng món 'Bò cuốn lá lốt' thành 'Tạm hết'.",
+        dish: {
+          ...MOCK_ADMIN_DISHES.items[0],
+          status: 'out_of_stock',
+          status_label: 'Tạm hết',
+        },
+      });
+
+    renderPage('staff');
+    expect(
+      await screen.findByText('Cập nhật tình trạng món ăn'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /\+ Thêm món vào thực đơn/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('tab', { name: /Quản lý danh mục/i }),
+    ).not.toBeInTheDocument();
+
+    const row = await screen.findByTestId('admin-dish-row-10');
+    expect(row).not.toHaveTextContent('Ngừng bán');
+    const outBtn = Array.from(row.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Tạm hết',
+    );
+    fireEvent.click(outBtn!);
+
+    await waitFor(() => {
+      expect(statusSpy).toHaveBeenCalledWith(10, 'out_of_stock');
     });
   });
 });
