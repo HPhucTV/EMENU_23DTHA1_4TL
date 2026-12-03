@@ -10,6 +10,9 @@ from app.models.core_models import User
 from app.schemas.table_schemas import (
     AreaActionResponse,
     AreaCreateRequest,
+    AreaLayoutResponse,
+    AreaLayoutUpdateRequest,
+    AreaLayoutUpdateResponse,
     AreaListResponse,
     AreaUpdateRequest,
     TableActionResponse,
@@ -26,11 +29,13 @@ from app.services.table_service import (
     create_area,
     create_table,
     deactivate_area,
+    get_area_layout,
     list_areas,
     list_tables,
     restore_table,
     soft_delete_table,
     update_area,
+    update_area_layout,
     update_table,
 )
 
@@ -155,6 +160,49 @@ def deactivate_area_endpoint(
     except TableConflictError as exc:
         return _error_response(
             status.HTTP_409_CONFLICT, code=exc.code, message=exc.message
+        )
+
+
+@router.get(
+    "/areas/{area_id}/layout",
+    response_model=AreaLayoutResponse,
+    summary="Quản lý & Nhân viên xem sơ đồ bố trí bàn trực quan theo khu vực (US-14)",
+)
+def get_area_layout_endpoint(
+    area_id: int,
+    _actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> AreaLayoutResponse | JSONResponse:
+    try:
+        return get_area_layout(db, area_id=area_id)
+    except TableResourceNotFoundError as exc:
+        return _error_response(
+            status.HTTP_404_NOT_FOUND, code=exc.code, message=exc.message
+        )
+
+
+@router.put(
+    "/areas/{area_id}/layout",
+    response_model=AreaLayoutUpdateResponse,
+    summary="Quản lý lưu vị trí tọa độ (pos_x, pos_y) sau khi kéo thả sơ đồ bàn (chỉ Quản lý)",
+)
+def update_area_layout_endpoint(
+    area_id: int,
+    payload: AreaLayoutUpdateRequest,
+    manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> AreaLayoutUpdateResponse | JSONResponse:
+    try:
+        return update_area_layout(
+            db, manager=manager, area_id=area_id, payload=payload
+        )
+    except TableResourceNotFoundError as exc:
+        return _error_response(
+            status.HTTP_404_NOT_FOUND, code=exc.code, message=exc.message
+        )
+    except TableValidationError as exc:
+        return _error_response(
+            status.HTTP_400_BAD_REQUEST, code=exc.code, message=exc.message
         )
 
 

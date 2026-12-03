@@ -81,3 +81,25 @@ export interface TablePayload {
   pos_x?: number;
   pos_y?: number;
 }
+
+export interface TablePositionUpdate {
+  table_id: number;
+  pos_x: number;
+  pos_y: number;
+}
+
+export interface AreaLayoutResponse {
+  area_id: number;
+  area_name: string;
+  area_code: string | null;
+  total_tables: number;
+  items: TableItem[];
+}
+
+export interface AreaLayoutUpdateResponse {
+  message: string;
+  area_id: number;
+  area_name: string;
+  updated_count: number;
+  items: TableItem[];
+}
