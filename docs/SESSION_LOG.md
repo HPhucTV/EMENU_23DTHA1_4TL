@@ -4,19 +4,19 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 02/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 03/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất Sprint 1 Dev Fullstack `23/23 SP`; Sprint 2 đã xong `US-09`, `US-10` = `6 SP`)* |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất `US-09`..`US-13` = `19/24 SP` của Dev Fullstack + `seed_core.py`; còn `US-14` Sơ đồ bàn kéo thả = `5 SP`)* |
 | **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)**: Demo thực đơn (`US-09`..`US-12`), sơ đồ bàn kéo thả (`US-13`, `US-14`), dữ liệu mẫu ẩn danh (`US-16`) & lõi RAG Ollama (`US-15`) |
-| **Tiến độ mã nguồn** | Sprint 1 (`US-01`..`US-08`) và `US-09` (`MC-19`) đã merge `develop`. Vừa hoàn tất **`US-10` (`MC-20`)**: Tìm kiếm từ khóa có dấu/không dấu, lọc danh mục, khoảng giá `VNĐ`, nhãn món (`GET /api/v1/menu/dishes?q=&category_id=&min_price=&max_price=&tag=`) và màn hình thông báo gợi ý bỏ bớt bộ lọc khi không có kết quả |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-10`) và `docs/SESSION_LOG.md` |
+| **Tiến độ mã nguồn** | Đã hoàn tất trọn bộ `EP-01` (`US-01`..`US-08`), `EP-02` (`US-09`..`US-12`) và **`US-13` (`MC-23`)**: REST API quản lý khu vực & bàn (`/api/v1/tables/areas/*`, `/api/v1/tables/*`, `/bookable-check`), mã bàn duy nhất, sức chứa `>= 1`, cờ ghép bàn, chặn xóa/ngưng bàn & khu vực có đơn tương lai (`409`), giao diện `/ops/tables` ([TableManagementPage.tsx](../frontend/src/pages/TableManagementPage.tsx)) phân quyền Quản lý toàn quyền & Nhân viên chỉ xem, mở rộng [seed_core.py](../backend/scripts/seed_core.py) nạp đủ thực đơn + 3 khu vực + 12 bàn |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-13` & task `seed_core.py`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Mở PR `MC-19` (`US-09`) vào `develop`, sau đó triển khai tiếp **`US-10` (Tìm kiếm & lọc món)**, **`US-11` (Quản lý danh mục & món)**, **`US-12` (Tình trạng món & lịch sử giá)**, **`US-13`/`US-14` (Khu vực & sơ đồ bàn kéo thả)** và bổ sung seed khu vực/bàn vào `seed_core.py`.
+   - `[FS]` Mở PR `MC-21` (`US-11`) vào `develop`, sau đó triển khai tiếp **`US-12` (Tình trạng món & lịch sử giá)**, **`US-13`/`US-14` (Khu vực & sơ đồ bàn kéo thả)** và bổ sung seed khu vực/bàn vào `seed_core.py`.
    - `[BA]` Hoàn tất nghiệm thu `US-03` & cung cấp bộ dữ liệu mẫu ẩn danh chuẩn hóa `>= 30–50` món (`US-16`).
    - `[AI]` Chốt duyệt model LLM tại `US-15` và dựng lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
 
@@ -41,6 +41,69 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-03 13:51 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-23-us-13-quản-ly-khu-vực-va-ban` | Jira: `MC-23`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-23` lên `origin/develop` (`925915a`) và triển khai trọn vẹn **`[US-13]` Quản lý khu vực và bàn** (`FR-04`, `WBS 1.5.4.1`, Sprint 2, `5 SP`: tạo khu vực, thêm/sửa bàn mã duy nhất, số chỗ `>= 1`, ghép bàn, bàn `Ngưng sử dụng` không nhận đơn mới, chặn xóa/ngưng bàn có đơn tương lai) cùng mở rộng `seed_core.py` (`1.5.3.3`).
+- **Đã hoàn thành:**
+  - Xây dựng Back-end [table_schemas.py](../backend/app/schemas/table_schemas.py), [table_service.py](../backend/app/services/table_service.py), [tables_router.py](../backend/app/api/v1/tables_router.py) và gắn vào [router.py](../backend/app/api/v1/router.py):
+    - CRUD Khu vực (`/api/v1/tables/areas/*`, kèm `/api/v1/tables/public/areas`) & CRUD/xóa mềm/khôi phục Bàn (`/api/v1/tables/*`) với phân quyền `FR-04` (Quản lý toàn quyền, Nhân viên chỉ xem, Khách hàng bị chặn `403`).
+    - Kiểm tra mã bàn duy nhất không phân biệt hoa/thường (`409 DUPLICATE_TABLE_CODE`), sức chứa `1–50`, đánh dấu `can_combine`, tự sinh tọa độ lưới sẵn sàng cho `US-14`.
+    - Chặn chuyển `Ngưng sử dụng` hoặc xóa mềm bàn/khu vực có đơn đặt chỗ hiệu lực trong tương lai (`409 TABLE_HAS_FUTURE_RESERVATIONS` / `AREA_HAS_FUTURE_RESERVATIONS`), chặn xóa bàn đã có lịch sử đơn (`409 TABLE_HAS_RESERVATIONS`).
+    - Cung cấp `GET /api/v1/tables/{id}/bookable-check` xác nhận bàn `Ngưng sử dụng` không nhận đơn mới (`bookable: false`, `TABLE_INACTIVE`).
+  - Mở rộng [seed_core.py](../backend/scripts/seed_core.py) nạp idempotent 3 khu vực (`Sân vườn`, `Tầng trệt`, `Phòng riêng VIP`) và 12 bàn mẫu kèm tọa độ sơ đồ bàn (bao gồm bàn ghép và 1 bàn `Ngưng sử dụng`).
+  - Xây dựng Front-end [tables.ts](../frontend/src/types/tables.ts), [tablesApi.ts](../frontend/src/services/tablesApi.ts), [TableManagementPage.tsx](../frontend/src/pages/TableManagementPage.tsx) và gắn route `/ops/tables` trong [App.tsx](../frontend/src/App.tsx) (Quản lý đầy đủ 2 tab Bàn/Khu vực; Nhân viên chế độ chỉ xem).
+  - Viết kiểm thử tự động [test_areas_and_tables.py](../backend/tests/core/test_areas_and_tables.py) & [TableManagementPage.test.tsx](../frontend/src/test/TableManagementPage.test.tsx); tick `[x]` `US-13` và task `seed_core.py` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Chuẩn hóa so sánh mốc `end_at > now_gmt7()` theo `VN_TZ` trong tầng service để đảm bảo kiểm tra đơn tương lai hoạt động nhất quán trên cả PostgreSQL 16 (CI/Docker) lẫn SQLite (Pytest local).
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`45/45 passed`** (`33` test Core gồm `US-01`..`US-13` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`22/22 passed`** (`8/8` file test gồm `TableManagementPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-23-us-13-quản-ly-khu-vực-va-ban` và mở PR `[MC-23] [US-13] Quản lý khu vực và bàn ăn (FR-04)` vào `develop`.
+  2. Triển khai **`US-14` (Sơ đồ bàn trực quan kéo thả)** để hoàn tất 100% khối lượng Sprint 2 của Dev Fullstack (`24/24 SP`).
+
+### [2026-12-03 13:37 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-22-us-12-tinh-trạng-mon-va-lịch-sử-gia` | Jira: `MC-22`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-22` lên `origin/develop` (`f38e1b0`) và triển khai trọn vẹn **`[US-12]` Tình trạng món và lịch sử giá** (`FR-03`, `WBS 1.5.3.2`, Sprint 2, `3 SP`: trạng thái Đang bán/Tạm hết/Ngừng bán theo đúng quyền Quản lý & Nhân viên, lưu và tra cứu lịch sử đổi giá, chặn món Tạm hết/Ngừng bán thêm vào đơn mới).
+- **Đã hoàn thành:**
+  - Mở rộng Back-end [menu_schemas.py](../backend/app/schemas/menu_schemas.py), [menu_service.py](../backend/app/services/menu_service.py) và [menu_router.py](../backend/app/api/v1/menu_router.py):
+    - `PATCH /api/v1/menu/admin/dishes/{dish_id}/status` (`require_staff_or_manager`): Quản lý đổi cả 3 trạng thái (`available`, `out_of_stock`, `discontinued`); Nhân viên chỉ đổi `available ↔ out_of_stock`, chạm `discontinued` trả `403 STAFF_STATUS_FORBIDDEN` + ghi `rbac_access_denied`.
+    - `PATCH /api/v1/menu/admin/dishes/{dish_id}/price` (`require_manager`), `GET /api/v1/menu/admin/dishes/{dish_id}/price-history` (`require_staff_or_manager`) và `GET /api/v1/menu/admin/price-history` (`require_manager`): lưu và hiển thị đầy đủ người sửa, thời điểm `GMT+7`, giá cũ, giá mới, chênh lệch `VNĐ`.
+    - `POST /api/v1/menu/validate-selection`: kiểm chứng danh sách món cho đơn mới, chặn mọi món `out_of_stock` / `discontinued` / đã ẩn với `409 DISH_UNAVAILABLE_FOR_ORDER`.
+  - Nâng cấp Front-end [MenuManagementPage.tsx](../frontend/src/pages/MenuManagementPage.tsx), [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx), [menu.ts](../frontend/src/types/menu.ts), [menuApi.ts](../frontend/src/services/menuApi.ts) và mở route `/ops/menu` cho `['staff', 'manager']` trong [App.tsx](../frontend/src/App.tsx): thêm thanh đổi nhanh trạng thái ngay trên từng món, modal Lịch sử giá + đổi giá nhanh, tab Lịch sử đổi giá toàn thực đơn (Quản lý), chế độ gọn cho Nhân viên (`Đang bán ↔ Tạm hết`), và thông báo gỡ món tự động ở `/menu` nếu món vừa chuyển Tạm hết/Ngừng bán.
+  - Mở rộng bộ kiểm thử tự động [test_menu_management.py](../backend/tests/core/test_menu_management.py) & [MenuManagementPage.test.tsx](../frontend/src/test/MenuManagementPage.test.tsx); tick `[x]` `US-12` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Áp dụng đúng ma trận phân quyền `FR-03`: Nhân viên chỉ thao tác `Đang bán ↔ Tạm hết`, không thể ngừng bán hoặc tự mở lại món Quản lý đã ngừng bán; đồng thời sửa `step={1}` + `noValidate` cho ô nhập giá `VNĐ` để tránh lỗi HTML5 step validation khi nhập mức giá tròn nghìn.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`42/42 passed`** (`30` test Core gồm `US-01`..`US-12` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`20/20 passed`** (`7/7` file test gồm cả chế độ Quản lý & Nhân viên); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-22-us-12-tinh-trạng-mon-va-lịch-sử-gia` và mở PR `[MC-22] [US-12] Cập nhật tình trạng món, lịch sử đổi giá và chặn món hết/ngừng bán` vào `develop`.
+  2. Triển khai tiếp nhóm sơ đồ bàn `EP-03`: `US-13` (Quản lý khu vực và bàn) và `US-14` (Sơ đồ bàn trực quan kéo thả) kèm mở rộng `seed_core.py`.
+
+### [2026-12-03 12:58 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-21-us-11-quản-ly-danh-mục-va-mon` | Jira: `MC-21`
+- **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-11]` Quản lý danh mục và món** (`FR-03`, `WBS 1.5.3.2`, Sprint 2, `5 SP`: Quản lý thêm, sửa, ẩn danh mục & món; kiểm tra tên không rỗng, giá `> 0`, hình ảnh đúng định dạng & dung lượng; xóa mềm, chặn xóa món đã phát sinh đơn; đồng bộ hiển thị ngay cho khách).
+- **Đã hoàn thành:**
+  - Bổ sung `python-multipart` trong [requirements.txt](../backend/requirements.txt), tạo thư mục `backend/uploads/dishes/.gitkeep` (ignore ảnh local trong `.gitignore`), và mount `StaticFiles` `/uploads` trong [main.py](../backend/app/main.py).
+  - Mở rộng Back-end [menu_schemas.py](../backend/app/schemas/menu_schemas.py), [menu_service.py](../backend/app/services/menu_service.py) và [menu_router.py](../backend/app/api/v1/menu_router.py):
+    - Toàn bộ API `/api/v1/menu/admin/*` ép phân quyền `require_manager` (`403` + audit log cho vai trò khác).
+    - `POST /api/v1/menu/admin/upload-image`: kiểm tra định dạng thực qua magic bytes (`JPG/PNG/WebP`) và dung lượng `<= 2 MB`, trả đường dẫn `/uploads/dishes/...`.
+    - CRUD + xóa mềm (`DELETE`) + khôi phục (`PATCH .../restore`) cho danh mục và món; chặn xóa món đã phát sinh `reservation_items` (`409 DISH_HAS_ORDERS`) và danh mục có món hoạt động/đã phát sinh đơn (`409`); tự ghi `dish_price_history` khi đổi giá món và ghi `reservation_audit_logs` cho mọi thao tác quản trị.
+  - Xây dựng Front-end [MenuManagementPage.tsx](../frontend/src/pages/MenuManagementPage.tsx), mở rộng [menu.ts](../frontend/src/types/menu.ts), [menuApi.ts](../frontend/src/services/menuApi.ts) (`resolveMenuImageUrl`), [DishCard.tsx](../frontend/src/components/DishCard.tsx), [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) và gắn route `/ops/menu` trong [App.tsx](../frontend/src/App.tsx); invalidate đồng thời `['admin-menu-*']` và `['public-menu']` để thay đổi hiển thị ngay cho khách.
+  - Viết bộ kiểm thử tự động [test_menu_management.py](../backend/tests/core/test_menu_management.py) & [MenuManagementPage.test.tsx](../frontend/src/test/MenuManagementPage.test.tsx); tick `[x]` `US-11` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Lưu ảnh tải lên vào `backend/uploads/dishes/` và phục vụ qua `/uploads/dishes/` với kiểm tra magic bytes thực tế (chống giả mạo đuôi file) và giới hạn `2 MB`; món đã phát sinh đơn bị chặn xóa mềm ở cả API (`409`) lẫn UI và hướng dẫn chuyển sang `Ngừng bán`.
+- **Vấn đề / Blocker:**
+  - Không có blocker. (Lưu ý Docker: cần `docker compose up --build -d` 1 lần để container Back-end cài thêm `python-multipart`.)
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`41/41 passed`** (`29` test Core gồm `US-01`..`US-11` + `12` test AI).
+  - Front-end `npm test` (`vitest run`): **`18/18 passed`** (`7/7` file test gồm `MenuManagementPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-21-us-11-quản-ly-danh-mục-va-mon` và mở PR `[MC-21] [US-11] Quản lý danh mục và món (validate, upload ảnh, xóa mềm, chặn xóa món có đơn)` vào `develop`.
+  2. Triển khai tiếp `US-12` (Tình trạng món & lịch sử giá, phân quyền Nhân viên đổi còn/hết), `US-13` (Quản lý khu vực & bàn) và `US-14` (Sơ đồ bàn trực quan kéo thả).
 
 ### [2026-12-02 11:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-20-us-10-tim-kiếm-va-lọc-mon` | Jira: `MC-20`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-20` lên `origin/develop` (`15351e3`) và triển khai **`[US-10]` Tìm kiếm và lọc món** (`FR-02`, `WBS 1.5.3.1`, Sprint 2, `3 SP`: tìm từ khóa, lọc danh mục/khoảng giá/nhãn món, thông báo và gợi ý bỏ bớt bộ lọc khi không có kết quả).

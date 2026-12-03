@@ -7,11 +7,13 @@ import { OperationsLayout } from './layouts/OperationsLayout';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
+import { MenuManagementPage } from './pages/MenuManagementPage';
 import { MenuPage } from './pages/MenuPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StaffManagementPage } from './pages/StaffManagementPage';
+import { TableManagementPage } from './pages/TableManagementPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
 
 const queryClient = new QueryClient({
@@ -91,6 +93,22 @@ export function App() {
                     storyRef="Sprint 5 • US-31..US-33"
                     description="Điểm điều hướng mặc định của vai trò Nhân viên (staff): xử lý check-in, hoàn thành, đánh dấu không đến và đổi bàn."
                   />
+                }
+              />
+              <Route
+                path="tables"
+                element={
+                  <RoleProtectedRoute allowedRoles={['staff', 'manager']}>
+                    <TableManagementPage />
+                  </RoleProtectedRoute>
+                }
+              />
+              <Route
+                path="menu"
+                element={
+                  <RoleProtectedRoute allowedRoles={['staff', 'manager']}>
+                    <MenuManagementPage />
+                  </RoleProtectedRoute>
                 }
               />
               <Route

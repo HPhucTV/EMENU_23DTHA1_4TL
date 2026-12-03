@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { formatVND } from '../lib/formatters';
+import { resolveMenuImageUrl } from '../services/menuApi';
 import type { PublicDishItem } from '../types/menu';
 
 interface DishCardProps {
@@ -19,7 +20,8 @@ export function DishCard({
 }: DishCardProps) {
   const [imageError, setImageError] = useState(false);
   const isOutOfStock = !dish.can_add_to_order || dish.status === 'out_of_stock';
-  const hasValidImage = Boolean(dish.image_url) && !imageError;
+  const resolvedImageUrl = resolveMenuImageUrl(dish.image_url);
+  const hasValidImage = Boolean(resolvedImageUrl) && !imageError;
 
   return (
     <article
@@ -39,7 +41,7 @@ export function DishCard({
       >
         {hasValidImage ? (
           <img
-            src={dish.image_url ?? undefined}
+            src={resolvedImageUrl ?? undefined}
             alt={dish.name}
             loading="lazy"
             onError={() => setImageError(true)}

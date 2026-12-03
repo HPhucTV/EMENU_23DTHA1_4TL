@@ -37,6 +37,10 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
+# Ảnh tải lên trong quá trình phát triển local
+backend/uploads/dishes/*
+!backend/uploads/dishes/.gitkeep
+
 # Hệ điều hành & IDE
 .DS_Store
 Thumbs.db

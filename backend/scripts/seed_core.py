@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.core_models import Category, Dish
+from app.models.core_models import Area, Category, DiningTable, Dish
 
 
 @dataclass(frozen=True)
@@ -21,6 +21,14 @@ class SeedResult:
     categories_updated: int
     dishes_created: int
     dishes_updated: int
+
+
+@dataclass(frozen=True)
+class TableSeedResult:
+    areas_created: int
+    areas_updated: int
+    tables_created: int
+    tables_updated: int
 
 
 SAMPLE_CATEGORIES: list[dict[str, Any]] = [
@@ -317,13 +325,126 @@ def seed_menu_data(db: Session) -> SeedResult:
     )
 
 
+SAMPLE_AREAS: list[dict[str, Any]] = [
+    {
+        "code": "SV",
+        "name": "Sân vườn",
+        "description": "Không gian ngoài trời thoáng mát, nhiều cây xanh, phù hợp gia đình và nhóm bạn.",
+        "sort_order": 1,
+    },
+    {
+        "code": "T1",
+        "name": "Tầng trệt",
+        "description": "Khu vực máy lạnh trong nhà ấm cúng, thuận tiện ghép bàn cho nhóm đông.",
+        "sort_order": 2,
+    },
+    {
+        "code": "VIP",
+        "name": "Phòng riêng VIP",
+        "description": "Phòng riêng yên tĩnh, phù hợp tiếp khách và họp mặt gia đình riêng tư.",
+        "sort_order": 3,
+    },
+]
+
+SAMPLE_TABLES: list[dict[str, Any]] = [
+    # Sân vườn (6 bàn, khớp bố cục Figma 07_so_do_ban.png)
+    {"area_name": "Sân vườn", "code": "SV-01", "capacity": 4, "can_combine": True, "pos_x": 80.0, "pos_y": 80.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-02", "capacity": 4, "can_combine": True, "pos_x": 320.0, "pos_y": 80.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-03", "capacity": 2, "can_combine": False, "pos_x": 560.0, "pos_y": 80.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-04", "capacity": 6, "can_combine": True, "pos_x": 80.0, "pos_y": 250.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-05", "capacity": 4, "can_combine": True, "pos_x": 320.0, "pos_y": 250.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-06", "capacity": 4, "can_combine": False, "pos_x": 560.0, "pos_y": 250.0, "status": "inactive"},
+    # Tầng trệt (4 bàn)
+    {"area_name": "Tầng trệt", "code": "T1-01", "capacity": 2, "can_combine": True, "pos_x": 80.0, "pos_y": 80.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "T1-02", "capacity": 4, "can_combine": True, "pos_x": 320.0, "pos_y": 80.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "T1-03", "capacity": 6, "can_combine": True, "pos_x": 80.0, "pos_y": 250.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "T1-04", "capacity": 8, "can_combine": False, "pos_x": 320.0, "pos_y": 250.0, "status": "active"},
+    # Phòng riêng VIP (2 phòng)
+    {"area_name": "Phòng riêng VIP", "code": "VIP-01", "capacity": 8, "can_combine": False, "pos_x": 120.0, "pos_y": 110.0, "status": "active"},
+    {"area_name": "Phòng riêng VIP", "code": "VIP-02", "capacity": 12, "can_combine": False, "pos_x": 420.0, "pos_y": 110.0, "status": "active"},
+]
+
+
+def seed_areas_and_tables(db: Session) -> TableSeedResult:
+    """Nạp dữ liệu mẫu khu vực và sơ đồ bàn ăn Vườn Phố (idempotent)."""
+    areas_created = 0
+    areas_updated = 0
+    area_map: dict[str, Area] = {}
+
+    for area_data in SAMPLE_AREAS:
+        existing = db.scalar(select(Area).where(Area.name == area_data["name"]))
+        if existing is None:
+            area = Area(
+                code=area_data["code"],
+                name=area_data["name"],
+                description=area_data["description"],
+                sort_order=area_data["sort_order"],
+                is_active=True,
+            )
+            db.add(area)
+            db.flush()
+            area_map[area.name] = area
+            areas_created += 1
+        else:
+            existing.code = area_data["code"]
+            existing.description = area_data["description"]
+            existing.sort_order = area_data["sort_order"]
+            existing.is_active = True
+            area_map[existing.name] = existing
+            areas_updated += 1
+
+    tables_created = 0
+    tables_updated = 0
+    for tbl_data in SAMPLE_TABLES:
+        area = area_map[tbl_data["area_name"]]
+        existing_tbl = db.scalar(
+            select(DiningTable).where(DiningTable.code == tbl_data["code"])
+        )
+        if existing_tbl is None:
+            table = DiningTable(
+                area_id=area.id,
+                code=tbl_data["code"],
+                capacity=tbl_data["capacity"],
+                can_combine=tbl_data["can_combine"],
+                pos_x=tbl_data["pos_x"],
+                pos_y=tbl_data["pos_y"],
+                status=tbl_data["status"],
+                is_deleted=False,
+            )
+            db.add(table)
+            tables_created += 1
+        else:
+            existing_tbl.area_id = area.id
+            existing_tbl.capacity = tbl_data["capacity"]
+            existing_tbl.can_combine = tbl_data["can_combine"]
+            existing_tbl.pos_x = tbl_data["pos_x"]
+            existing_tbl.pos_y = tbl_data["pos_y"]
+            existing_tbl.status = tbl_data["status"]
+            existing_tbl.is_deleted = False
+            tables_updated += 1
+
+    db.commit()
+    return TableSeedResult(
+        areas_created=areas_created,
+        areas_updated=areas_updated,
+        tables_created=tables_created,
+        tables_updated=tables_updated,
+    )
+
+
 def main() -> None:
     with SessionLocal() as db:
-        result = seed_menu_data(db)
+        menu_res = seed_menu_data(db)
+        table_res = seed_areas_and_tables(db)
     print(
-        f"[seed_core] Hoàn tất nạp thực đơn Vườn Phố: "
-        f"+{result.categories_created} danh mục mới ({result.categories_updated} cập nhật), "
-        f"+{result.dishes_created} món mới ({result.dishes_updated} cập nhật)."
+        f"[seed_core] Thực đơn: +{menu_res.categories_created} danh mục "
+        f"({menu_res.categories_updated} cập nhật), "
+        f"+{menu_res.dishes_created} món ({menu_res.dishes_updated} cập nhật)."
+    )
+    print(
+        f"[seed_core] Khu vực & Bàn: +{table_res.areas_created} khu vực "
+        f"({table_res.areas_updated} cập nhật), "
+        f"+{table_res.tables_created} bàn ({table_res.tables_updated} cập nhật)."
     )
 
 

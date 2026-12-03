@@ -137,16 +137,16 @@
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [x] | `US-09` | Xem thực đơn | `EP-02` | `FR-02` | `1.5.3.1` | High | 3 | Dev Fullstack | Chỉ hiện món đang bán; món hết hiện `Tạm hết` & khóa thêm vào đơn; giá `VNĐ`; khách vãng lai xem tốt trên mobile (`MC-19`) |
 | [x] | `US-10` | Tìm kiếm và lọc món | `EP-02` | `FR-02` | `1.5.3.1` | Med | 3 | Dev Fullstack | Tìm từ khóa có dấu/không dấu; lọc danh mục, khoảng giá VNĐ, nhãn món; không có kết quả thông báo & gợi ý bỏ bớt lọc (`MC-20`) |
-| [ ] | `US-11` | Quản lý danh mục và món | `EP-02` | `FR-03` | `1.5.3.2` | High | 5 | Dev Fullstack | Validate tên, giá `> 0`, ảnh; xóa mềm, không xóa món đã có đơn; đồng bộ ngay cho khách |
-| [ ] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán; lưu lịch sử giá; món hết không thêm được vào đơn |
-| [ ] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); chặn xóa/ngưng bàn có đơn tương lai |
+| [x] | `US-11` | Quản lý danh mục và món | `EP-02` | `FR-03` | `1.5.3.2` | High | 5 | Dev Fullstack | Validate tên, giá `> 0`, ảnh (`JPG/PNG/WebP <= 2 MB`); xóa mềm, chặn xóa món/danh mục đã phát sinh đơn (`409`); đồng bộ ngay cho khách (`MC-21`) |
+| [x] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán (NV chỉ đổi Đang bán↔Tạm hết); lưu & xem lịch sử giá; món hết/ngừng bán bị chặn thêm vào đơn (`MC-22`) |
+| [x] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); bàn `Ngưng sử dụng` không nhận đơn mới; chặn xóa/ngưng bàn có đơn tương lai (`MC-23`) |
 | [ ] | `US-14` | Sơ đồ bàn trực quan | `EP-03` | `FR-04` | `1.5.4.2` | Med | 5 | Dev Fullstack | Kéo thả bàn theo khu vực & lưu tọa độ; Nhân viên chỉ xem, không sửa |
 | [ ] | `US-15` | Spike: chọn phương án LLM | `EP-07` | `FR-13` | `1.5.5.1` | High | 3 | AI Dev | So sánh `>= 2` model Ollama (RAM/VRAM, latency, tiếng Việt, bảo mật) trên `>= 10` câu; PO & PM duyệt |
 | [ ] | `US-16` | Dữ liệu mẫu thực tế đã ẩn danh | `EP-02` | — | `1.5.2.1` | High | 2 | PO/BA | Dữ liệu menu (`>= 30–50` món), sơ đồ bàn được đơn vị xác nhận; script nạp sạch; không có PII thật |
 
 **Task song song Sprint 2:**
 - [ ] `[PM]` Review Sprint 1, lập EVM #1, ký duyệt model Ollama `US-15` (`1.5.1.1–3`) — *PM/SM*
-- [ ] `[FS]` Viết `backend/scripts/seed_core.py` nạp thực đơn, khu vực, bàn vào PostgreSQL (`1.5.3.3`) — *Dev Fullstack*
+- [x] `[FS]` Viết `backend/scripts/seed_core.py` nạp thực đơn, khu vực, bàn vào PostgreSQL (`1.5.3.3`) — *Dev Fullstack* *(tệp [seed_core.py](../backend/scripts/seed_core.py): 6 danh mục, 18 món, 3 khu vực, 12 bàn idempotent)*
 - [ ] `[AI]` Xây dựng `rag_retriever.py`, `prompts.py`, `seed_ai.py` & JSON `dish_cards[]` qua Swagger (`1.5.5.2`) — *AI Dev*
 
 ---
