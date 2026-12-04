@@ -4,21 +4,21 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 03/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 04/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất **100% khối lượng Dev Fullstack Sprint 2**: `US-09`..`US-14` = `24/24 SP` + `seed_core.py`)* |
-| **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)** → chuẩn bị mở **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng `US-17`..`US-19`, Đặt món trước `US-21`..`US-22`, Tham số `US-20`)** |
-| **Tiến độ mã nguồn** | Đã hoàn tất trọn bộ Dev Fullstack Sprint 1 (`US-01`..`US-08`) & Sprint 2 (`US-09`..`US-14`). Vừa hoàn tất **`US-14` (`MC-24`)**: Sơ đồ bàn trực quan kéo thả theo khu vực (`GET/PUT /api/v1/tables/areas/{id}/layout`, [TableFloorMap.tsx](../frontend/src/components/TableFloorMap.tsx) bám sát Figma `07_so_do_ban.png` gắn tại `/ops/tables`), Quản lý kéo thả/tinh chỉnh/xếp lưới & lưu vị trí nguyên tử, Nhân viên chỉ xem (`403` nếu gọi API lưu) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-14`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất toàn bộ khối lượng Dev Fullstack & AI Dev Sprint 2: `US-09`..`US-15` + `seed_core.py` + `seed_ai.py` + RAG `dish_cards[]`)* |
+| **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)** *(BA/PM ký duyệt `US-15` & `US-16`)* → chuẩn bị mở **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng `US-17`..`US-19`, Đặt món trước `US-21`..`US-22`, Parser `GMT+7` & `PII Masker v1`)** |
+| **Tiến độ mã nguồn** | Đã hoàn tất Dev Fullstack (`US-01`..`US-14`), nâng cấp [seed_core.py](../backend/scripts/seed_core.py) theo bộ dữ liệu BA `US-16` (`6` danh mục, `36` món, `3` khu vực, `20` bàn / `110` chỗ, `15` `business_configs`), hoàn tất [seed_ai.py](../backend/scripts/seed_ai.py) (`10` `knowledge_docs`), [rag_retriever.py](../backend/app/ai/rag_retriever.py), [prompts.py](../backend/app/ai/prompts.py), mở `/api/v1/chat/sessions`, `/api/v1/chat/rag-preview` và `/api/v1/chat/messages` trả JSON kèm `dish_cards[]` tại [chat_router.py](../backend/app/api/v1/chat_router.py), cùng báo cáo Spike [LLM_SPIKE_US15.md](LLM_SPIKE_US15.md) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (`US-15`, `1.5.3.3`, `1.5.5.2`), `docs/LLM_SPIKE_US15.md` và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Mở PR `MC-24` (`US-14`) vào `develop`, chốt Demo Increment S2, sau đó bắt đầu **Sprint 3 (`US-17` Kiểm tra bàn trống, `US-18` Giữ chỗ 10p chống trùng bàn + Concurrent Test, `US-19` Giao diện đặt bàn, `US-21`/`US-22` Giỏ món & giá chốt)**.
-   - `[BA]` Hoàn tất nghiệm thu `US-03` & chốt dữ liệu mẫu `US-16`.
-   - `[AI]` Chốt duyệt model LLM tại `US-15` và hoàn thiện lõi RAG (`rag_retriever.py`, `prompts.py`, `seed_ai.py`).
+   - `[AI]` Push nhánh & mở PR cho gói Sprint 2 (`seed_core.py`, `seed_ai.py`, RAG Retriever + Prompts + `dish_cards[]`, `LLM_SPIKE_US15.md`), sau đó bước vào **Sprint 3 (`datetime_parser.py`, `booking_assistant.py`, `pii_masker.py`, `guardrails.py`)**.
+   - `[PM/BA]` Review & ký duyệt báo cáo Spike `US-15` ([LLM_SPIKE_US15.md](LLM_SPIKE_US15.md)) và biên bản dữ liệu mẫu `US-16` tại **Demo Increment S2 (`06/12/2026`)**.
+   - `[FS]` Tiếp tục **Sprint 3 (`US-17` Kiểm tra bàn trống, `US-18` Giữ chỗ 10p chống trùng bàn + Concurrent Test, `US-19` Giao diện đặt bàn, `US-21`/`US-22` Giỏ món & giá chốt)**.
 
 ---
 
@@ -41,6 +41,25 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-04 15:55 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | WBS: `1.5.5.1`, `1.5.5.2`, `1.5.3.3`
+- **Mục tiêu phiên:** Hoàn thiện đồng bộ 3 hạng mục Sprint 2: (1) RAG Retriever realtime từ PostgreSQL + System Prompt + `seed_ai.py` + API trả JSON kèm `dish_cards[]` qua Swagger; (2) Nâng cấp `seed_core.py` theo đầy đủ bộ dữ liệu mẫu BA `US-16`; (3) Lập báo cáo Spike `US-15` chọn phương án LLM.
+- **Đã hoàn thành:**
+  - Nâng cấp [seed_core.py](../backend/scripts/seed_core.py) theo bộ dữ liệu mẫu chuẩn hóa BA `US-16`: giữ nguyên `6` danh mục và `18` mã món gốc (tương thích 100% test `US-09`..`US-14`), mở rộng lên **`36` món** (`32` đang bán, `3` tạm hết, `1` ngừng bán), **`3` khu vực** (`KV-SV`, `KV-TT`, `KV-VIP`), **`20` bàn / `110` chỗ** (`19` hoạt động + `SV-08` bảo trì) và **`15` tham số `business_configs`** (`US-20`), chạy lặp idempotent không trùng.
+  - Tạo [seed_ai.py](../backend/scripts/seed_ai.py) nạp idempotent **`10` tài liệu `knowledge_docs`** (`hours`, `info`, `policy`, `faq`) từ bộ dữ liệu BA `US-16`.
+  - Xây dựng [rag_retriever.py](../backend/app/ai/rag_retriever.py) (`RagRetriever`, lọc cứng món `status='available'` và `is_deleted=false`, lọc ngân sách `VNĐ`, loại trừ hải sản khi dị ứng, truy xuất `knowledge_docs` đang bật) và [prompts.py](../backend/app/ai/prompts.py) (`build_system_prompt`, `build_chat_messages`, `build_fallback_reply`).
+  - Mở rộng [schemas.py](../backend/app/ai/schemas.py) & [chat_router.py](../backend/app/api/v1/chat_router.py) bổ sung `POST /api/v1/chat/sessions`, `GET /api/v1/chat/rag-preview` và `POST /api/v1/chat/messages` (che PII cơ bản trước khi gửi Ollama & lưu `chat_messages`, fallback an toàn khi Ollama lỗi, trả JSON kèm `dish_cards[]` trên Swagger `/docs`).
+  - Hoàn thiện báo cáo Spike [LLM_SPIKE_US15.md](LLM_SPIKE_US15.md) đối chiếu Ollama Self-Host vs Cloud API và so sánh `gemma3:4b`, `llama3.1:8b`, `qwen2.5:7b` trên 12 câu tiếng Việt thực tế.
+  - Viết bộ kiểm thử [test_rag_and_seed.py](../backend/tests/ai/test_rag_and_seed.py) và cập nhật [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Đề xuất chốt `OLLAMA_MODEL=gemma3:4b` (chính — `2.69 GiB` RAM, `13.54 tok/s`, phù hợp ngân sách VPS `1.125.000đ`) + `OLLAMA_FALLBACK_MODEL=llama3.1:8b` (dự phòng), đồng thời khóa yêu cầu bổ sung `guardrails.py` ở Sprint 3 để chặn prompt injection (`Q11`).
+- **Vấn đề / Blocker:**
+  - Không có blocker; `US-15` chờ BA (Võ Đăng Khoa) và PM (Trần Hoàng Phúc) ký duyệt quyết định tại Demo Increment S2 (`06/12/2026`).
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v` (`tests/core/` + `tests/ai/`): đạt 100%.
+- **Bước tiếp theo:**
+  1. AI Dev tạo nhánh từ `develop` gắn mã Jira `MC-<số>`, commit và push lên GitHub để mở PR vào `develop`.
+  2. Trình bày Spike `US-15` & Demo RAG `dish_cards[]` qua Swagger tại Demo S2 (`06/12/2026`).
 
 ### [2026-12-03 14:45 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-24-us-14-sơ-dồ-ban-trực-quan` | Jira: `MC-24`
 - **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-14]` Sơ đồ bàn trực quan** (`FR-04`, `WBS 1.5.4.2`, Sprint 2, `5 SP`: Quản lý kéo thả bàn trên sơ đồ theo khu vực và lưu vị trí; Nhân viên chỉ xem, không sửa) — hoàn tất 100% khối lượng Dev Fullstack Sprint 2 (`24/24 SP`).
