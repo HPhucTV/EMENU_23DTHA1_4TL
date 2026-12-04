@@ -1,7 +1,8 @@
-"""Pydantic v2 schemas cho trạng thái sức khỏe Chatbot AI & Ollama (/api/v1/chat/health)."""
+"""Pydantic v2 schemas cho Chatbot AI: Health, Sessions, RAG Preview & Messages (`/api/v1/chat/*`)."""
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field
 
@@ -10,7 +11,7 @@ class LoadedModelMemory(BaseModel):
     """Thông tin model đang nạp trên bộ nhớ từ endpoint `/api/ps` của Ollama."""
 
     name: str = Field(examples=["gemma3:4b"])
-    size_mb: float = Field(ge=0, examples=[2960.5])
+    size_mb: float = Field(ge=0, examples=[2754.96])
     size_vram_mb: float = Field(ge=0, examples=[0.0])
     processor: str = Field(examples=["CPU"])
 
@@ -38,3 +39,87 @@ class ChatHealthResponse(BaseModel):
     latency_ms: float = Field(ge=0, examples=[12.4])
     timestamp: datetime
     detail: str
+
+
+class DishCard(BaseModel):
+    """Thẻ món ăn trả về kèm câu trả lời Chatbot AI để gắn nút `Thêm vào đơn`."""
+
+    id: int
+    code: str | None = None
+    name: str
+    category: str
+    price: int = Field(gt=0, description="Đơn giá niêm yết VNĐ")
+    price_formatted: str = Field(examples=["185.000 ₫"])
+    currency: Literal["VND"] = "VND"
+    image_url: str | None = None
+    tags: list[str] = Field(default_factory=list)
+    status: Literal["available"] = "available"
+
+
+class KnowledgeSourceItem(BaseModel):
+    """Tài liệu tri thức RAG (`knowledge_docs`) được truy xuất cho lượt hỏi."""
+
+    id: int
+    category: str
+    title: str
+
+
+class ChatSessionCreateRequest(BaseModel):
+    """Payload khởi tạo phiên hội thoại Chatbot mới."""
+
+    user_id: int | None = Field(default=None, ge=1)
+    channel: Literal["web", "mobile"] = "web"
+    locale: str = Field(default="vi-VN", max_length=20)
+
+
+class ChatSessionCreateResponse(BaseModel):
+    """Kết quả khởi tạo phiên hội thoại Chatbot (`chat_sessions`)."""
+
+    session_id: UUID
+    created_at: datetime
+    expires_at: datetime
+
+
+class ChatMessageRequest(BaseModel):
+    """Payload gửi tin nhắn tới `POST /api/v1/chat/messages`."""
+
+    session_id: UUID | None = Field(
+        default=None,
+        description="Để null ở tin nhắn đầu tiên để hệ thống tự tạo session mới",
+    )
+    message: str = Field(
+        min_length=1,
+        max_length=1000,
+        examples=["Nhà hàng có món chay nào giá dưới 100 nghìn không?"],
+    )
+    max_dishes: int = Field(default=4, ge=1, le=8)
+    max_docs: int = Field(default=4, ge=1, le=8)
+
+
+class ChatMessageResponse(BaseModel):
+    """Response JSON chuẩn Chat API Contract kèm `dish_cards[]` qua Swagger."""
+
+    session_id: UUID
+    message_id: int
+    reply: str
+    is_ai_assistant: bool = True
+    is_fallback: bool = False
+    dish_cards: list[DishCard] = Field(default_factory=list)
+    knowledge_sources: list[KnowledgeSourceItem] = Field(default_factory=list)
+    booking_prefill_url: str | None = None
+    suggested_actions: list[str] = Field(default_factory=list)
+    model: str
+    latency_ms: int = Field(ge=0)
+    timestamp: datetime
+
+
+class RagPreviewResponse(BaseModel):
+    """Kết quả kiểm tra nhanh bộ truy xuất RAG realtime từ PostgreSQL."""
+
+    query: str
+    has_menu_intent: bool
+    budget_min_vnd: int | None = None
+    budget_max_vnd: int | None = None
+    dish_cards: list[DishCard] = Field(default_factory=list)
+    knowledge_docs: list[KnowledgeSourceItem] = Field(default_factory=list)
+    system_prompt_preview: str
