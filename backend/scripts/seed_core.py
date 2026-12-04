@@ -1,4 +1,11 @@
-"""Script nạp dữ liệu mẫu thực đơn Nhà hàng Ẩm thực Vườn Phố (idempotent — Sprint 2).
+"""Script nạp dữ liệu mẫu thực tế đã ẩn danh Nhà hàng Ẩm thực Vườn Phố (idempotent — US-16).
+
+Bao gồm đầy đủ bộ dữ liệu chuẩn hóa từ BA (`docs/SAMPLE_DATA_VUON_PHO.md`):
+- 6 danh mục thực đơn (`categories`)
+- 36 món ăn & đồ uống (`dishes`: 32 available, 3 out_of_stock, 1 discontinued)
+- 3 khu vực (`areas`: KV-SV, KV-TT, KV-VIP)
+- 20 bàn / 110 chỗ kèm tọa độ sơ đồ (`tables`: 19 active, 1 inactive SV-08)
+- 15 tham số nghiệp vụ mặc định (`business_configs`)
 
 Cách chạy:
     Local:  python -m scripts.seed_core
@@ -8,11 +15,17 @@ Cách chạy:
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal
-from app.models.core_models import Area, Category, DiningTable, Dish
+from app.models.core_models import (
+    Area,
+    BusinessConfig,
+    Category,
+    DiningTable,
+    Dish,
+)
 
 
 @dataclass(frozen=True)
@@ -29,6 +42,19 @@ class TableSeedResult:
     areas_updated: int
     tables_created: int
     tables_updated: int
+
+
+@dataclass(frozen=True)
+class ConfigSeedResult:
+    configs_created: int
+    configs_updated: int
+
+
+@dataclass(frozen=True)
+class CoreSeedSummary:
+    menu: SeedResult
+    tables: TableSeedResult
+    configs: ConfigSeedResult
 
 
 SAMPLE_CATEGORIES: list[dict[str, Any]] = [
@@ -66,7 +92,7 @@ SAMPLE_CATEGORIES: list[dict[str, Any]] = [
 
 
 SAMPLE_DISHES: list[dict[str, Any]] = [
-    # 1. Khai vị
+    # 1. Khai vị (6 món)
     {
         "code": "VP-KV01",
         "category_name": "Khai vị",
@@ -97,7 +123,37 @@ SAMPLE_DISHES: list[dict[str, Any]] = [
         "tags": ["Thanh mát", "Ít cay"],
         "status": "available",
     },
-    # 2. Món chính
+    {
+        "code": "VP-KV04",
+        "category_name": "Khai vị",
+        "name": "Gỏi cuốn tôm thịt nước chấm đậu phộng",
+        "description": "Bánh tráng mềm cuốn tôm luộc, thịt ba chỉ, bún tươi và rau vườn chấm tương đậu phộng.",
+        "price": 89000,
+        "image_url": "https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Khai vị", "Không cay", "Ít dầu mỡ"],
+        "status": "available",
+    },
+    {
+        "code": "VP-KV05",
+        "category_name": "Khai vị",
+        "name": "Bò bóp thấu khế chua",
+        "description": "Thịt bò thăn tái chanh trộn khế chua, chuối chát, rau thơm và mè rang.",
+        "price": 155000,
+        "image_url": "https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Đặc sản", "Khai vị"],
+        "status": "available",
+    },
+    {
+        "code": "VP-KV06",
+        "category_name": "Khai vị",
+        "name": "Đậu hũ chiên giòn chà bông nấm",
+        "description": "Đậu hũ non cắt khối chiên giòn ngoài mềm trong, phủ chà bông nấm đông cô và hành phi.",
+        "price": 79000,
+        "image_url": "https://images.unsplash.com/photo-1540420773420-3366772f4999?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Chay", "Không cay", "Trẻ em thích"],
+        "status": "available",
+    },
+    # 2. Món chính (8 đang bán + 1 ngừng bán)
     {
         "code": "VP-MC01",
         "category_name": "Món chính",
@@ -138,7 +194,58 @@ SAMPLE_DISHES: list[dict[str, Any]] = [
         "tags": ["Truyền thống", "Đưa cơm"],
         "status": "available",
     },
-    # 3. Hải sản
+    {
+        "code": "VP-MC05",
+        "category_name": "Món chính",
+        "name": "Cá kho tộ thịt ba rọi tiêu xanh",
+        "description": "Cá basa cắt khúc kho niêu đất cùng thịt ba rọi, nước màu dừa và tiêu xanh nguyên chùm.",
+        "price": 165000,
+        "image_url": "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Truyền thống", "Đưa cơm", "Gia đình"],
+        "status": "available",
+    },
+    {
+        "code": "VP-MC06",
+        "category_name": "Món chính",
+        "name": "Thịt kho trứng nước dừa Nam Bộ",
+        "description": "Thịt ba rọi kho mềm thấm vị nước dừa xiêm Bến Tre cùng trứng vịt chín bùi.",
+        "price": 158000,
+        "image_url": "https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Truyền thống", "Không cay", "Đưa cơm"],
+        "status": "available",
+    },
+    {
+        "code": "VP-MC07",
+        "category_name": "Món chính",
+        "name": "Cơm chiên cá mặn gà xé",
+        "description": "Cơm chiên vàng tơi cùng cá thu mặn thơm dịu, ức gà xé sợi và cải rổ giòn.",
+        "price": 135000,
+        "image_url": "https://images.unsplash.com/photo-1603133872878-684f208fb84b?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Không cay", "Gia đình"],
+        "status": "available",
+    },
+    {
+        "code": "VP-MC08",
+        "category_name": "Món chính",
+        "name": "Bò lúc lắc khoai tây chiên",
+        "description": "Thăn bò Úc cắt vuông xào lửa lớn cùng ớt chuông, hành tây và khoai tây chiên giòn.",
+        "price": 210000,
+        "image_url": "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Không cay", "Trẻ em thích", "Bán chạy"],
+        "status": "available",
+    },
+    # Món ngừng bán theo mùa (chỉ dùng kiểm chứng FR-02: KHÔNG hiển thị cho khách)
+    {
+        "code": "VP-OLD01",
+        "category_name": "Món chính",
+        "name": "Lẩu cua đồng mùa cũ (Ngừng phục vụ)",
+        "description": "Món theo mùa đã ngừng phục vụ — ẩn khỏi thực đơn công khai của khách hàng.",
+        "price": 280000,
+        "image_url": None,
+        "tags": ["Theo mùa"],
+        "status": "discontinued",
+    },
+    # 3. Hải sản (6 món: 4 đang bán + 2 tạm hết)
     {
         "code": "VP-HS01",
         "category_name": "Hải sản",
@@ -169,7 +276,37 @@ SAMPLE_DISHES: list[dict[str, Any]] = [
         "tags": ["Hải sản", "Thanh đạm"],
         "status": "available",
     },
-    # 4. Món chay
+    {
+        "code": "VP-HS04",
+        "category_name": "Hải sản",
+        "name": "Cá hồi nướng sốt chanh dây",
+        "description": "Phi lê cá hồi áp chảo da giòn dùng kèm sốt chanh dây chua thanh và măng tây xanh.",
+        "price": 189000,
+        "image_url": "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Hải sản", "Không cay"],
+        "status": "available",
+    },
+    {
+        "code": "VP-HS05",
+        "category_name": "Hải sản",
+        "name": "Mì xào hải sản sốt cay",
+        "description": "Mì trứng xào săn cùng tôm sú, mực ống, nghêu và sốt sa tế cay nồng kích thích vị giác.",
+        "price": 135000,
+        "image_url": "https://images.unsplash.com/photo-1559737558-2f5a35f4523b?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Hải sản", "Cay"],
+        "status": "available",
+    },
+    {
+        "code": "VP-HS06",
+        "category_name": "Hải sản",
+        "name": "Cua Cà Mau rang me",
+        "description": "Cua thịt Cà Mau chắc gạch rang sốt me chua ngọt đậm vị, ăn kèm bánh mì nóng.",
+        "price": 450000,
+        "image_url": "https://images.unsplash.com/photo-1565680018434-b513d5e5fd47?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Hải sản", "Đặc sản"],
+        "status": "out_of_stock",
+    },
+    # 4. Món chay (5 món)
     {
         "code": "VP-CH01",
         "category_name": "Món chay",
@@ -200,7 +337,27 @@ SAMPLE_DISHES: list[dict[str, Any]] = [
         "tags": ["Chay", "Ít dầu mỡ"],
         "status": "available",
     },
-    # 5. Lẩu & Canh
+    {
+        "code": "VP-CH04",
+        "category_name": "Món chay",
+        "name": "Rau củ thập cẩm xào nấm đông cô",
+        "description": "Bông cải xanh, cà rốt, bắp non và nấm đông cô xào lửa lớn giữ trọn độ giòn ngọt tự nhiên.",
+        "price": 88000,
+        "image_url": "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Chay", "Không cay", "Thanh đạm"],
+        "status": "available",
+    },
+    {
+        "code": "VP-CH05",
+        "category_name": "Món chay",
+        "name": "Lẩu nấm chay thanh ngọt",
+        "description": "Nước dùng hầm từ lê, táo và củ cải trắng dùng kèm 5 loại nấm tươi, đậu hũ và mì rau củ.",
+        "price": 225000,
+        "image_url": "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Chay", "Không cay", "Nhóm 4 người"],
+        "status": "available",
+    },
+    # 5. Lẩu & Canh (5 món: 4 đang bán + 1 tạm hết)
     {
         "code": "VP-LC01",
         "category_name": "Lẩu & Canh",
@@ -221,7 +378,37 @@ SAMPLE_DISHES: list[dict[str, Any]] = [
         "tags": ["Truyền thống", "Gia đình"],
         "status": "out_of_stock",
     },
-    # 6. Tráng miệng & Đồ uống
+    {
+        "code": "VP-LC03",
+        "category_name": "Lẩu & Canh",
+        "name": "Lẩu thái hải sản chua cay",
+        "description": "Nước dùng tom yum chua cay hài hòa từ sả riềng lá chanh, dùng kèm tôm, mực, nghêu và bún.",
+        "price": 325000,
+        "image_url": "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Hải sản", "Cay nhẹ", "Nhóm 4 người"],
+        "status": "available",
+    },
+    {
+        "code": "VP-LC04",
+        "category_name": "Lẩu & Canh",
+        "name": "Canh khổ qua thác lác",
+        "description": "Khổ qua xanh dồn chả cá thác lác dai giòn nấu nước dùng xương hầm thanh nhiệt.",
+        "price": 138000,
+        "image_url": "https://images.unsplash.com/photo-1547592166-23ac45744acd?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Thanh đạm", "Gia đình", "Không cay"],
+        "status": "available",
+    },
+    {
+        "code": "VP-LC05",
+        "category_name": "Lẩu & Canh",
+        "name": "Lẩu bò nhúng giấm cuốn bánh tráng",
+        "description": "Nước dùng giấm gạo và nước dừa thanh chua dùng kèm bắp bò hoa thái mỏng, rau sống bánh tráng.",
+        "price": 315000,
+        "image_url": "https://images.unsplash.com/photo-1569718212165-3a8278d5f624?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Đặc sản", "Nhóm 4 người"],
+        "status": "available",
+    },
+    # 6. Tráng miệng & Đồ uống (5 món)
     {
         "code": "VP-TM01",
         "category_name": "Tráng miệng & Đồ uống",
@@ -242,16 +429,35 @@ SAMPLE_DISHES: list[dict[str, Any]] = [
         "tags": ["Đồ uống", "Đặc sản"],
         "status": "available",
     },
-    # Món ngừng bán theo mùa (chỉ dùng kiểm chứng FR-02: KHÔNG hiển thị cho khách)
     {
-        "code": "VP-OLD01",
-        "category_name": "Món chính",
-        "name": "Lẩu cua đồng mùa cũ (Ngừng phục vụ)",
-        "description": "Món theo mùa đã ngừng phục vụ — ẩn khỏi thực đơn công khai của khách hàng.",
-        "price": 280000,
-        "image_url": None,
-        "tags": ["Theo mùa"],
-        "status": "discontinued",
+        "code": "VP-TM03",
+        "category_name": "Tráng miệng & Đồ uống",
+        "name": "Chè khúc bạch hạnh nhân trái cây",
+        "description": "Khúc bạch phô mai mềm mịn dùng cùng nhãn tươi, vải thiều và hạnh nhân lát rang thơm.",
+        "price": 59000,
+        "image_url": "https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Tráng miệng", "Chay", "Thanh mát"],
+        "status": "available",
+    },
+    {
+        "code": "VP-TM04",
+        "category_name": "Tráng miệng & Đồ uống",
+        "name": "Trà đào cam sả tươi",
+        "description": "Hồng trà ủ lạnh hòa quyện đào ngâm giòn ngọt, cam vàng tươi và sả cây thơm dịu.",
+        "price": 45000,
+        "image_url": "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Đồ uống", "Thanh mát", "Bán chạy"],
+        "status": "available",
+    },
+    {
+        "code": "VP-TM05",
+        "category_name": "Tráng miệng & Đồ uống",
+        "name": "Nước ép dưa hấu bạc hà",
+        "description": "Nước ép dưa hấu đỏ nguyên chất không đường kết hợp lá bạc hà tươi mát lạnh.",
+        "price": 39000,
+        "image_url": "https://images.unsplash.com/photo-1556679343-c7306c1976bc?auto=format&fit=crop&w=900&q=80",
+        "tags": ["Đồ uống", "Chay", "Trẻ em thích"],
+        "status": "available",
     },
 ]
 
@@ -327,41 +533,50 @@ def seed_menu_data(db: Session) -> SeedResult:
 
 SAMPLE_AREAS: list[dict[str, Any]] = [
     {
-        "code": "SV",
+        "code": "KV-SV",
         "name": "Sân vườn",
-        "description": "Không gian ngoài trời thoáng mát, nhiều cây xanh, phù hợp gia đình và nhóm bạn.",
+        "description": "Không gian mở nhiều cây xanh, thoáng mát, phù hợp họp mặt bạn bè và gia đình buổi tối.",
         "sort_order": 1,
     },
     {
-        "code": "T1",
+        "code": "KV-TT",
         "name": "Tầng trệt",
-        "description": "Khu vực máy lạnh trong nhà ấm cúng, thuận tiện ghép bàn cho nhóm đông.",
+        "description": "Sảnh chính máy lạnh, yên tĩnh, thuận tiện cho khách gia đình có trẻ nhỏ và tiếp khách công việc.",
         "sort_order": 2,
     },
     {
-        "code": "VIP",
+        "code": "KV-VIP",
         "name": "Phòng riêng VIP",
-        "description": "Phòng riêng yên tĩnh, phù hợp tiếp khách và họp mặt gia đình riêng tư.",
+        "description": "Phòng kín riêng tư cách âm tốt, phục vụ tiếp khách và tiệc gia đình ấm cúng (tối đa 12 người/phòng).",
         "sort_order": 3,
     },
 ]
 
+
 SAMPLE_TABLES: list[dict[str, Any]] = [
-    # Sân vườn (6 bàn, khớp bố cục Figma 07_so_do_ban.png)
-    {"area_name": "Sân vườn", "code": "SV-01", "capacity": 4, "can_combine": True, "pos_x": 80.0, "pos_y": 80.0, "status": "active"},
-    {"area_name": "Sân vườn", "code": "SV-02", "capacity": 4, "can_combine": True, "pos_x": 320.0, "pos_y": 80.0, "status": "active"},
-    {"area_name": "Sân vườn", "code": "SV-03", "capacity": 2, "can_combine": False, "pos_x": 560.0, "pos_y": 80.0, "status": "active"},
-    {"area_name": "Sân vườn", "code": "SV-04", "capacity": 6, "can_combine": True, "pos_x": 80.0, "pos_y": 250.0, "status": "active"},
-    {"area_name": "Sân vườn", "code": "SV-05", "capacity": 4, "can_combine": True, "pos_x": 320.0, "pos_y": 250.0, "status": "active"},
-    {"area_name": "Sân vườn", "code": "SV-06", "capacity": 4, "can_combine": False, "pos_x": 560.0, "pos_y": 250.0, "status": "inactive"},
-    # Tầng trệt (4 bàn)
-    {"area_name": "Tầng trệt", "code": "T1-01", "capacity": 2, "can_combine": True, "pos_x": 80.0, "pos_y": 80.0, "status": "active"},
-    {"area_name": "Tầng trệt", "code": "T1-02", "capacity": 4, "can_combine": True, "pos_x": 320.0, "pos_y": 80.0, "status": "active"},
-    {"area_name": "Tầng trệt", "code": "T1-03", "capacity": 6, "can_combine": True, "pos_x": 80.0, "pos_y": 250.0, "status": "active"},
-    {"area_name": "Tầng trệt", "code": "T1-04", "capacity": 8, "can_combine": False, "pos_x": 320.0, "pos_y": 250.0, "status": "active"},
-    # Phòng riêng VIP (2 phòng)
-    {"area_name": "Phòng riêng VIP", "code": "VIP-01", "capacity": 8, "can_combine": False, "pos_x": 120.0, "pos_y": 110.0, "status": "active"},
-    {"area_name": "Phòng riêng VIP", "code": "VIP-02", "capacity": 12, "can_combine": False, "pos_x": 420.0, "pos_y": 110.0, "status": "active"},
+    # 1. Sân vườn (KV-SV): 8 bàn / 32 chỗ (7 active + 1 inactive)
+    {"area_name": "Sân vườn", "code": "SV-01", "capacity": 2, "can_combine": False, "pos_x": 120.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-02", "capacity": 2, "can_combine": True, "pos_x": 280.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-03", "capacity": 4, "can_combine": True, "pos_x": 460.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-04", "capacity": 4, "can_combine": True, "pos_x": 640.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-05", "capacity": 4, "can_combine": False, "pos_x": 120.0, "pos_y": 320.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-06", "capacity": 6, "can_combine": True, "pos_x": 320.0, "pos_y": 320.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-07", "capacity": 6, "can_combine": True, "pos_x": 520.0, "pos_y": 320.0, "status": "active"},
+    {"area_name": "Sân vườn", "code": "SV-08", "capacity": 4, "can_combine": False, "pos_x": 720.0, "pos_y": 320.0, "status": "inactive"},
+    # 2. Tầng trệt (KV-TT): 8 bàn / 36 chỗ
+    {"area_name": "Tầng trệt", "code": "TT-01", "capacity": 2, "can_combine": False, "pos_x": 120.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "TT-02", "capacity": 2, "can_combine": True, "pos_x": 280.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "TT-03", "capacity": 4, "can_combine": True, "pos_x": 460.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "TT-04", "capacity": 4, "can_combine": True, "pos_x": 640.0, "pos_y": 120.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "TT-05", "capacity": 4, "can_combine": False, "pos_x": 120.0, "pos_y": 320.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "TT-06", "capacity": 6, "can_combine": True, "pos_x": 320.0, "pos_y": 320.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "TT-07", "capacity": 6, "can_combine": True, "pos_x": 520.0, "pos_y": 320.0, "status": "active"},
+    {"area_name": "Tầng trệt", "code": "TT-08", "capacity": 8, "can_combine": False, "pos_x": 740.0, "pos_y": 320.0, "status": "active"},
+    # 3. Phòng riêng VIP (KV-VIP): 4 phòng / 42 chỗ
+    {"area_name": "Phòng riêng VIP", "code": "VIP-01", "capacity": 8, "can_combine": False, "pos_x": 180.0, "pos_y": 160.0, "status": "active"},
+    {"area_name": "Phòng riêng VIP", "code": "VIP-02", "capacity": 10, "can_combine": False, "pos_x": 520.0, "pos_y": 160.0, "status": "active"},
+    {"area_name": "Phòng riêng VIP", "code": "VIP-03", "capacity": 12, "can_combine": False, "pos_x": 180.0, "pos_y": 380.0, "status": "active"},
+    {"area_name": "Phòng riêng VIP", "code": "VIP-04", "capacity": 12, "can_combine": False, "pos_x": 520.0, "pos_y": 380.0, "status": "active"},
 ]
 
 
@@ -372,7 +587,14 @@ def seed_areas_and_tables(db: Session) -> TableSeedResult:
     area_map: dict[str, Area] = {}
 
     for area_data in SAMPLE_AREAS:
-        existing = db.scalar(select(Area).where(Area.name == area_data["name"]))
+        existing = db.scalar(
+            select(Area).where(
+                or_(
+                    Area.code == area_data["code"],
+                    Area.name == area_data["name"],
+                )
+            )
+        )
         if existing is None:
             area = Area(
                 code=area_data["code"],
@@ -387,6 +609,7 @@ def seed_areas_and_tables(db: Session) -> TableSeedResult:
             areas_created += 1
         else:
             existing.code = area_data["code"]
+            existing.name = area_data["name"]
             existing.description = area_data["description"]
             existing.sort_order = area_data["sort_order"]
             existing.is_active = True
@@ -432,19 +655,143 @@ def seed_areas_and_tables(db: Session) -> TableSeedResult:
     )
 
 
+SAMPLE_BUSINESS_CONFIGS: list[dict[str, Any]] = [
+    {
+        "key": "timezone",
+        "value": "Asia/Ho_Chi_Minh",
+        "description": "Múi giờ chuẩn hệ thống (GMT+7)",
+    },
+    {
+        "key": "currency",
+        "value": "VND",
+        "description": "Đơn vị tiền tệ chuẩn (VNĐ)",
+    },
+    {
+        "key": "opening_hour",
+        "value": "10:00",
+        "description": "Giờ mở cửa phục vụ hằng ngày (GMT+7)",
+    },
+    {
+        "key": "closing_hour",
+        "value": "22:00",
+        "description": "Giờ đóng cửa phục vụ hằng ngày (GMT+7)",
+    },
+    {
+        "key": "slot_step_minutes",
+        "value": 30,
+        "description": "Bước chia khung giờ đặt bàn (30 phút)",
+    },
+    {
+        "key": "serving_duration_minutes",
+        "value": 90,
+        "description": "Thời lượng mặc định mỗi lượt dùng bữa (90 phút)",
+    },
+    {
+        "key": "min_advance_hours",
+        "value": 2,
+        "description": "Thời gian đặt bàn trước tối thiểu (2 giờ)",
+    },
+    {
+        "key": "max_advance_days",
+        "value": 30,
+        "description": "Thời gian đặt bàn trước tối đa (30 ngày)",
+    },
+    {
+        "key": "temp_hold_minutes",
+        "value": 10,
+        "description": "Thời gian giữ bàn tạm thời trạng thái pending_deposit (10 phút)",
+    },
+    {
+        "key": "preorder_edit_cutoff_hours",
+        "value": 2,
+        "description": "Hạn chót sửa/hủy món đặt trước (2 giờ trước giờ hẹn)",
+    },
+    {
+        "key": "deposit_percent_with_food",
+        "value": 30,
+        "description": "Tỷ lệ tiền cọc mặc định (30% tổng tiền món đặt trước)",
+    },
+    {
+        "key": "deposit_min_per_guest_vnd",
+        "value": 50000,
+        "description": "Mức cọc tối thiểu theo đầu khách khi chưa đặt món (50.000 VNĐ/khách)",
+    },
+    {
+        "key": "refund_full_hours",
+        "value": 24,
+        "description": "Hủy trước >= 24 giờ: hoàn 100% tiền cọc",
+    },
+    {
+        "key": "refund_half_hours",
+        "value": 2,
+        "description": "Hủy trước từ 2 giờ đến < 24 giờ: hoàn 50%; dưới 2 giờ hoặc no_show: 0%",
+    },
+    {
+        "key": "noshow_grace_minutes",
+        "value": 15,
+        "description": "Quá 15 phút sau giờ hẹn chưa check-in thì cảnh báo nhân viên đánh dấu no_show",
+    },
+]
+
+
+def seed_business_configs(db: Session) -> ConfigSeedResult:
+    """Nạp 15 tham số nghiệp vụ mặc định vào bảng `business_configs` (idempotent)."""
+    configs_created = 0
+    configs_updated = 0
+
+    for cfg in SAMPLE_BUSINESS_CONFIGS:
+        existing = db.scalar(
+            select(BusinessConfig).where(BusinessConfig.key == cfg["key"])
+        )
+        if existing is None:
+            db.add(
+                BusinessConfig(
+                    key=cfg["key"],
+                    value=cfg["value"],
+                    description=cfg["description"],
+                )
+            )
+            configs_created += 1
+        else:
+            existing.value = cfg["value"]
+            existing.description = cfg["description"]
+            configs_updated += 1
+
+    db.commit()
+    return ConfigSeedResult(
+        configs_created=configs_created,
+        configs_updated=configs_updated,
+    )
+
+
+def seed_all_core(db: Session) -> CoreSeedSummary:
+    """Chạy trọn bộ seed Core từ BA US-16: Thực đơn, Khu vực & Bàn, Tham số nghiệp vụ."""
+    menu_res = seed_menu_data(db)
+    table_res = seed_areas_and_tables(db)
+    config_res = seed_business_configs(db)
+    return CoreSeedSummary(
+        menu=menu_res,
+        tables=table_res,
+        configs=config_res,
+    )
+
+
 def main() -> None:
     with SessionLocal() as db:
-        menu_res = seed_menu_data(db)
-        table_res = seed_areas_and_tables(db)
+        summary = seed_all_core(db)
     print(
-        f"[seed_core] Thực đơn: +{menu_res.categories_created} danh mục "
-        f"({menu_res.categories_updated} cập nhật), "
-        f"+{menu_res.dishes_created} món ({menu_res.dishes_updated} cập nhật)."
+        f"[seed_core] Thực đơn: +{summary.menu.categories_created} danh mục "
+        f"({summary.menu.categories_updated} cập nhật), "
+        f"+{summary.menu.dishes_created} món ({summary.menu.dishes_updated} cập nhật)."
     )
     print(
-        f"[seed_core] Khu vực & Bàn: +{table_res.areas_created} khu vực "
-        f"({table_res.areas_updated} cập nhật), "
-        f"+{table_res.tables_created} bàn ({table_res.tables_updated} cập nhật)."
+        f"[seed_core] Khu vực & Bàn: +{summary.tables.areas_created} khu vực "
+        f"({summary.tables.areas_updated} cập nhật), "
+        f"+{summary.tables.tables_created} bàn ({summary.tables.tables_updated} cập nhật)."
+    )
+    print(
+        f"[seed_core] Tham số nghiệp vụ: +{summary.configs.configs_created} khóa "
+        f"({summary.configs.configs_updated} cập nhật)."
     )
 
 
