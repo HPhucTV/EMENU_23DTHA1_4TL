@@ -141,13 +141,13 @@
 | [x] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán (NV chỉ đổi Đang bán↔Tạm hết); lưu & xem lịch sử giá; món hết/ngừng bán bị chặn thêm vào đơn (`MC-22`) |
 | [x] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); bàn `Ngưng sử dụng` không nhận đơn mới; chặn xóa/ngưng bàn có đơn tương lai (`MC-23`) |
 | [x] | `US-14` | Sơ đồ bàn trực quan | `EP-03` | `FR-04` | `1.5.4.2` | Med | 5 | Dev Fullstack | Kéo thả bàn theo khu vực & lưu tọa độ (`PUT /api/v1/tables/areas/{id}/layout`); Nhân viên chỉ xem, không sửa (`MC-24`) |
-| [ ] | `US-15` | Spike: chọn phương án LLM | `EP-07` | `FR-13` | `1.5.5.1` | High | 3 | AI Dev | So sánh `>= 2` model Ollama (RAM/VRAM, latency, tiếng Việt, bảo mật) trên `>= 10` câu; PO & PM duyệt |
+| [x] | `US-15` | Spike: chọn phương án LLM | `EP-07` | `FR-13` | `1.5.5.1` | High | 3 | AI Dev | Đã so sánh `3` model Ollama (`gemma3:4b`, `llama3.1:8b`, `qwen2.5:7b`) trên `12` câu tiếng Việt & đối chiếu Cloud API ([LLM_SPIKE_US15.md](LLM_SPIKE_US15.md)), chốt cấu hình mặc định `gemma3:4b` + dự phòng `llama3.1:8b` (chờ BA & PM ký duyệt tại Demo S2) |
 | [ ] | `US-16` | Dữ liệu mẫu thực tế đã ẩn danh | `EP-02` | — | `1.5.2.1` | High | 2 | PO/BA | Dữ liệu menu (`>= 30–50` món), sơ đồ bàn được đơn vị xác nhận; script nạp sạch; không có PII thật |
 
 **Task song song Sprint 2:**
 - [ ] `[PM]` Review Sprint 1, lập EVM #1, ký duyệt model Ollama `US-15` (`1.5.1.1–3`) — *PM/SM*
-- [x] `[FS]` Viết `backend/scripts/seed_core.py` nạp thực đơn, khu vực, bàn vào PostgreSQL (`1.5.3.3`) — *Dev Fullstack* *(tệp [seed_core.py](../backend/scripts/seed_core.py): 6 danh mục, 18 món, 3 khu vực, 12 bàn idempotent)*
-- [ ] `[AI]` Xây dựng `rag_retriever.py`, `prompts.py`, `seed_ai.py` & JSON `dish_cards[]` qua Swagger (`1.5.5.2`) — *AI Dev*
+- [x] `[FS]` Viết `backend/scripts/seed_core.py` nạp thực đơn, khu vực, bàn vào PostgreSQL (`1.5.3.3`) — *Dev Fullstack* *(đã đồng bộ đầy đủ bộ dữ liệu BA `US-16` tại [seed_core.py](../backend/scripts/seed_core.py): 6 danh mục, 36 món, 3 khu vực, 20 bàn / 110 chỗ, 15 `business_configs` idempotent)*
+- [x] `[AI]` Xây dựng `rag_retriever.py`, `prompts.py`, `seed_ai.py` & JSON `dish_cards[]` qua Swagger (`1.5.5.2`) — *AI Dev* *(tệp [rag_retriever.py](../backend/app/ai/rag_retriever.py), [prompts.py](../backend/app/ai/prompts.py), [seed_ai.py](../backend/scripts/seed_ai.py), [chat_router.py](../backend/app/api/v1/chat_router.py))*
 
 ---
 
