@@ -152,13 +152,13 @@
 ---
 
 ### Sprint 3 — Đặt bàn chống trùng, Đặt món trước & Parser GMT+7
-- **Thời gian:** `07/12 – 13/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `86 SP`) \| **Mốc:** `M3` (`Tag v0.1`) \| **Trạng thái:** `Chưa bắt đầu`
+- **Thời gian:** `07/12 – 13/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `86 SP`) \| **Mốc:** `M3` (`Tag v0.1`) \| **Trạng thái:** `Đang thực hiện`
 - **Sprint Goal:** Khách đặt được bàn theo khung giờ không trùng bàn (`Concurrent Test` đạt) và đặt món trước với giá chốt; hoàn thiện Parser `GMT+7` & `PII Masker v1`.
 - **Sản phẩm QLDA:** Cập nhật Burndown, % hoàn thành, EVM; test case đặt bàn & kiểm thử đồng thời; cập nhật Sổ rủi ro; gắn `tag v0.1`.
 
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
-| [ ] | `US-17` | Kiểm tra bàn trống | `EP-03` | `FR-05` | `1.7.3.1` | High | 5 | Dev Fullstack | Bước `30p`, lượt `90p`, đặt trước `2h–30d` (`GMT+7`); hết bàn gợi ý giờ/khu vực gần nhất |
+| [x] | `US-17` | Kiểm tra bàn trống | `EP-03` | `FR-05` | `1.7.3.1` | High | 5 | Dev Fullstack | Bước `30p`, lượt `90p`, đặt trước `2h–30d` (`GMT+7`); bàn phù hợp sức chứa không trùng khung giờ; hết bàn gợi ý giờ/khu vực gần nhất & ghép bàn (`MC-27`) |
 | [ ] | `US-18` | Giữ chỗ tạm thời, chống trùng bàn | `EP-03` | `FR-05` | `1.7.3.2` | High | 8 | Dev Fullstack | Đơn `Chờ cọc` giữ `10p`; 2 request đồng thời chỉ 1 thành công (có Concurrent Test); quá hạn chuyển `Hết hạn` |
 | [ ] | `US-19` | Giao diện đặt bàn | `EP-03` | `FR-05` | `1.7.3.3` | High | 5 | Dev Fullstack | Nhập ngày/giờ/khách/khu vực/ghi chú; hiển thị khung giờ trống & đồng hồ đếm ngược; responsive |
 | [ ] | `US-20` | Cấu hình tham số nghiệp vụ | `EP-03` | `FR-05,07,09` | `1.7.3.4` | High | 3 | PM/SM *(cấu hình/nghiệp vụ)* | Cấu hình lượt, giữ chỗ, mức cọc, mốc hoàn cọc, nhắc lịch, hạn sửa món; chỉ áp dụng đơn mới |

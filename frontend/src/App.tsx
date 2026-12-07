@@ -4,6 +4,7 @@ import { RoleProtectedRoute } from './components/RoleProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { CustomerLayout } from './layouts/CustomerLayout';
 import { OperationsLayout } from './layouts/OperationsLayout';
+import { BookingPage } from './pages/BookingPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
@@ -36,18 +37,7 @@ export function App() {
             <Route element={<CustomerLayout />}>
               <Route path="/" element={<HomePage />} />
               <Route path="/menu" element={<MenuPage />} />
-              <Route
-                path="/booking"
-                element={
-                  <RoleProtectedRoute allowedRoles={['customer', 'staff', 'manager']}>
-                    <PlaceholderPage
-                      title="Đặt một cuộc hẹn ngon"
-                      storyRef="Sprint 3–4 • US-17..US-25"
-                      description="Luồng chọn bàn theo khung giờ GMT+7 (giữ chỗ 10 phút chống trùng bàn) và đặt cọc Sandbox."
-                    />
-                  </RoleProtectedRoute>
-                }
-              />
+              <Route path="/booking" element={<BookingPage />} />
               <Route
                 path="/my-bookings"
                 element={
