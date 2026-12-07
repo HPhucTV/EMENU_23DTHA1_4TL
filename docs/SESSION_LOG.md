@@ -4,21 +4,21 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 04/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 07/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 2 (`30/11 – 06/12/2026`: Thực đơn, Sơ đồ bàn & Lõi RAG Ollama)** *(đã hoàn tất toàn bộ khối lượng Dev Fullstack & AI Dev Sprint 2: `US-09`..`US-15` + `seed_core.py` + `seed_ai.py` + RAG `dish_cards[]`)* |
-| **Mốc kế tiếp** | **Demo Increment S2 (`06/12/2026`)** *(BA/PM ký duyệt `US-15` & `US-16`)* → chuẩn bị mở **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng `US-17`..`US-19`, Đặt món trước `US-21`..`US-22`, Parser `GMT+7` & `PII Masker v1`)** |
-| **Tiến độ mã nguồn** | Đã hoàn tất Dev Fullstack (`US-01`..`US-14`), nâng cấp [seed_core.py](../backend/scripts/seed_core.py) theo bộ dữ liệu BA `US-16` (`6` danh mục, `36` món, `3` khu vực, `20` bàn / `110` chỗ, `15` `business_configs`), hoàn tất [seed_ai.py](../backend/scripts/seed_ai.py) (`10` `knowledge_docs`), [rag_retriever.py](../backend/app/ai/rag_retriever.py), [prompts.py](../backend/app/ai/prompts.py), mở `/api/v1/chat/sessions`, `/api/v1/chat/rag-preview` và `/api/v1/chat/messages` trả JSON kèm `dish_cards[]` tại [chat_router.py](../backend/app/api/v1/chat_router.py), cùng báo cáo Spike [LLM_SPIKE_US15.md](LLM_SPIKE_US15.md) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (`US-15`, `1.5.3.3`, `1.5.5.2`), `docs/LLM_SPIKE_US15.md` và `docs/SESSION_LOG.md` |
-| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
+| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã merge toàn bộ gói Sprint 2 Dev Fullstack `US-09`..`US-14` & AI Dev `US-15`/`MC-74`/`MC-75` lên `develop`; vừa hoàn tất **`US-17`** = `5 SP`)* |
+| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giữ bàn 10p chống trùng (Concurrent Test đạt), giao diện đặt bàn, giỏ món + giá chốt, cấu hình tham số, Parser `GMT+7` & `PII Masker v1` |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1 & Sprint 2 (`US-01`..`US-15`). Mở đầu Sprint 3 với **`US-17` (`MC-27`)**: service read-only [availability_service.py](../backend/app/services/availability_service.py) (đọc `business_configs`: bước `30p`, lượt `90p`, cửa sổ `2h–30 ngày` `GMT+7`, bỏ qua giữ chỗ `pending_deposit` quá hạn, gợi ý khu vực khác / khung giờ gần nhất / ghép bàn), REST API `GET /api/v1/availability` và giao diện kiểm tra bàn trống responsive [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) (bám Figma `03_dat_ban.png`, hỗ trợ pre-fill URL `/booking?date=&time=&guests=&area_id=`) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (mở Sprint 3 & tick `[x]` `US-17`) và `docs/SESSION_LOG.md` |
+| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[AI]` Push nhánh & mở PR cho gói Sprint 2 (`seed_core.py`, `seed_ai.py`, RAG Retriever + Prompts + `dish_cards[]`, `LLM_SPIKE_US15.md`), sau đó bước vào **Sprint 3 (`datetime_parser.py`, `booking_assistant.py`, `pii_masker.py`, `guardrails.py`)**.
-   - `[PM/BA]` Review & ký duyệt báo cáo Spike `US-15` ([LLM_SPIKE_US15.md](LLM_SPIKE_US15.md)) và biên bản dữ liệu mẫu `US-16` tại **Demo Increment S2 (`06/12/2026`)**.
-   - `[FS]` Tiếp tục **Sprint 3 (`US-17` Kiểm tra bàn trống, `US-18` Giữ chỗ 10p chống trùng bàn + Concurrent Test, `US-19` Giao diện đặt bàn, `US-21`/`US-22` Giỏ món & giá chốt)**.
+   - `[FS]` Mở PR `MC-27` (`US-17`) vào `develop`, sau đó triển khai **`US-18` (Giữ chỗ tạm 10p chống trùng bàn + Concurrent Test + Job hết hạn)**, **`US-19` (Hoàn thiện giao diện đặt bàn & đồng hồ đếm ngược)**, **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
+   - `[AI]` Import trực tiếp read-only `check_table_availability` từ `app.services.availability_service` cho `booking_assistant.py` (`1.7.5.1`) cùng `datetime_parser.py`, `pii_masker.py`, `guardrails.py`.
+   - `[PM/BA]` Chốt tham số `US-20`, test case đặt bàn/đồng thời và chuẩn bị nghiệm thu mốc `M3`.
 
 ---
 
@@ -41,6 +41,27 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-07 12:38 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-27-us-17-kiểm-tra-ban-trống` | Jira: `MC-27`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-27` lên `origin/develop` (`04b0bfa`, gồm toàn bộ gói Sprint 2 của Dev Fullstack & AI Dev) và triển khai trọn vẹn **`[US-17]` Kiểm tra bàn trống** (`FR-05`, `WBS 1.7.3.1`, Sprint 3, `5 SP`: trả về bàn phù hợp sức chứa không trùng khung giờ, bước `30p`, lượt `90p`, đặt trước `2h–30 ngày` `GMT+7`, hết bàn gợi ý khung giờ hoặc khu vực gần nhất).
+- **Đã hoàn thành:**
+  - Xây dựng Back-end read-only [availability_schemas.py](../backend/app/schemas/availability_schemas.py), [availability_service.py](../backend/app/services/availability_service.py), [availability_router.py](../backend/app/api/v1/availability_router.py) và gắn vào [router.py](../backend/app/api/v1/router.py):
+    - Đọc động cấu hình từ `business_configs` (`opening_hour`, `closing_hour`, `slot_step_minutes=30`, `serving_duration_minutes=90`, `min_advance_hours=2`, `max_advance_days=30`, `temp_hold_minutes=10`).
+    - Cung cấp `GET /api/v1/availability?date=&guests=&time=&area_id=` và hàm read-only `check_table_availability(...)` sẵn sàng cho `US-18` & `AI Dev` (`booking_assistant.py`) tái sử dụng.
+    - Kiểm tra chồng lấn half-open `[start_at, end_at)` theo `GMT+7`, tự bỏ qua đơn `pending_deposit` đã quá hạn giữ `hold_expires_at`, loại bàn `inactive`/xóa mềm và xếp bàn gợi ý best-fit (`capacity ASC`).
+    - Khi hết bàn: tự động gợi ý **khu vực khác còn bàn cùng giờ (`alternative_areas`)**, **khung giờ gần nhất còn bàn (`nearby_time_slots` — cùng ngày & ngày kế tiếp)** và **gợi ý ghép bàn (`combinable_table_hint`)** khi đoàn vượt sức chứa 1 bàn đơn.
+  - Xây dựng Front-end [availability.ts](../frontend/src/types/availability.ts), [availabilityApi.ts](../frontend/src/services/availabilityApi.ts), [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) (bám sát Figma `03_dat_ban.png` & `08_dat_ban_dien_thoai.png`, hỗ trợ pre-fill query params `?date=&time=&guests=&area_id=`, chọn ngày 7 ngày trượt tuần trong phạm vi `2h–30 ngày`, lưới khung giờ 30p kèm nhãn `Hết bàn`, hộp gợi ý 1-click khi hết bàn) và gắn công khai vào `/booking` trong [App.tsx](../frontend/src/App.tsx).
+  - Viết kiểm thử tự động [test_availability.py](../backend/tests/core/test_availability.py) & [BookingPage.test.tsx](../frontend/src/test/BookingPage.test.tsx); tick `[x]` `US-17` và cập nhật Sprint 3 `Đang thực hiện` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Để `/booking` công khai cho phép cả khách vãng lai xem khung giờ trống và dùng link pre-fill từ Chatbot AI (`FR-14`), còn bước xác nhận giữ chỗ `10 phút` (`US-18`) mới yêu cầu đăng nhập `customer`/`staff`/`manager`.
+- **Vấn đề / Blocker:**
+  - Không có blocker.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`55/55 passed`** (`37` test Core gồm `US-01`..`US-17` + `18` test AI).
+  - Front-end `npm test` (`vitest run`): **`25/25 passed`** (`9/9` file test gồm `BookingPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-27-us-17-kiểm-tra-ban-trống` và mở PR `[MC-27] [US-17] Kiểm tra bàn trống theo khung giờ 30p/90p và gợi ý thay thế (FR-05)` vào `develop`.
+  2. Triển khai **`US-18` (Giữ chỗ tạm thời 10p, chống trùng bàn DB transaction + Concurrent Test + Job tự động hết hạn)** và **`US-19` (Hoàn thiện giao diện đặt bàn & đếm ngược)**.
 
 ### [2026-12-04 15:55 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | WBS: `1.5.5.1`, `1.5.5.2`, `1.5.3.3`
 - **Mục tiêu phiên:** Hoàn thiện đồng bộ 3 hạng mục Sprint 2: (1) RAG Retriever realtime từ PostgreSQL + System Prompt + `seed_ai.py` + API trả JSON kèm `dish_cards[]` qua Swagger; (2) Nâng cấp `seed_core.py` theo đầy đủ bộ dữ liệu mẫu BA `US-16`; (3) Lập báo cáo Spike `US-15` chọn phương án LLM.
