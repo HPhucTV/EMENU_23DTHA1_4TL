@@ -1,13 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { extractApiError } from '../services/authApi';
 import { checkAvailability, fetchPublicAreas } from '../services/availabilityApi';
+import {
+  createReservationHold,
+  extractReservationConflict,
+  fetchReservationDetail,
+} from '../services/reservationsApi';
 import type {
   AlternativeAreaSuggestion,
+  AvailableTableItem,
   NearbyTimeSlotSuggestion,
 } from '../types/availability';
+import type {
+  ReservationConflictPayload,
+  ReservationDetail,
+} from '../types/reservations';
 
 const MAX_ADVANCE_DAYS = 30;
 const DAY_LABELS_VI = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
@@ -61,9 +71,30 @@ function getMonthYearLabel(ymd: string): string {
   return `Tháng ${m}, ${y}`;
 }
 
+function formatCountdownMMSS(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+function computeRemainingHoldSeconds(hold: ReservationDetail | null): number {
+  if (!hold || hold.status !== 'pending_deposit') {
+    return 0;
+  }
+  if (hold.hold_expires_at) {
+    const expiresMs = Date.parse(hold.hold_expires_at);
+    if (!Number.isNaN(expiresMs)) {
+      return Math.max(0, Math.ceil((expiresMs - Date.now()) / 1000));
+    }
+  }
+  return Math.max(0, hold.remaining_hold_seconds);
+}
+
 export function BookingPage() {
   const { isAuthenticated } = useAuth();
   const [searchParams] = useSearchParams();
+  const queryClient = useQueryClient();
 
   const todayYmd = useMemo(() => getTodayYmdGMT7(), []);
   const maxDateYmd = useMemo(
@@ -108,7 +139,15 @@ export function BookingPage() {
   const [selectedTime, setSelectedTime] = useState<string | null>(initialTime);
   const [selectedTableId, setSelectedTableId] = useState<number | null>(null);
   const [note, setNote] = useState<string>('');
-  const [holdReadyNotice, setHoldReadyNotice] = useState<string | null>(null);
+  const [activeHold, setActiveHold] = useState<ReservationDetail | null>(null);
+  const [holdSuccessMessage, setHoldSuccessMessage] = useState<string | null>(
+    null,
+  );
+  const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
+  const [holdConflict, setHoldConflict] =
+    useState<ReservationConflictPayload | null>(null);
+  const [holdGenericError, setHoldGenericError] = useState<string | null>(null);
+  const syncedExpiredHoldIdRef = useRef<number | null>(null);
 
   const areasQuery = useQuery({
     queryKey: ['public-booking-areas'],
@@ -133,6 +172,114 @@ export function BookingPage() {
       }),
     retry: 0,
   });
+
+  const holdMutation = useMutation({
+    mutationFn: createReservationHold,
+    onSuccess: (response) => {
+      setHoldConflict(null);
+      setHoldGenericError(null);
+      setActiveHold(response.reservation);
+      setHoldSuccessMessage(response.message);
+      setRemainingSeconds(
+        computeRemainingHoldSeconds(response.reservation),
+      );
+      void queryClient.invalidateQueries({ queryKey: ['table-availability'] });
+    },
+    onError: (error) => {
+      const conflict = extractReservationConflict(error);
+      if (conflict) {
+        setHoldConflict(conflict);
+        setHoldGenericError(null);
+        void queryClient.invalidateQueries({
+          queryKey: ['table-availability'],
+        });
+        return;
+      }
+      setHoldConflict(null);
+      setHoldGenericError(extractApiError(error).message);
+    },
+  });
+
+  // Đồng hồ đếm ngược 10 phút theo thời gian thực cho đơn đang Chờ cọc
+  useEffect(() => {
+    if (!activeHold || activeHold.status !== 'pending_deposit') {
+      setRemainingSeconds(0);
+      return;
+    }
+
+    const syncTick = () => {
+      const next = computeRemainingHoldSeconds(activeHold);
+      setRemainingSeconds(next);
+      return next;
+    };
+
+    const initialRemaining = syncTick();
+    if (initialRemaining <= 0) {
+      return;
+    }
+
+    const timerId = window.setInterval(() => {
+      const left = syncTick();
+      if (left <= 0) {
+        window.clearInterval(timerId);
+      }
+    }, 1000);
+
+    return () => window.clearInterval(timerId);
+  }, [activeHold]);
+
+  // Khi đồng hồ đếm ngược chạm 00:00 -> đồng bộ trạng thái Hết hạn từ server & làm mới danh sách bàn trống
+  useEffect(() => {
+    if (
+      !activeHold ||
+      activeHold.status !== 'pending_deposit' ||
+      remainingSeconds > 0 ||
+      syncedExpiredHoldIdRef.current === activeHold.id
+    ) {
+      return;
+    }
+    syncedExpiredHoldIdRef.current = activeHold.id;
+
+    let cancelled = false;
+    void fetchReservationDetail(activeHold.id)
+      .then((fresh) => {
+        if (cancelled) return;
+        if (fresh.status === 'expired') {
+          setActiveHold(fresh);
+        } else {
+          setActiveHold({
+            ...fresh,
+            status: 'expired',
+            status_label: 'Hết hạn',
+            remaining_hold_seconds: 0,
+          });
+        }
+        void queryClient.invalidateQueries({
+          queryKey: ['table-availability'],
+        });
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setActiveHold((prev) =>
+            prev
+              ? {
+                  ...prev,
+                  status: 'expired',
+                  status_label: 'Hết hạn',
+                  remaining_hold_seconds: 0,
+                }
+              : null,
+          );
+          void queryClient.invalidateQueries({
+            queryKey: ['table-availability'],
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeHold, remainingSeconds, queryClient]);
 
   const availability = availabilityQuery.data;
   const apiError = availabilityQuery.isError
@@ -204,17 +351,28 @@ export function BookingPage() {
     );
   }, [availability, selectedTime]);
 
+  const clearHoldFeedback = () => {
+    setHoldConflict(null);
+    setHoldGenericError(null);
+  };
+
   const handleSelectDate = (nextDate: string) => {
     setSelectedDate(nextDate);
     setSelectedTime(null);
     setSelectedTableId(null);
-    setHoldReadyNotice(null);
+    clearHoldFeedback();
   };
 
   const handleApplyAlternativeArea = (alt: AlternativeAreaSuggestion) => {
     setSelectedAreaId(alt.area_id);
     setSelectedTableId(alt.recommended_table.id);
-    setHoldReadyNotice(null);
+    clearHoldFeedback();
+  };
+
+  const handleApplyAlternativeTable = (table: AvailableTableItem) => {
+    setSelectedAreaId(table.area_id);
+    setSelectedTableId(table.id);
+    clearHoldFeedback();
   };
 
   const handleApplyNearbySlot = (slot: NearbyTimeSlotSuggestion) => {
@@ -224,8 +382,47 @@ export function BookingPage() {
       setSelectedAreaId(slot.area_id);
     }
     setSelectedTableId(slot.recommended_table.id);
-    setHoldReadyNotice(null);
+    clearHoldFeedback();
   };
+
+  const handleCreateHold = () => {
+    if (!activeTable || !activeSlot || holdMutation.isPending) {
+      return;
+    }
+    clearHoldFeedback();
+    holdMutation.mutate({
+      date: selectedDate,
+      time: activeSlot.start_time,
+      guests,
+      table_id: activeTable.id,
+      area_id: selectedAreaId,
+      note: note.trim() || null,
+      source: searchParams.has('date') || searchParams.has('time') ? 'chat' : 'web',
+    });
+  };
+
+  const handleResetHold = () => {
+    setActiveHold(null);
+    setHoldSuccessMessage(null);
+    setRemainingSeconds(0);
+    clearHoldFeedback();
+    void queryClient.invalidateQueries({ queryKey: ['table-availability'] });
+  };
+
+  // Bảo toàn toàn bộ ngày/giờ/số khách/khu vực khi khách vãng lai nhấn chuyển sang trang Đăng nhập (TC-S3-15)
+  const loginRedirectUrl = useMemo(() => {
+    const params = new URLSearchParams();
+    params.set('date', selectedDate);
+    params.set('guests', String(guests));
+    if (selectedTime) {
+      params.set('time', selectedTime);
+    }
+    if (selectedAreaId !== null) {
+      params.set('area_id', String(selectedAreaId));
+    }
+    const returnPath = `/booking?${params.toString()}`;
+    return `/login?next=${encodeURIComponent(returnPath)}`;
+  }, [selectedDate, guests, selectedTime, selectedAreaId]);
 
   const hasSuggestions = Boolean(
     availability &&
@@ -383,7 +580,7 @@ export function BookingPage() {
                   type="button"
                   onClick={() => {
                     setGuests((g) => Math.max(1, g - 1));
-                    setHoldReadyNotice(null);
+                    clearHoldFeedback();
                   }}
                   disabled={guests <= 1}
                   aria-label="Giảm số khách"
@@ -401,7 +598,7 @@ export function BookingPage() {
                   type="button"
                   onClick={() => {
                     setGuests((g) => Math.min(30, g + 1));
-                    setHoldReadyNotice(null);
+                    clearHoldFeedback();
                   }}
                   disabled={guests >= 30}
                   aria-label="Tăng số khách"
@@ -426,7 +623,7 @@ export function BookingPage() {
                 onChange={(e) => {
                   const val = e.target.value;
                   setSelectedAreaId(val ? Number(val) : null);
-                  setHoldReadyNotice(null);
+                  clearHoldFeedback();
                 }}
                 className="w-full rounded-xl bg-cream px-3.5 py-3 text-sm font-medium text-stone-800 focus:outline-none focus:ring-2 focus:ring-brand/20"
               >
@@ -504,7 +701,7 @@ export function BookingPage() {
                           aria-pressed={isSelected}
                           onClick={() => {
                             setSelectedTime(slot.start_time);
-                            setHoldReadyNotice(null);
+                            clearHoldFeedback();
                           }}
                           className={`w-full rounded-xl px-2 py-2.5 text-sm font-semibold transition-colors ${
                             isUnavailableWindow
@@ -732,19 +929,188 @@ export function BookingPage() {
               </p>
             </div>
 
-            {holdReadyNotice && (
+            {holdGenericError && (
+              <div
+                role="alert"
+                className="rounded-xl border border-cancel-text/25 bg-cancel-bg/70 px-3.5 py-2.5 text-xs font-medium text-cancel-text"
+              >
+                {holdGenericError}
+              </div>
+            )}
+
+            {holdConflict && (
+              <div
+                role="alert"
+                data-testid="hold-conflict-alert"
+                className="space-y-2.5 rounded-xl border border-amber-300 bg-hold-bg/80 p-3.5 text-xs text-hold-text"
+              >
+                <p className="font-semibold">{holdConflict.message}</p>
+
+                {holdConflict.alternative_tables.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-700">
+                      Bàn trống khác cùng khung giờ:
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {holdConflict.alternative_tables.slice(0, 4).map((tbl) => (
+                        <button
+                          key={tbl.id}
+                          type="button"
+                          onClick={() => handleApplyAlternativeTable(tbl)}
+                          className="rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+                        >
+                          Chọn bàn {tbl.code} ({tbl.capacity} chỗ · {tbl.area_name})
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {holdConflict.suggestions &&
+                  holdConflict.suggestions.alternative_areas.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-700">
+                        Khu vực khác còn bàn:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {holdConflict.suggestions.alternative_areas.map((alt) => (
+                          <button
+                            key={alt.area_id}
+                            type="button"
+                            onClick={() => handleApplyAlternativeArea(alt)}
+                            className="rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+                          >
+                            {alt.area_name} ({alt.recommended_table.code})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {holdConflict.suggestions &&
+                  holdConflict.suggestions.nearby_time_slots.length > 0 && (
+                    <div className="space-y-1">
+                      <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-700">
+                        Khung giờ gần nhất:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {holdConflict.suggestions.nearby_time_slots.map((near) => (
+                          <button
+                            key={`${near.date}-${near.start_time}-${near.area_id}`}
+                            type="button"
+                            onClick={() => handleApplyNearbySlot(near)}
+                            className="rounded-lg border border-brand/30 bg-white px-2.5 py-1 text-xs font-semibold text-brand transition-colors hover:bg-brand hover:text-white"
+                          >
+                            {near.start_time}–{near.end_time} (
+                            {formatYmdToVi(near.date)})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+              </div>
+            )}
+
+            {activeHold && (
               <div
                 role="status"
-                className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900"
+                data-testid="active-hold-card"
+                className={`space-y-3 rounded-xl border p-4 text-xs ${
+                  activeHold.status === 'expired'
+                    ? 'border-cancel-text/30 bg-cancel-bg/60 text-cancel-text'
+                    : 'border-emerald-200 bg-emerald-50/90 text-emerald-950'
+                }`}
               >
-                {holdReadyNotice}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-sm font-bold">
+                    {activeHold.code}
+                  </span>
+                  <span
+                    data-testid="hold-status-badge"
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      activeHold.status === 'expired'
+                        ? 'bg-cancel-text/15 text-cancel-text'
+                        : 'bg-brand text-white'
+                    }`}
+                  >
+                    {activeHold.status_label}
+                  </span>
+                </div>
+
+                {activeHold.status === 'pending_deposit' ? (
+                  <>
+                    <div className="flex items-center justify-between rounded-lg bg-white/80 px-3 py-2">
+                      <span className="font-medium text-stone-700">
+                        Thời gian giữ bàn còn lại
+                      </span>
+                      <span
+                        data-testid="hold-countdown-timer"
+                        className="font-mono text-base font-bold text-brand"
+                      >
+                        {formatCountdownMMSS(remainingSeconds)}
+                      </span>
+                    </div>
+                    <div className="space-y-1 text-stone-700">
+                      <p>
+                        Bàn <strong>{activeHold.table_code}</strong> (
+                        {activeHold.area_name}) •{' '}
+                        <strong>
+                          {activeHold.start_time}–{activeHold.end_time}
+                        </strong>{' '}
+                        ngày <strong>{formatYmdToVi(activeHold.booking_date)}</strong>
+                      </p>
+                      <p>
+                        Cọc tối thiểu dự kiến:{' '}
+                        <strong className="text-brand">
+                          {activeHold.deposit_required_formatted}
+                        </strong>{' '}
+                        ({activeHold.guest_count} khách)
+                      </p>
+                      {holdSuccessMessage && (
+                        <p className="text-[11px] text-emerald-800">
+                          {holdSuccessMessage}
+                        </p>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      <Link
+                        to="/menu"
+                        className="inline-flex flex-1 items-center justify-center rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-dark"
+                      >
+                        Xem thực đơn đặt món →
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={handleResetHold}
+                        className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                      >
+                        Đặt bàn khác
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <div className="space-y-2">
+                    <p className="font-medium">
+                      Đã hết thời gian giữ bàn tạm thời ({activeHold.temp_hold_minutes} phút).
+                      Bàn {activeHold.table_code} đã được tự động giải phóng — mời bạn chọn lại khung giờ mới.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleResetHold}
+                      className="w-full rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-dark"
+                    >
+                      Đặt lại bàn mới
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
             <div>
               {!isAuthenticated ? (
                 <Link
-                  to="/login"
+                  to={loginRedirectUrl}
+                  data-testid="login-to-hold-link"
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
                 >
                   <span>Đăng nhập để giữ bàn</span>
@@ -753,17 +1119,23 @@ export function BookingPage() {
               ) : (
                 <button
                   type="button"
-                  disabled={!activeTable || !activeSlot}
-                  onClick={() => {
-                    if (activeTable && activeSlot) {
-                      setHoldReadyNotice(
-                        `Đã xác nhận bàn ${activeTable.code} (${activeTable.area_name}) trống khung giờ ${activeSlot.start_time}–${activeSlot.end_time} ngày ${formatYmdToVi(selectedDate)}. Bước khóa giữ bàn 10 phút sẽ được kích hoạt tại US-18.`,
-                      );
-                    }
-                  }}
+                  data-testid="confirm-hold-button"
+                  disabled={
+                    !activeTable ||
+                    !activeSlot ||
+                    holdMutation.isPending ||
+                    activeHold?.status === 'pending_deposit'
+                  }
+                  onClick={handleCreateHold}
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span>Giữ bàn &amp; chọn món</span>
+                  <span>
+                    {holdMutation.isPending
+                      ? 'Đang giữ bàn...'
+                      : activeHold?.status === 'pending_deposit'
+                        ? `Đang giữ bàn ${activeHold.table_code}`
+                        : 'Giữ bàn & chọn món'}
+                  </span>
                   <span aria-hidden="true">→</span>
                 </button>
               )}
