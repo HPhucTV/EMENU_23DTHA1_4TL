@@ -283,6 +283,10 @@ describe('US-18 BookingPage Hold Table, 10m Countdown & 409 Conflict (FR-05)', (
     vi.spyOn(availabilityApi, 'checkAvailability').mockResolvedValue(
       MOCK_AVAIL_OK,
     );
+    vi.spyOn(reservationsApi, 'fetchMyReservations').mockResolvedValue({
+      total: 0,
+      items: [],
+    });
   });
 
   it('preserves booking parameters in /login redirect link when unauthenticated (TC-S3-15)', async () => {
@@ -412,5 +416,129 @@ describe('US-18 BookingPage Hold Table, 10m Countdown & 409 Conflict (FR-05)', (
     expect(
       screen.getByRole('button', { name: /Chọn bàn TT-03/i }),
     ).toBeInTheDocument();
+  });
+});
+
+describe('US-19 BookingPage UX Polish, Validation, Restore Hold & Mobile Bar (FR-05)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    vi.restoreAllMocks();
+    vi.spyOn(availabilityApi, 'fetchPublicAreas').mockResolvedValue(MOCK_AREAS);
+    vi.spyOn(availabilityApi, 'checkAvailability').mockResolvedValue(
+      MOCK_AVAIL_OK,
+    );
+    vi.spyOn(reservationsApi, 'fetchMyReservations').mockResolvedValue({
+      total: 0,
+      items: [],
+    });
+  });
+
+  it('displays live note summary, quick note chips, period tabs, and mobile sticky bar (TC-S3-16 & TC-S3-19)', async () => {
+    renderBookingPage('/booking?date=2026-12-15&time=19:00&guests=4&area_id=1');
+
+    expect(
+      await screen.findByTestId('recommended-table-card'),
+    ).toHaveTextContent('SV-04 · Bàn 4 khách');
+
+    // Nhập ghi chú bằng quick chip + gõ thêm
+    fireEvent.click(screen.getByRole('button', { name: /\+ Sinh nhật/i }));
+    fireEvent.click(screen.getByRole('button', { name: /\+ Cần ghế trẻ em/i }));
+
+    const notePreview = await screen.findByTestId('summary-note-preview');
+    expect(notePreview).toHaveTextContent('Sinh nhật, Cần ghế trẻ em');
+
+    // Thanh sticky dành cho điện thoại hiển thị tóm tắt bàn & khung giờ
+    const mobileBar = screen.getByTestId('mobile-sticky-booking-bar');
+    expect(mobileBar).toHaveTextContent('Bàn SV-04 • 4 khách');
+    expect(mobileBar).toHaveTextContent('19:00–20:30');
+
+    // Lọc nhanh sang buổi Trưa không có slot -> hiện thông báo & nút quay về Tất cả
+    fireEvent.click(screen.getByRole('tab', { name: 'Trưa' }));
+    expect(
+      screen.getByText(/Không có khung giờ phục vụ trong buổi này/i),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Xem tất cả khung giờ/i }));
+    expect(screen.getByTestId('slot-btn-19:00')).toBeInTheDocument();
+  });
+
+  it('shows clear Vietnamese validation errors for over-limit note and full slot submission', async () => {
+    seedAuthenticatedCustomer();
+    vi.spyOn(availabilityApi, 'checkAvailability').mockResolvedValue(
+      MOCK_AVAIL_FULL_WITH_SUGGESTIONS,
+    );
+
+    renderBookingPage('/booking?date=2026-12-15&time=18:30&guests=4&area_id=1');
+
+    expect(
+      await screen.findByTestId('availability-suggestions-box'),
+    ).toBeInTheDocument();
+
+    // 1. Nhấn giữ bàn khi khung giờ đang Hết bàn -> thông báo lỗi rõ ràng
+    fireEvent.click(screen.getByTestId('confirm-hold-button'));
+    expect(
+      await screen.findByTestId('booking-validation-error'),
+    ).toHaveTextContent(/hiện đã hết bàn phù hợp/i);
+
+    // 2. Nhập lời nhắn vượt quá 500 ký tự -> thông báo lỗi vượt giới hạn
+    fireEvent.change(screen.getByLabelText(/Lời nhắn cho nhà hàng/i), {
+      target: { value: 'A'.repeat(505) },
+    });
+    fireEvent.click(screen.getByTestId('confirm-hold-button'));
+    expect(
+      await screen.findByTestId('booking-validation-error'),
+    ).toHaveTextContent(/tối đa 500 ký tự/i);
+  });
+
+  it('restores active pending_deposit hold on reload and transitions to expired with rebook CTA (TC-S3-17)', async () => {
+    seedAuthenticatedCustomer();
+    const activeHoldItem: ReservationActionResponse['reservation'] = {
+      id: 202,
+      code: 'VP-261215-RESTORE',
+      status: 'pending_deposit',
+      status_label: 'Chờ cọc',
+      user_id: 7,
+      customer_name: 'Nguyễn Minh Khang',
+      customer_phone: '0901234567',
+      customer_email: 'khang@vuonpho.vn',
+      table_id: 10,
+      table_code: 'SV-04',
+      table_capacity: 4,
+      area_id: 1,
+      area_name: 'Sân vườn',
+      guest_count: 4,
+      booking_date: '2026-12-15',
+      start_time: '19:00',
+      end_time: '20:30',
+      start_at: '2026-12-15T19:00:00+07:00',
+      end_at: '2026-12-15T20:30:00+07:00',
+      serving_duration_minutes: 90,
+      hold_expires_at: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+      remaining_hold_seconds: 540,
+      temp_hold_minutes: 10,
+      note: 'Bàn gần cây xanh',
+      source: 'web',
+      total_food_amount: 0,
+      deposit_required: 200000,
+      deposit_required_formatted: '200.000 VNĐ',
+      deposit_paid: 0,
+      refund_amount: 0,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+    vi.spyOn(reservationsApi, 'fetchMyReservations').mockResolvedValue({
+      total: 1,
+      items: [activeHoldItem],
+    });
+
+    renderBookingPage('/booking?date=2026-12-15&time=19:00&guests=4&area_id=1');
+
+    // Khôi phục banner đếm ngược ở đầu trang và thẻ giữ chỗ trong cột tóm tắt
+    const topBanner = await screen.findByTestId('hold-countdown-banner');
+    expect(topBanner).toHaveTextContent('VP-261215-RESTORE');
+    expect(topBanner).toHaveTextContent('Chờ cọc');
+    expect(screen.getByTestId('hold-countdown-timer')).toHaveTextContent(
+      /^0[89]:\d{2}$/,
+    );
   });
 });

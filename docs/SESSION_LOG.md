@@ -8,15 +8,15 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`US-18`** (`MC-28` — giữ bàn 10p chống trùng, Concurrent Test & job hết hạn), **`MC-77`** BA Test Case và toàn bộ hạng mục AI Dev Sprint 3: **`MC-78`** Parser `GMT+7` + Slot-filling `FR-05` & **`MC-79`** `PII Masker v1` + `Guardrails`)* |
-| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giao diện đặt bàn nâng cao (`US-19`), giỏ món + giá chốt (`US-21`/`US-22`), cấu hình tham số (`US-20`), và nghiệm thu mốc `M3` |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1, Sprint 2 (`US-01`..`US-15`), toàn bộ AI Dev Sprint 3 (`MC-78` [datetime_parser.py](../backend/app/ai/datetime_parser.py), [booking_assistant.py](../backend/app/ai/booking_assistant.py) + `MC-79` [pii_masker.py](../backend/app/ai/pii_masker.py), [guardrails.py](../backend/app/ai/guardrails.py) hợp nhất tại [chat_router.py](../backend/app/api/v1/chat_router.py), kèm [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt)) và Dev Fullstack **`US-17` (`MC-27`)**, **`US-18` (`MC-28`, `WBS 1.7.3.2`)**: [reservation_schemas.py](../backend/app/schemas/reservation_schemas.py), [reservation_service.py](../backend/app/services/reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py), [scheduler.py](../backend/app/core/scheduler.py), [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) và Concurrent Test tại [test_reservation_hold.py](../backend/tests/core/test_reservation_hold.py) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-17`, `US-18`, `MC-78`, `MC-79`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`US-18`** (`MC-28`), **`US-19`** (`MC-29` — hoàn thiện giao diện đặt bàn Desktop/Mobile & đếm ngược giữ chỗ), **`MC-77`** BA Test Case và toàn bộ hạng mục AI Dev Sprint 3: **`MC-78`** & **`MC-79`**)* |
+| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giỏ món đặt trước (`US-21`), chốt món/giá chốt/tính cọc (`US-22`), cấu hình tham số (`US-20`), và nghiệm thu mốc `M3` |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1, Sprint 2 (`US-01`..`US-15`), toàn bộ AI Dev Sprint 3 (`MC-78` + `MC-79`) và trọn cụm Đặt bàn `FR-05` (`US-17` `MC-27`, `US-18` `MC-28`, `US-19` `MC-29`): [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx), [HoldCountdownBanner.tsx](../frontend/src/components/HoldCountdownBanner.tsx), [reservations_router.py](../backend/app/api/v1/reservations_router.py), [reservation_service.py](../backend/app/services/reservation_service.py), [scheduler.py](../backend/app/core/scheduler.py) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-17`, `US-18`, `US-19`, `MC-78`, `MC-79`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Merge PR #48 (`MC-28` — `US-18`) vào `develop`; tiếp tục **`US-19` (Giao diện đặt bàn)** và **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
+   - `[FS]` Commit, push nhánh `MC-29-us-19-giao-diện-dặt-ban` và mở PR vào `develop`; sau đó triển khai **`US-21` (Giỏ món đặt trước)** và **`US-22` (Chốt món, giá chốt `unit_price_locked` & tính tiền cọc)**.
    - `[AI]` Chuẩn bị sang Sprint 4 (`US-29`/`US-30`, `docker-compose.ollama.yml`, `/feedback`).
    - `[PM/BA]` Hoàn thiện `US-20` (`MC-30`) và nghiệm thu mốc `M3`.
 
@@ -41,6 +41,27 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-13 13:50 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-29-us-19-giao-diện-dặt-ban` | Jira: `MC-29`
+- **Mục tiêu phiên:** Hoàn thiện **`[US-19]` Giao diện đặt bàn** (`FR-05`, `WBS 1.7.3.3`, Sprint 3, `5 SP`: form nhập ngày, giờ, số khách, khu vực, ghi chú dễ dùng; hiển thị khung giờ còn bàn & thông báo lỗi rõ ràng; hiển thị đếm ngược thời gian giữ chỗ và tối ưu trải nghiệm trên điện thoại theo Figma `03_dat_ban.png` & `08_dat_ban_dien_thoai.png`).
+- **Đã hoàn thành:**
+  - Tạo component tái sử dụng [HoldCountdownBanner.tsx](../frontend/src/components/HoldCountdownBanner.tsx) (`variant="banner"` nổi bật trên đầu trang + `variant="card"` trong cột tóm tắt): đồng hồ đếm ngược thời gian thực `MM:SS`, thanh tiến trình cạn dần theo thời gian giữ bàn `10 phút`, cảnh báo khẩn khi còn `<= 2 phút`, tự động chuyển trạng thái **`Hết hạn`** kèm nút **`Đặt lại bàn mới`** khi chạm `00:00`.
+  - Nâng cấp toàn diện [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) bám sát Figma Desktop (`03_dat_ban.png`) & Mobile (`08_dat_ban_dien_thoai.png`) và bộ test BA `TC-S3-16`..`TC-S3-19`:
+    - Tự động căn dải 7 ngày khớp ngày pre-fill từ URL (`/booking?date=&time=&guests=&area_id=&note=`) và bảo toàn đủ cả ghi chú khi chuyển qua `/login?next=...`.
+    - Bổ sung chọn nhanh số khách (`2/4/6/8 người`), lọc khung giờ theo buổi (`Tất cả` / `Trưa` / `Chiều` / `Tối`), chú giải trạng thái (`Còn bàn`, `Đang chọn`, `Đã hết chỗ`), chip gợi ý ghi chú nhanh (`Sinh nhật`, `Cần ghế trẻ em`, `Vị trí yên tĩnh`...), bộ đếm ký tự `/500` và hiển thị tóm tắt lời nhắn + tiền cọc dự kiến (`VNĐ`) ngay trong hộp tóm tắt bên phải.
+    - Bổ sung kiểm tra đầu vào rõ ràng bằng tiếng Việt (khi gửi ở khung giờ `Hết bàn`, ghi chú `> 500` ký tự, lỗi API có nút **`Thử tải lại`**) và tự động khôi phục đơn `pending_deposit` đang giữ chỗ qua `GET /api/v1/reservations/me?status=pending_deposit` khi người dùng tải lại trang.
+    - Tối ưu Responsive Mobile (`375×812`, `0px` tràn ngang `overflow-x-clip`): thanh bước gọn `01 CHỌN BÀN / 02 CHỌN MÓN / 03 CỌC`, nút bấm đạt chuẩn cảm ứng (`>= 44px`), và thanh ghim đáy màn hình (`mobile-sticky-booking-bar`) hiển thị tóm tắt bàn/đồng hồ đếm ngược cùng nút CTA thao tác nhanh bằng 1 ngón tay.
+  - Bổ sung kiểm thử UI cho `US-19` tại [BookingPage.test.tsx](../frontend/src/test/BookingPage.test.tsx) (`8` test phủ `US-17`, `US-18` và `US-19`: quick note, summary preview, period tabs, validation error, restore active hold & mobile bar) và tick `[x]` `US-19` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Tách [HoldCountdownBanner.tsx](../frontend/src/components/HoldCountdownBanner.tsx) thành component độc lập để tái sử dụng liền mạch ở bước chọn món (`US-21`) và bước xác nhận đặt cọc (`US-22`/`US-24`).
+- **Vấn đề / Blocker:**
+  - Không có blocker; nhánh đã đồng bộ sạch theo `origin/develop` (`17ff48b`).
+- **Kiểm thử đã chạy:**
+  - Front-end `npm test` (`vitest run`): **`31/31 passed`** (`9/9` file test gồm `8` test `BookingPage.test.tsx`).
+  - Front-end `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-29-us-19-giao-diện-dặt-ban` và mở PR `[MC-29] [US-19] Hoàn thiện giao diện đặt bàn Desktop/Mobile, đếm ngược giữ chỗ và validation lỗi (FR-05)` vào `develop`.
+  2. Triển khai **`US-21` (Giỏ món đặt trước)** và **`US-22` (Chốt món, giá chốt & tính tiền cọc)**.
 
 ### [2026-12-13 13:33 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-28-us-18-giữ-chỗ-tạm-thời-chống-trung-ban` | Jira: `MC-28`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-28` lên `origin/develop` (`84f88c2` gồm `MC-77` và `MC-78`) và triển khai trọn vẹn **`[US-18]` Giữ chỗ tạm thời, chống trùng bàn** (`FR-05`, `WBS 1.7.3.2`, Sprint 3, `8 SP`: tạo đơn `Chờ cọc` giữ bàn `10 phút`, hai/nhiều yêu cầu đồng thời chỉ `1` thành công có Concurrent Test, hết hạn tự chuyển `Hết hạn` & giải phóng bàn).
