@@ -5,7 +5,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../context/AuthContext';
 import { MenuPage } from '../pages/MenuPage';
 import * as menuApi from '../services/menuApi';
+import * as reservationsApi from '../services/reservationsApi';
 import type { PublicMenuResponse } from '../types/menu';
+import type { ReservationCartResponse } from '../types/reservations';
 
 const MOCK_FULL_MENU: PublicMenuResponse = {
   currency: 'VND',
@@ -79,7 +81,7 @@ const MOCK_FULL_MENU: PublicMenuResponse = {
   ],
 };
 
-function renderMenuPage() {
+function renderMenuPage(initialEntry = '/menu') {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -87,7 +89,7 @@ function renderMenuPage() {
   return render(
     <QueryClientProvider client={queryClient}>
       <MemoryRouter
-        initialEntries={['/menu']}
+        initialEntries={[initialEntry]}
         future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
       >
         <AuthProvider>
@@ -257,5 +259,192 @@ describe('US-09 & US-10 Public Menu Viewing, Search & Filtering (FR-02)', () => 
     expect(
       await screen.findByText('Bò cuốn lá lốt nướng than'),
     ).toBeInTheDocument();
+  });
+});
+
+function seedLoggedInCustomer() {
+  window.localStorage.setItem(
+    'emenu_auth_session',
+    JSON.stringify({
+      accessToken: 'mock-customer-jwt',
+      tokenType: 'bearer',
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+      redirectPath: '/booking',
+      user: {
+        id: 12,
+        full_name: 'Nguyễn Minh Khang',
+        email: 'khang@vuonpho.vn',
+        phone: '0901234567',
+        role: 'customer',
+        is_verified: true,
+        is_active: true,
+        created_at: '2026-12-07T10:00:00+07:00',
+      },
+    }),
+  );
+}
+
+const BASE_CART_EMPTY: ReservationCartResponse = {
+  message: null,
+  reservation_id: 50,
+  reservation_code: 'VP-261215-ABC123',
+  reservation_status: 'pending_deposit',
+  status_label: 'Chờ cọc',
+  table_code: 'SV-04',
+  area_name: 'Sân vườn',
+  guest_count: 4,
+  booking_date: '2026-12-15',
+  start_time: '19:00',
+  end_time: '20:30',
+  start_at: '2026-12-15T19:00:00+07:00',
+  hold_expires_at: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+  remaining_hold_seconds: 540,
+  can_edit_items: true,
+  edit_locked_reason: null,
+  edit_cutoff_at: '2026-12-15T17:00:00+07:00',
+  preorder_edit_cutoff_hours: 2,
+  max_quantity_per_dish: 20,
+  items: [],
+  total_item_lines: 0,
+  total_quantity: 0,
+  subtotal_vnd: 0,
+  subtotal_formatted: '0 VNĐ',
+  deposit_percent_with_food: 30,
+  deposit_min_per_guest_vnd: 50000,
+  deposit_required: 200000,
+  deposit_required_formatted: '200.000 VNĐ',
+  deposit_paid: 0,
+  deposit_difference: 200000,
+};
+
+const CART_WITH_MC01: ReservationCartResponse = {
+  ...BASE_CART_EMPTY,
+  message: 'Đã thêm 1 × Bò cuốn lá lốt nướng than vào đơn VP-261215-ABC123.',
+  total_item_lines: 1,
+  total_quantity: 1,
+  subtotal_vnd: 185000,
+  subtotal_formatted: '185.000 VNĐ',
+  deposit_required: 55500,
+  deposit_required_formatted: '55.500 VNĐ',
+  deposit_difference: 55500,
+  items: [
+    {
+      id: 901,
+      dish_id: 101,
+      dish_code: 'VP-MC01',
+      dish_name: 'Bò cuốn lá lốt nướng than',
+      dish_image_url: null,
+      dish_status: 'available',
+      dish_status_label: 'Đang bán',
+      quantity: 1,
+      unit_price_locked: 185000,
+      unit_price_formatted: '185.000 VNĐ',
+      line_total: 185000,
+      line_total_formatted: '185.000 VNĐ',
+      note: null,
+      created_at: '2026-12-13T14:00:00+07:00',
+      updated_at: '2026-12-13T14:00:00+07:00',
+    },
+  ],
+};
+
+describe('US-21 Pre-order Reservation Cart attached to Booking (FR-06)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+    vi.spyOn(menuApi, 'fetchPublicMenu').mockResolvedValue(MOCK_FULL_MENU);
+  });
+
+  it('adds dish to reservation cart, edits per-item note, deletes item, and updates subtotal live (TC-S3-24)', async () => {
+    seedLoggedInCustomer();
+    vi.spyOn(reservationsApi, 'fetchReservationCart').mockResolvedValue(
+      BASE_CART_EMPTY,
+    );
+    const addSpy = vi
+      .spyOn(reservationsApi, 'addReservationCartItem')
+      .mockResolvedValue(CART_WITH_MC01);
+    const updateSpy = vi
+      .spyOn(reservationsApi, 'updateReservationCartItem')
+      .mockResolvedValue({
+        ...CART_WITH_MC01,
+        items: [{ ...CART_WITH_MC01.items[0], note: 'Ít cay' }],
+      });
+    const deleteSpy = vi
+      .spyOn(reservationsApi, 'deleteReservationCartItem')
+      .mockResolvedValue(BASE_CART_EMPTY);
+
+    renderMenuPage('/menu?reservation_id=50');
+
+    expect(
+      await screen.findByTestId('reservation-cart-panel'),
+    ).toHaveTextContent('VP-261215-ABC123');
+    expect(screen.getByTestId('menu-hold-countdown-pill')).toHaveTextContent(
+      /Giữ bàn còn/i,
+    );
+
+    // Thêm món vào đơn
+    fireEvent.click(
+      screen.getByRole('button', { name: /\+?\s*Thêm vào đơn/i }),
+    );
+    await waitFor(() => {
+      expect(addSpy).toHaveBeenCalledWith(50, {
+        dish_id: 101,
+        quantity: 1,
+        note: null,
+      });
+    });
+
+    expect(await screen.findByTestId('cart-subtotal-vnd')).toHaveTextContent(
+      /185\.000\s*₫/,
+    );
+
+    // Thêm ghi chú riêng cho món
+    fireEvent.click(screen.getByRole('button', { name: '+ Ghi chú' }));
+    fireEvent.change(
+      screen.getByLabelText(/Ghi chú cho Bò cuốn lá lốt nướng than/i),
+      { target: { value: 'Ít cay' } },
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(50, 901, { note: 'Ít cay' });
+    });
+    expect(await screen.findByTestId('cart-item-note-901')).toHaveTextContent(
+      'Ghi chú: Ít cay',
+    );
+
+    // Xóa món khỏi giỏ -> tạm tính về 0 ₫
+    fireEvent.click(
+      screen.getByRole('button', { name: /Xóa Bò cuốn lá lốt nướng than/i }),
+    );
+    await waitFor(() => {
+      expect(deleteSpy).toHaveBeenCalledWith(50, 901);
+    });
+    expect(await screen.findByTestId('cart-subtotal-vnd')).toHaveTextContent(
+      /0\s*₫/,
+    );
+  });
+
+  it('locks dish editing UI and displays clear warning when past 2-hour cutoff (TC-S3-27)', async () => {
+    seedLoggedInCustomer();
+    vi.spyOn(reservationsApi, 'fetchReservationCart').mockResolvedValue({
+      ...CART_WITH_MC01,
+      reservation_status: 'confirmed',
+      status_label: 'Đã xác nhận',
+      can_edit_items: false,
+      edit_locked_reason:
+        'Đã quá hạn chót chỉnh sửa món đặt trước (chỉ cho phép trước giờ hẹn tối thiểu 2 giờ).',
+    });
+
+    renderMenuPage('/menu?reservation_id=50');
+
+    expect(
+      await screen.findByTestId('preorder-edit-locked-banner'),
+    ).toHaveTextContent(/quá hạn chót chỉnh sửa món/i);
+    expect(
+      screen.queryByRole('button', { name: /\+?\s*Thêm vào đơn/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Xóa Bò cuốn lá lốt nướng than/i }),
+    ).not.toBeInTheDocument();
   });
 });

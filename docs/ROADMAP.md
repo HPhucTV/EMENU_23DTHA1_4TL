@@ -159,17 +159,17 @@
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [x] | `US-17` | Kiểm tra bàn trống | `EP-03` | `FR-05` | `1.7.3.1` | High | 5 | Dev Fullstack | Bước `30p`, lượt `90p`, đặt trước `2h–30d` (`GMT+7`); bàn phù hợp sức chứa không trùng khung giờ; hết bàn gợi ý giờ/khu vực gần nhất & ghép bàn (`MC-27`) |
-| [ ] | `US-18` | Giữ chỗ tạm thời, chống trùng bàn | `EP-03` | `FR-05` | `1.7.3.2` | High | 8 | Dev Fullstack | Đơn `Chờ cọc` giữ `10p`; 2 request đồng thời chỉ 1 thành công (có Concurrent Test); quá hạn chuyển `Hết hạn` |
-| [ ] | `US-19` | Giao diện đặt bàn | `EP-03` | `FR-05` | `1.7.3.3` | High | 5 | Dev Fullstack | Nhập ngày/giờ/khách/khu vực/ghi chú; hiển thị khung giờ trống & đồng hồ đếm ngược; responsive |
+| [x] | `US-18` | Giữ chỗ tạm thời, chống trùng bàn | `EP-03` | `FR-05` | `1.7.3.2` | High | 8 | Dev Fullstack | Tạo đơn `Chờ cọc` (`POST /api/v1/reservations`) giữ bàn `10p` trong cùng transaction (`FOR UPDATE` + `btree_gist` `EXCLUDE`), trả `409` kèm gợi ý khi trùng (có Concurrent Test 2/5/10 luồng); APScheduler + giải phóng inline tự chuyển `Hết hạn` (`MC-28`) |
+| [x] | `US-19` | Giao diện đặt bàn | `EP-03` | `FR-05` | `1.7.3.3` | High | 5 | Dev Fullstack | Form nhập ngày/giờ/số khách/khu vực/ghi chú (`BookingPage.tsx`), lọc buổi Trưa/Chiều/Tối, chip ghi chú nhanh, tóm tắt đơn, validation lỗi rõ ràng, `HoldCountdownBanner` khôi phục giữ chỗ 10p + sticky bar điện thoại chuẩn Figma (`MC-29`) |
 | [ ] | `US-20` | Cấu hình tham số nghiệp vụ | `EP-03` | `FR-05,07,09` | `1.7.3.4` | High | 3 | PM/SM *(cấu hình/nghiệp vụ)* | Cấu hình lượt, giữ chỗ, mức cọc, mốc hoàn cọc, nhắc lịch, hạn sửa món; chỉ áp dụng đơn mới |
-| [ ] | `US-21` | Giỏ món đặt trước | `EP-04` | `FR-06` | `1.7.4.1` | High | 5 | Dev Fullstack | Thêm/sửa/xóa SL `1–20` + ghi chú; chặn món `Tạm hết`; khóa sửa trước `2h`; cập nhật tạm tính |
-| [ ] | `US-22` | Chốt món, giá chốt, tính tiền cọc | `EP-04` | `FR-06` | `1.7.4.1–2` | High | 3 | Dev Fullstack | Lưu `unit_price_locked`; tính cọc theo cấu hình; không đặt món vẫn tạo đơn cọc theo quy tắc; hiện chính sách hủy |
+| [x] | `US-21` | Giỏ món đặt trước | `EP-04` | `FR-06` | `1.7.4.1` | High | 5 | Dev Fullstack | API `/api/v1/reservations/{id}/items` (`GET/POST/PATCH/DELETE`): thêm/sửa/xóa SL `1–20` + ghi chú từng món; chặn món `Tạm hết`/`Ngừng bán` (`409 DISH_UNAVAILABLE_FOR_ORDER`); khóa sửa `< 2h` (`409 PREORDER_EDIT_CUTOFF_PASSED`); tạm tính & cọc cập nhật ngay trên `MenuPage` (`MC-31`) |
+| [x] | `US-22` | Chốt món, giá chốt, tính tiền cọc | `EP-04` | `FR-06` | `1.7.4.1–2` | High | 3 | Dev Fullstack | API `/summary` & `/confirm-preorder` + trang `BookingConfirmPage` (`/booking/:id/confirm`, bám Figma `04_xac_nhan_va_dat_coc`): lưu bất biến `unit_price_locked`, tính cọc `30%` khi có món hoặc `50.000đ × khách` khi không đặt món, hiện đủ 3 mốc chính sách hủy & checkbox xác nhận (`MC-32`) |
 
 **Task song song Sprint 3:**
 - [ ] `[PM]` Cập nhật Burndown/EVM, kiểm tra mốc `M3`, gắn tag `v0.1`, kiểm tra sẵn sàng Sandbox (`1.7.1.1–3`) — *PM/SM*
 - [ ] `[BA]` Test case đặt bàn/đồng thời, chốt tham số `US-20` & soạn `15+` mẫu hội thoại AI (`1.7.2.1–2`) — *PO/BA*
-- [ ] `[AI]` `datetime_parser.py` (`GMT+7`, `2h–30d`) & `booking_assistant.py` (slot-filling read-only `FR-05`, sinh `/booking?...`) (`1.7.5.1`) — *AI Dev*
-- [ ] `[AI]` `pii_masker.py` v1 (che tên/SĐT/email trước Ollama) & `guardrails.py` phát hiện ngoài phạm vi/y tế (`1.7.5.2`) — *AI Dev*
+- [x] `[AI]` `datetime_parser.py` (`GMT+7`, `2h–30d`) & `booking_assistant.py` (slot-filling read-only `FR-05`, sinh `/booking?...`) (`1.7.5.1`, `MC-78`) — *AI Dev* *(tệp [datetime_parser.py](../backend/app/ai/datetime_parser.py), [booking_assistant.py](../backend/app/ai/booking_assistant.py), [chat_router.py](../backend/app/api/v1/chat_router.py), [test_datetime_parser_and_booking_assistant.py](../backend/tests/ai/test_datetime_parser_and_booking_assistant.py))*
+- [x] `[AI]` `pii_masker.py` v1 (che tên/SĐT/email trước Ollama) & `guardrails.py` phát hiện ngoài phạm vi/y tế (`1.7.5.2`, `MC-79`) — *AI Dev* *(tệp [pii_masker.py](../backend/app/ai/pii_masker.py), [guardrails.py](../backend/app/ai/guardrails.py), [chat_router.py](../backend/app/api/v1/chat_router.py), [test_pii_masker_and_guardrails.py](../backend/tests/ai/test_pii_masker_and_guardrails.py), [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt))*
 
 ---
 

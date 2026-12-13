@@ -1,0 +1,146 @@
+import axios from 'axios';
+import { httpClient } from '../lib/http';
+import type {
+  AvailabilitySuggestions,
+  AvailableTableItem,
+} from '../types/availability';
+import type {
+  PreorderConfirmPayload,
+  ReservationActionResponse,
+  ReservationCartResponse,
+  ReservationConflictPayload,
+  ReservationDetail,
+  ReservationHoldCreatePayload,
+  ReservationItemAddPayload,
+  ReservationItemUpdatePayload,
+  ReservationListResponse,
+  ReservationPreDepositSummaryResponse,
+  ReservationStatus,
+} from '../types/reservations';
+
+export async function createReservationHold(
+  payload: ReservationHoldCreatePayload,
+): Promise<ReservationActionResponse> {
+  const response = await httpClient.post<ReservationActionResponse>(
+    '/api/v1/reservations',
+    payload,
+  );
+  return response.data;
+}
+
+export async function fetchReservationDetail(
+  reservationId: number,
+): Promise<ReservationDetail> {
+  const response = await httpClient.get<ReservationDetail>(
+    `/api/v1/reservations/${reservationId}`,
+  );
+  return response.data;
+}
+
+export async function fetchMyReservations(
+  status?: ReservationStatus,
+): Promise<ReservationListResponse> {
+  const response = await httpClient.get<ReservationListResponse>(
+    '/api/v1/reservations/me',
+    {
+      params: status ? { status } : undefined,
+    },
+  );
+  return response.data;
+}
+
+export async function fetchReservationCart(
+  reservationId: number,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.get<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items`,
+  );
+  return response.data;
+}
+
+export async function addReservationCartItem(
+  reservationId: number,
+  payload: ReservationItemAddPayload,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.post<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function updateReservationCartItem(
+  reservationId: number,
+  itemId: number,
+  payload: ReservationItemUpdatePayload,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.patch<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items/${itemId}`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function deleteReservationCartItem(
+  reservationId: number,
+  itemId: number,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.delete<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items/${itemId}`,
+  );
+  return response.data;
+}
+
+export async function fetchReservationPreDepositSummary(
+  reservationId: number,
+): Promise<ReservationPreDepositSummaryResponse> {
+  const response = await httpClient.get<ReservationPreDepositSummaryResponse>(
+    `/api/v1/reservations/${reservationId}/summary`,
+  );
+  return response.data;
+}
+
+export async function confirmReservationPreorder(
+  reservationId: number,
+  payload: PreorderConfirmPayload = {},
+): Promise<ReservationPreDepositSummaryResponse> {
+  const response = await httpClient.post<ReservationPreDepositSummaryResponse>(
+    `/api/v1/reservations/${reservationId}/confirm-preorder`,
+    payload,
+  );
+  return response.data;
+}
+
+export function extractReservationConflict(
+  error: unknown,
+): ReservationConflictPayload | null {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+    return null;
+  }
+  const rawData = error.response.data as
+    | {
+        code?: string;
+        message?: string;
+        alternative_tables?: AvailableTableItem[];
+        suggestions?: AvailabilitySuggestions;
+        detail?: {
+          code?: string;
+          message?: string;
+          alternative_tables?: AvailableTableItem[];
+          suggestions?: AvailabilitySuggestions;
+        };
+      }
+    | undefined;
+  const source = rawData?.detail ?? rawData;
+  if (!source) {
+    return null;
+  }
+  return {
+    code: source.code,
+    message:
+      source.message ||
+      'Bàn hoặc khung giờ bạn chọn vừa có người khác giữ chỗ. Vui lòng chọn gợi ý thay thế.',
+    alternative_tables: source.alternative_tables ?? [],
+    suggestions: source.suggestions ?? null,
+  };
+}

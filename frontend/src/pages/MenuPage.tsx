@@ -1,11 +1,25 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DishCard } from '../components/DishCard';
+import { formatCountdownMMSS } from '../components/HoldCountdownBanner';
 import { useAuth } from '../context/AuthContext';
 import { formatVND } from '../lib/formatters';
+import { extractApiError } from '../services/authApi';
 import { fetchPublicMenu, resolveMenuImageUrl } from '../services/menuApi';
+import {
+  addReservationCartItem,
+  confirmReservationPreorder,
+  deleteReservationCartItem,
+  fetchMyReservations,
+  fetchReservationCart,
+  updateReservationCartItem,
+} from '../services/reservationsApi';
 import type { DraftSelectedDish, PublicDishItem } from '../types/menu';
+import type {
+  ReservationCartResponse,
+  ReservationItemDetail,
+} from '../types/reservations';
 
 const DRAFT_DISHES_STORAGE_KEY = 'emenu_draft_dishes_v1';
 const MAX_DISH_QUANTITY = 20;
@@ -93,8 +107,38 @@ function saveDraftDishes(draftMap: Record<number, DraftSelectedDish>): void {
   }
 }
 
+function formatBookingDateVi(ymd: string): string {
+  const parts = ymd.split('-');
+  if (parts.length !== 3) return ymd;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function computeHoldRemainingSeconds(
+  holdExpiresAt: string | null,
+  fallbackSeconds: number,
+): number {
+  if (holdExpiresAt) {
+    const ms = Date.parse(holdExpiresAt);
+    if (!Number.isNaN(ms)) {
+      return Math.max(0, Math.ceil((ms - Date.now()) / 1000));
+    }
+  }
+  return Math.max(0, fallbackSeconds);
+}
+
 export function MenuPage() {
   const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const queryClient = useQueryClient();
+
+  const urlReservationId = useMemo(() => {
+    const raw = searchParams.get('reservation_id');
+    if (!raw) return null;
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed >= 1 ? parsed : null;
+  }, [searchParams]);
+
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<number | null>(
@@ -107,10 +151,211 @@ export function MenuPage() {
     Record<number, DraftSelectedDish>
   >(() => loadStoredDraftDishes());
   const [detailDish, setDetailDish] = useState<PublicDishItem | null>(null);
+  const [detailDishNote, setDetailDishNote] = useState('');
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [removedUnavailableNames, setRemovedUnavailableNames] = useState<
     string[]
   >([]);
+  const [cartErrorMessage, setCartErrorMessage] = useState<string | null>(null);
+  const [cartSuccessMessage, setCartSuccessMessage] = useState<string | null>(
+    null,
+  );
+  const [editingNoteItemId, setEditingNoteItemId] = useState<number | null>(
+    null,
+  );
+  const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
+  const [cartRemainingSeconds, setCartRemainingSeconds] = useState<number>(0);
+
+  // Nếu khách đã đăng nhập và mở /menu không có ?reservation_id -> tự tìm đơn đang giữ chỗ (Chờ cọc)
+  const myPendingHoldsQuery = useQuery({
+    queryKey: ['menu-my-pending-holds'],
+    queryFn: () => fetchMyReservations('pending_deposit'),
+    enabled: isAuthenticated && urlReservationId === null,
+    retry: 0,
+  });
+
+  const activeReservationId = useMemo(() => {
+    if (!isAuthenticated) {
+      return null;
+    }
+    if (urlReservationId !== null) {
+      return urlReservationId;
+    }
+    const activeHold = myPendingHoldsQuery.data?.items.find(
+      (res) =>
+        res.status === 'pending_deposit' &&
+        computeHoldRemainingSeconds(
+          res.hold_expires_at,
+          res.remaining_hold_seconds,
+        ) > 0,
+    );
+    return activeHold ? activeHold.id : null;
+  }, [isAuthenticated, urlReservationId, myPendingHoldsQuery.data]);
+
+  const reservationCartQuery = useQuery({
+    queryKey: ['reservation-cart', activeReservationId],
+    queryFn: () => fetchReservationCart(activeReservationId!),
+    enabled: isAuthenticated && activeReservationId !== null,
+    retry: 0,
+  });
+
+  const reservationCart: ReservationCartResponse | null =
+    reservationCartQuery.data ?? null;
+  const isAttachedMode = reservationCart !== null;
+  const isCartEditLocked = isAttachedMode && !reservationCart.can_edit_items;
+  const maxDishQty =
+    reservationCart?.max_quantity_per_dish ?? MAX_DISH_QUANTITY;
+
+  // Đếm ngược thời gian giữ bàn trên đầu trang thực đơn (khớp Figma 02_thuc_don_va_dat_mon.png)
+  useEffect(() => {
+    if (
+      !reservationCart ||
+      reservationCart.reservation_status !== 'pending_deposit'
+    ) {
+      setCartRemainingSeconds(0);
+      return;
+    }
+    const syncTick = () => {
+      const next = computeHoldRemainingSeconds(
+        reservationCart.hold_expires_at,
+        reservationCart.remaining_hold_seconds,
+      );
+      setCartRemainingSeconds(next);
+      return next;
+    };
+    const initial = syncTick();
+    if (initial <= 0) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const left = syncTick();
+      if (left <= 0) {
+        window.clearInterval(timer);
+        void queryClient.invalidateQueries({
+          queryKey: ['reservation-cart', activeReservationId],
+        });
+      }
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [reservationCart, activeReservationId, queryClient]);
+
+  const addCartItemMutation = useMutation({
+    mutationFn: (vars: {
+      reservationId: number;
+      dishId: number;
+      quantity: number;
+      note?: string | null;
+    }) =>
+      addReservationCartItem(vars.reservationId, {
+        dish_id: vars.dishId,
+        quantity: vars.quantity,
+        note: vars.note,
+      }),
+    onSuccess: (updated) => {
+      setCartErrorMessage(null);
+      setCartSuccessMessage(updated.message);
+      queryClient.setQueryData(
+        ['reservation-cart', updated.reservation_id],
+        updated,
+      );
+    },
+    onError: (error) => {
+      setCartSuccessMessage(null);
+      setCartErrorMessage(extractApiError(error).message);
+      void queryClient.invalidateQueries({
+        queryKey: ['reservation-cart', activeReservationId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['public-menu'] });
+    },
+  });
+
+  const updateCartItemMutation = useMutation({
+    mutationFn: (vars: {
+      reservationId: number;
+      itemId: number;
+      quantity?: number;
+      note?: string | null;
+    }) =>
+      updateReservationCartItem(vars.reservationId, vars.itemId, {
+        ...(vars.quantity !== undefined ? { quantity: vars.quantity } : {}),
+        ...(vars.note !== undefined ? { note: vars.note } : {}),
+      }),
+    onSuccess: (updated) => {
+      setCartErrorMessage(null);
+      setCartSuccessMessage(updated.message);
+      setEditingNoteItemId(null);
+      queryClient.setQueryData(
+        ['reservation-cart', updated.reservation_id],
+        updated,
+      );
+    },
+    onError: (error) => {
+      setCartSuccessMessage(null);
+      setCartErrorMessage(extractApiError(error).message);
+      void queryClient.invalidateQueries({
+        queryKey: ['reservation-cart', activeReservationId],
+      });
+    },
+  });
+
+  const deleteCartItemMutation = useMutation({
+    mutationFn: (vars: { reservationId: number; itemId: number }) =>
+      deleteReservationCartItem(vars.reservationId, vars.itemId),
+    onSuccess: (updated) => {
+      setCartErrorMessage(null);
+      setCartSuccessMessage(updated.message);
+      queryClient.setQueryData(
+        ['reservation-cart', updated.reservation_id],
+        updated,
+      );
+    },
+    onError: (error) => {
+      setCartSuccessMessage(null);
+      setCartErrorMessage(extractApiError(error).message);
+      void queryClient.invalidateQueries({
+        queryKey: ['reservation-cart', activeReservationId],
+      });
+    },
+  });
+
+  const confirmPreorderMutation = useMutation({
+    mutationFn: (reservationId: number) =>
+      confirmReservationPreorder(reservationId, {
+        accepted_cancellation_policy: false,
+      }),
+    onSuccess: (summary) => {
+      setCartErrorMessage(null);
+      setMobileCartOpen(false);
+      queryClient.setQueryData(
+        ['reservation-predeposit-summary', summary.reservation_id],
+        summary,
+      );
+      navigate(`/booking/${summary.reservation_id}/confirm`);
+    },
+    onError: (error) => {
+      setCartSuccessMessage(null);
+      setCartErrorMessage(extractApiError(error).message);
+      void queryClient.invalidateQueries({
+        queryKey: ['reservation-cart', activeReservationId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['public-menu'] });
+    },
+  });
+
+  const isCartMutating =
+    addCartItemMutation.isPending ||
+    updateCartItemMutation.isPending ||
+    deleteCartItemMutation.isPending;
+
+  const cartItemByDishId = useMemo(() => {
+    const map = new Map<number, ReservationItemDetail>();
+    if (reservationCart) {
+      for (const item of reservationCart.items) {
+        map.set(item.dish_id, item);
+      }
+    }
+    return map;
+  }, [reservationCart]);
 
   // Debounce ô tìm kiếm để giảm số lần gọi API khi khách đang gõ
   useEffect(() => {
@@ -219,10 +464,44 @@ export function MenuPage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [detailDish]);
 
-  const handleAddDish = (dish: PublicDishItem) => {
+  const handleAddDish = (dish: PublicDishItem, initialNote?: string | null) => {
     if (!dish.can_add_to_order || dish.status !== 'available') {
       return;
     }
+
+    if (isAttachedMode && reservationCart) {
+      if (!reservationCart.can_edit_items) {
+        setCartErrorMessage(
+          reservationCart.edit_locked_reason ||
+            'Đã quá hạn chót chỉnh sửa món đặt trước.',
+        );
+        return;
+      }
+      const existing = cartItemByDishId.get(dish.id);
+      if (existing) {
+        if (existing.quantity >= maxDishQty) {
+          setCartErrorMessage(
+            `Mỗi món chỉ được đặt tối đa ${maxDishQty} phần trong một đơn.`,
+          );
+          return;
+        }
+        updateCartItemMutation.mutate({
+          reservationId: reservationCart.reservation_id,
+          itemId: existing.id,
+          quantity: existing.quantity + 1,
+          ...(initialNote !== undefined ? { note: initialNote } : {}),
+        });
+      } else {
+        addCartItemMutation.mutate({
+          reservationId: reservationCart.reservation_id,
+          dishId: dish.id,
+          quantity: 1,
+          note: initialNote ?? null,
+        });
+      }
+      return;
+    }
+
     setDraftDishes((prev) => {
       const currentQty = prev[dish.id]?.quantity ?? 0;
       if (currentQty >= MAX_DISH_QUANTITY) {
@@ -239,6 +518,33 @@ export function MenuPage() {
   };
 
   const handleDecreaseDish = (dishId: number) => {
+    if (isAttachedMode && reservationCart) {
+      if (!reservationCart.can_edit_items) {
+        setCartErrorMessage(
+          reservationCart.edit_locked_reason ||
+            'Đã quá hạn chót chỉnh sửa món đặt trước.',
+        );
+        return;
+      }
+      const existing = cartItemByDishId.get(dishId);
+      if (!existing) {
+        return;
+      }
+      if (existing.quantity <= 1) {
+        deleteCartItemMutation.mutate({
+          reservationId: reservationCart.reservation_id,
+          itemId: existing.id,
+        });
+      } else {
+        updateCartItemMutation.mutate({
+          reservationId: reservationCart.reservation_id,
+          itemId: existing.id,
+          quantity: existing.quantity - 1,
+        });
+      }
+      return;
+    }
+
     setDraftDishes((prev) => {
       const current = prev[dishId];
       if (!current) {
@@ -256,6 +562,36 @@ export function MenuPage() {
           quantity: current.quantity - 1,
         },
       };
+    });
+  };
+
+  const handleDeleteCartItem = (itemId: number) => {
+    if (!reservationCart || !reservationCart.can_edit_items) {
+      return;
+    }
+    deleteCartItemMutation.mutate({
+      reservationId: reservationCart.reservation_id,
+      itemId,
+    });
+  };
+
+  const handleOpenNoteEditor = (item: ReservationItemDetail) => {
+    setEditingNoteItemId(item.id);
+    setNoteDrafts((prev) => ({
+      ...prev,
+      [item.id]: item.note ?? '',
+    }));
+  };
+
+  const handleSaveItemNote = (item: ReservationItemDetail) => {
+    if (!reservationCart || !reservationCart.can_edit_items) {
+      return;
+    }
+    const rawNote = noteDrafts[item.id] ?? '';
+    updateCartItemMutation.mutate({
+      reservationId: reservationCart.reservation_id,
+      itemId: item.id,
+      note: rawNote.trim() || null,
     });
   };
 
@@ -287,21 +623,26 @@ export function MenuPage() {
     [draftDishes],
   );
 
-  const totalSelectedCount = useMemo(
-    () => selectedEntries.reduce((sum, item) => sum + item.quantity, 0),
-    [selectedEntries],
-  );
+  const totalSelectedCount = useMemo(() => {
+    if (reservationCart) {
+      return reservationCart.total_quantity;
+    }
+    return selectedEntries.reduce((sum, item) => sum + item.quantity, 0);
+  }, [reservationCart, selectedEntries]);
 
-  const subtotalVnd = useMemo(
-    () =>
-      selectedEntries.reduce(
-        (sum, item) => sum + item.dish.price_vnd * item.quantity,
-        0,
-      ),
-    [selectedEntries],
-  );
+  const subtotalVnd = useMemo(() => {
+    if (reservationCart) {
+      return reservationCart.subtotal_vnd;
+    }
+    return selectedEntries.reduce(
+      (sum, item) => sum + item.dish.price_vnd * item.quantity,
+      0,
+    );
+  }, [reservationCart, selectedEntries]);
 
-  const estimatedDepositVnd = Math.round(subtotalVnd * DEPOSIT_RATIO);
+  const estimatedDepositVnd = reservationCart
+    ? reservationCart.deposit_required
+    : Math.round(subtotalVnd * DEPOSIT_RATIO);
 
   const totalAllDishesAcrossCategories = useMemo(() => {
     if (!menuData) {
@@ -343,128 +684,394 @@ export function MenuPage() {
       .filter((section) => section.dishes.length > 0);
   }, [menuData, selectedCategoryId]);
 
-  const renderOrderSummaryContent = () => (
-    <div className="space-y-4">
-      <div>
-        <h2 className="font-serif text-2xl font-semibold text-brand">
-          Bữa hẹn của bạn
-        </h2>
-        <p className="mt-1 text-xs text-stone-500">
-          Chọn trước các món yêu thích để Vườn Phố chuẩn bị chu đáo khi bạn đặt bàn.
-        </p>
-      </div>
+  const renderOrderSummaryContent = () => {
+    if (reservationCart) {
+      return (
+        <div className="space-y-4" data-testid="reservation-cart-panel">
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-serif text-2xl font-semibold text-brand">
+                Bữa hẹn của bạn
+              </h2>
+              <span className="rounded-full bg-brand-soft px-2.5 py-0.5 text-[11px] font-semibold text-brand">
+                {reservationCart.status_label}
+              </span>
+            </div>
+            <p className="mt-1.5 text-xs font-medium text-stone-700">
+              {formatBookingDateVi(reservationCart.booking_date)} •{' '}
+              {reservationCart.start_time}–{reservationCart.end_time} •{' '}
+              {reservationCart.guest_count} khách
+            </p>
+            <p className="mt-0.5 text-xs text-stone-500">
+              {reservationCart.area_name} · Bàn {reservationCart.table_code} ·{' '}
+              <span className="font-mono font-semibold text-stone-700">
+                {reservationCart.reservation_code}
+              </span>
+            </p>
+          </div>
 
-      <div className="border-t border-stone-200/80 pt-4">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500">
-            Món dự kiến đặt trước
-          </span>
-          {selectedEntries.length > 0 && (
+          {!reservationCart.can_edit_items && (
+            <div
+              role="alert"
+              data-testid="preorder-edit-locked-banner"
+              className="rounded-xl border border-amber-300 bg-hold-bg/85 px-3.5 py-2.5 text-xs font-medium text-hold-text"
+            >
+              {reservationCart.edit_locked_reason ||
+                `Đã quá hạn chót chỉnh sửa món (${reservationCart.preorder_edit_cutoff_hours} giờ trước giờ hẹn).`}
+            </div>
+          )}
+
+          {cartErrorMessage && (
+            <div
+              role="alert"
+              data-testid="preorder-cart-error"
+              className="rounded-xl border border-cancel-text/25 bg-cancel-bg/70 px-3.5 py-2.5 text-xs font-medium text-cancel-text"
+            >
+              {cartErrorMessage}
+            </div>
+          )}
+
+          {cartSuccessMessage && !cartErrorMessage && (
+            <div
+              role="status"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900"
+            >
+              {cartSuccessMessage}
+            </div>
+          )}
+
+          <div className="border-t border-stone-200/80 pt-4">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500">
+                Món đặt trước ({reservationCart.total_item_lines} món)
+              </span>
+              <span className="text-[11px] text-stone-400">
+                Tối đa {reservationCart.max_quantity_per_dish} phần/món
+              </span>
+            </div>
+
+            {reservationCart.items.length === 0 ? (
+              <div className="mt-3 rounded-xl border border-dashed border-stone-200 bg-cream/70 px-4 py-5 text-center">
+                <p className="text-sm font-medium text-stone-700">
+                  Chưa có món đặt trước
+                </p>
+                <p className="mt-1 text-xs text-stone-500">
+                  Nhấn <strong>+ Thêm vào đơn</strong> để chọn món cho bàn{' '}
+                  <strong>{reservationCart.table_code}</strong>, hoặc bỏ qua nếu
+                  chỉ đặt bàn.
+                </p>
+              </div>
+            ) : (
+              <ul className="mt-3 max-h-80 space-y-3 overflow-y-auto pr-1">
+                {reservationCart.items.map((item) => {
+                  const isEditingThisNote = editingNoteItemId === item.id;
+                  return (
+                    <li
+                      key={item.id}
+                      data-testid={`cart-item-${item.id}`}
+                      className="space-y-2 rounded-xl border border-stone-100 bg-cream/55 p-3 text-sm"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-stone-800">
+                            <span className="font-semibold text-brand">
+                              {item.quantity} ×
+                            </span>{' '}
+                            {item.dish_name}
+                          </p>
+                          <p className="text-[11px] text-stone-500">
+                            Đơn giá: {formatVND(item.unit_price_locked)}
+                          </p>
+                          {item.note && !isEditingThisNote && (
+                            <p
+                              data-testid={`cart-item-note-${item.id}`}
+                              className="mt-1 text-xs italic text-stone-600"
+                            >
+                              Ghi chú: {item.note}
+                            </p>
+                          )}
+                        </div>
+                        <span className="whitespace-nowrap font-semibold text-stone-900">
+                          {formatVND(item.line_total)}
+                        </span>
+                      </div>
+
+                      {reservationCart.can_edit_items && (
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-xs">
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={isCartMutating}
+                              onClick={() => handleDecreaseDish(item.dish_id)}
+                              className="flex h-7 w-7 items-center justify-center rounded border border-stone-200 bg-white font-semibold hover:bg-stone-100 disabled:opacity-40"
+                              aria-label={`Giảm ${item.dish_name}`}
+                            >
+                              −
+                            </button>
+                            <span className="min-w-[1.5rem] text-center font-semibold">
+                              {item.quantity}
+                            </span>
+                            <button
+                              type="button"
+                              disabled={
+                                isCartMutating ||
+                                item.quantity >=
+                                  reservationCart.max_quantity_per_dish ||
+                                item.dish_status !== 'available'
+                              }
+                              onClick={() =>
+                                updateCartItemMutation.mutate({
+                                  reservationId: reservationCart.reservation_id,
+                                  itemId: item.id,
+                                  quantity: item.quantity + 1,
+                                })
+                              }
+                              className="flex h-7 w-7 items-center justify-center rounded border border-stone-200 bg-white font-semibold hover:bg-stone-100 disabled:opacity-40"
+                              aria-label={`Tăng ${item.dish_name}`}
+                            >
+                              +
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                isEditingThisNote
+                                  ? setEditingNoteItemId(null)
+                                  : handleOpenNoteEditor(item)
+                              }
+                              className="font-medium text-brand hover:underline"
+                            >
+                              {item.note ? 'Sửa ghi chú' : '+ Ghi chú'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isCartMutating}
+                              onClick={() => handleDeleteCartItem(item.id)}
+                              aria-label={`Xóa ${item.dish_name}`}
+                              className="font-medium text-cancel-text hover:underline disabled:opacity-40"
+                            >
+                              Xóa
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {isEditingThisNote && reservationCart.can_edit_items && (
+                        <div className="flex items-center gap-1.5 pt-1">
+                          <input
+                            type="text"
+                            maxLength={300}
+                            aria-label={`Ghi chú cho ${item.dish_name}`}
+                            value={noteDrafts[item.id] ?? ''}
+                            onChange={(e) =>
+                              setNoteDrafts((prev) => ({
+                                ...prev,
+                                [item.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="VD: Ít cay, không hành..."
+                            className="min-w-0 flex-1 rounded-lg border border-stone-200 bg-white px-2.5 py-1.5 text-xs text-stone-800 focus:border-brand focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={isCartMutating}
+                            onClick={() => handleSaveItemNote(item)}
+                            className="rounded-lg bg-brand px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-brand-dark disabled:opacity-50"
+                          >
+                            Lưu
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+
+          <div className="space-y-2 border-t border-stone-200/80 pt-4 text-sm">
+            <div className="flex items-center justify-between text-stone-600">
+              <span>
+                Tạm tính · {reservationCart.total_quantity} phần
+              </span>
+              <span
+                data-testid="cart-subtotal-vnd"
+                className="text-base font-semibold text-stone-900"
+              >
+                {formatVND(reservationCart.subtotal_vnd)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-stone-600">
+              <span>
+                {reservationCart.subtotal_vnd > 0
+                  ? `Đặt cọc dự kiến (${reservationCart.deposit_percent_with_food}%)`
+                  : `Cọc tối thiểu (${reservationCart.guest_count} khách)`}
+              </span>
+              <span
+                data-testid="cart-deposit-vnd"
+                className="font-semibold text-brand"
+              >
+                {formatVND(reservationCart.deposit_required)}
+              </span>
+            </div>
+          </div>
+
+          <div className="pt-1 space-y-2">
             <button
               type="button"
-              onClick={handleClearDraft}
-              className="text-xs font-medium text-cancel-text hover:underline"
+              data-testid="confirm-preorder-and-continue-btn"
+              disabled={
+                !reservationCart.can_edit_items ||
+                isCartMutating ||
+                confirmPreorderMutation.isPending
+              }
+              onClick={() =>
+                confirmPreorderMutation.mutate(reservationCart.reservation_id)
+              }
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
             >
-              Xóa chọn
+              <span>
+                {confirmPreorderMutation.isPending
+                  ? 'Đang chốt giá món...'
+                  : 'Xác nhận món & tiếp tục'}
+              </span>
+              <span aria-hidden="true">→</span>
             </button>
+            <p className="text-[11px] leading-relaxed text-stone-500">
+              Giá món được chốt khi bạn xác nhận. Có thể chỉnh sửa đến{' '}
+              <strong>{reservationCart.preorder_edit_cutoff_hours} giờ</strong>{' '}
+              trước giờ hẹn (GMT+7).
+            </p>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-4">
+        <div>
+          <h2 className="font-serif text-2xl font-semibold text-brand">
+            Bữa hẹn của bạn
+          </h2>
+          <p className="mt-1 text-xs text-stone-500">
+            Chọn trước các món yêu thích để Vườn Phố chuẩn bị chu đáo khi bạn đặt bàn.
+          </p>
+        </div>
+
+        <div className="border-t border-stone-200/80 pt-4">
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-500">
+              Món dự kiến đặt trước
+            </span>
+            {selectedEntries.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearDraft}
+                className="text-xs font-medium text-cancel-text hover:underline"
+              >
+                Xóa chọn
+              </button>
+            )}
+          </div>
+
+          {selectedEntries.length === 0 ? (
+            <div className="mt-3 rounded-xl border border-dashed border-stone-200 bg-cream/70 px-4 py-5 text-center">
+              <p className="text-sm font-medium text-stone-700">
+                Chưa có món nào được chọn
+              </p>
+              <p className="mt-1 text-xs text-stone-500">
+                Nhấn <strong>+ Thêm vào đơn</strong> ở các món đang bán để tạm tính chi phí.
+              </p>
+            </div>
+          ) : (
+            <ul className="mt-3 max-h-64 space-y-3 overflow-y-auto pr-1">
+              {selectedEntries.map(({ dish, quantity }) => (
+                <li
+                  key={dish.id}
+                  className="flex items-start justify-between gap-3 text-sm"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium text-stone-800">
+                      <span className="font-semibold text-brand">
+                        {quantity} ×
+                      </span>{' '}
+                      {dish.name}
+                    </p>
+                    <div className="mt-1 inline-flex items-center gap-2 text-xs text-stone-500">
+                      <button
+                        type="button"
+                        onClick={() => handleDecreaseDish(dish.id)}
+                        className="rounded border border-stone-200 px-1.5 py-0.5 hover:bg-stone-100"
+                        aria-label={`Giảm ${dish.name}`}
+                      >
+                        −
+                      </button>
+                      <span>{quantity}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleAddDish(dish)}
+                        disabled={quantity >= MAX_DISH_QUANTITY}
+                        className="rounded border border-stone-200 px-1.5 py-0.5 hover:bg-stone-100 disabled:opacity-40"
+                        aria-label={`Tăng ${dish.name}`}
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+                  <span className="whitespace-nowrap font-medium text-stone-900">
+                    {formatVND(dish.price_vnd * quantity)}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
 
-        {selectedEntries.length === 0 ? (
-          <div className="mt-3 rounded-xl border border-dashed border-stone-200 bg-cream/70 px-4 py-5 text-center">
-            <p className="text-sm font-medium text-stone-700">
-              Chưa có món nào được chọn
-            </p>
-            <p className="mt-1 text-xs text-stone-500">
-              Nhấn <strong>+ Thêm vào đơn</strong> ở các món đang bán để tạm tính chi phí.
-            </p>
+        <div className="space-y-2 border-t border-stone-200/80 pt-4 text-sm">
+          <div className="flex items-center justify-between text-stone-600">
+            <span>Tạm tính ({totalSelectedCount} phần)</span>
+            <span className="text-base font-semibold text-stone-900">
+              {formatVND(subtotalVnd)}
+            </span>
           </div>
-        ) : (
-          <ul className="mt-3 max-h-64 space-y-3 overflow-y-auto pr-1">
-            {selectedEntries.map(({ dish, quantity }) => (
-              <li
-                key={dish.id}
-                className="flex items-start justify-between gap-3 text-sm"
-              >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium text-stone-800">
-                    <span className="font-semibold text-brand">
-                      {quantity} ×
-                    </span>{' '}
-                    {dish.name}
-                  </p>
-                  <div className="mt-1 inline-flex items-center gap-2 text-xs text-stone-500">
-                    <button
-                      type="button"
-                      onClick={() => handleDecreaseDish(dish.id)}
-                      className="rounded border border-stone-200 px-1.5 py-0.5 hover:bg-stone-100"
-                      aria-label={`Giảm ${dish.name}`}
-                    >
-                      −
-                    </button>
-                    <span>{quantity}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleAddDish(dish)}
-                      disabled={quantity >= MAX_DISH_QUANTITY}
-                      className="rounded border border-stone-200 px-1.5 py-0.5 hover:bg-stone-100 disabled:opacity-40"
-                      aria-label={`Tăng ${dish.name}`}
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                <span className="whitespace-nowrap font-medium text-stone-900">
-                  {formatVND(dish.price_vnd * quantity)}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      <div className="space-y-2 border-t border-stone-200/80 pt-4 text-sm">
-        <div className="flex items-center justify-between text-stone-600">
-          <span>Tạm tính ({totalSelectedCount} phần)</span>
-          <span className="text-base font-semibold text-stone-900">
-            {formatVND(subtotalVnd)}
-          </span>
+          <div className="flex items-center justify-between text-stone-600">
+            <span>Đặt cọc dự kiến (30%)</span>
+            <span className="font-semibold text-brand">
+              {formatVND(estimatedDepositVnd)}
+            </span>
+          </div>
         </div>
-        <div className="flex items-center justify-between text-stone-600">
-          <span>Đặt cọc dự kiến (30%)</span>
-          <span className="font-semibold text-brand">
-            {formatVND(estimatedDepositVnd)}
-          </span>
+
+        <div className="pt-1">
+          {isAuthenticated ? (
+            <Link
+              to="/booking"
+              onClick={() => setMobileCartOpen(false)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+            >
+              <span>Tiếp tục chọn bàn</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          ) : (
+            <Link
+              to="/login"
+              onClick={() => setMobileCartOpen(false)}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+            >
+              <span>Đăng nhập để đặt bàn</span>
+              <span aria-hidden="true">→</span>
+            </Link>
+          )}
+          <p className="mt-2.5 text-[11px] leading-relaxed text-stone-500">
+            Giá hiển thị bằng VNĐ và sẽ được chốt khi bạn xác nhận đơn đặt bàn. Món mang nhãn{' '}
+            <strong>Tạm hết</strong> hiện không thể thêm vào đơn.
+          </p>
         </div>
       </div>
-
-      <div className="pt-1">
-        {isAuthenticated ? (
-          <Link
-            to="/booking"
-            onClick={() => setMobileCartOpen(false)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
-          >
-            <span>Tiếp tục chọn bàn</span>
-            <span aria-hidden="true">→</span>
-          </Link>
-        ) : (
-          <Link
-            to="/login"
-            onClick={() => setMobileCartOpen(false)}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
-          >
-            <span>Đăng nhập để đặt bàn</span>
-            <span aria-hidden="true">→</span>
-          </Link>
-        )}
-        <p className="mt-2.5 text-[11px] leading-relaxed text-stone-500">
-          Giá hiển thị bằng VNĐ và sẽ được chốt khi bạn xác nhận đơn đặt bàn. Món mang nhãn{' '}
-          <strong>Tạm hết</strong> hiện không thể thêm vào đơn.
-        </p>
-      </div>
-    </div>
-  );
+    );
+  };
 
   return (
     <div className="pb-24 lg:pb-12">
@@ -492,23 +1099,38 @@ export function MenuPage() {
             </p>
           </div>
 
-          {menuData && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1.5 font-medium text-brand">
-                <span className="h-2 w-2 rounded-full bg-emerald-600" />
-                {menuData.available_dishes} món đang bán
-              </span>
-              {menuData.out_of_stock_dishes > 0 && (
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-hold-bg px-3 py-1.5 font-medium text-hold-text">
-                  <span className="h-2 w-2 rounded-full bg-amber-600" />
-                  {menuData.out_of_stock_dishes} món tạm hết
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {reservationCart &&
+              reservationCart.reservation_status === 'pending_deposit' &&
+              cartRemainingSeconds > 0 && (
+                <span
+                  data-testid="menu-hold-countdown-pill"
+                  className="inline-flex items-center gap-2 rounded-xl border border-amber-200 bg-hold-bg px-3.5 py-2 text-xs font-bold uppercase tracking-wider text-hold-text shadow-sm"
+                >
+                  <span>Giữ bàn còn</span>
+                  <span className="font-mono text-sm">
+                    {formatCountdownMMSS(cartRemainingSeconds)}
+                  </span>
                 </span>
               )}
-              <span className="inline-flex rounded-full border border-stone-200 bg-white px-3 py-1.5 font-medium text-stone-600">
-                Đơn vị: VNĐ
-              </span>
-            </div>
-          )}
+            {menuData && (
+              <>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1.5 font-medium text-brand">
+                  <span className="h-2 w-2 rounded-full bg-emerald-600" />
+                  {menuData.available_dishes} món đang bán
+                </span>
+                {menuData.out_of_stock_dishes > 0 && (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-hold-bg px-3 py-1.5 font-medium text-hold-text">
+                    <span className="h-2 w-2 rounded-full bg-amber-600" />
+                    {menuData.out_of_stock_dishes} món tạm hết
+                  </span>
+                )}
+                <span className="inline-flex rounded-full border border-stone-200 bg-white px-3 py-1.5 font-medium text-stone-600">
+                  Đơn vị: VNĐ
+                </span>
+              </>
+            )}
+          </div>
         </header>
 
         {/* Thông báo nếu có món trong khay nháp vừa chuyển Tạm hết / Ngừng bán */}
@@ -935,10 +1557,22 @@ export function MenuPage() {
                             <DishCard
                               key={dish.id}
                               dish={dish}
-                              quantity={draftDishes[dish.id]?.quantity ?? 0}
+                              quantity={
+                                isAttachedMode
+                                  ? (cartItemByDishId.get(dish.id)?.quantity ??
+                                    0)
+                                  : (draftDishes[dish.id]?.quantity ?? 0)
+                              }
+                              maxQuantity={maxDishQty}
+                              editLocked={isCartEditLocked}
                               onAdd={handleAddDish}
                               onDecrease={handleDecreaseDish}
-                              onViewDetail={setDetailDish}
+                              onViewDetail={(d) => {
+                                setDetailDish(d);
+                                setDetailDishNote(
+                                  cartItemByDishId.get(d.id)?.note ?? '',
+                                );
+                              }}
                             />
                           ))}
                         </div>
@@ -1100,6 +1734,26 @@ export function MenuPage() {
                 </div>
               )}
 
+              {isAttachedMode && !isCartEditLocked && detailDish.can_add_to_order && (
+                <div className="space-y-1.5 border-t border-stone-100 pt-3">
+                  <label
+                    htmlFor="detail-dish-note"
+                    className="block text-xs font-semibold uppercase tracking-wider text-stone-600"
+                  >
+                    Ghi chú riêng cho món này (tùy chọn)
+                  </label>
+                  <input
+                    id="detail-dish-note"
+                    type="text"
+                    maxLength={300}
+                    value={detailDishNote}
+                    onChange={(e) => setDetailDishNote(e.target.value)}
+                    placeholder="VD: Ít cay, không hành, để nước chấm riêng..."
+                    className="w-full rounded-xl border border-stone-200 bg-cream px-3 py-2 text-sm text-stone-800 focus:border-brand focus:outline-none"
+                  />
+                </div>
+              )}
+
               <div className="flex items-center justify-between gap-4 border-t border-stone-200 pt-4">
                 <div>
                   <p className="text-xs text-stone-500">Đơn giá</p>
@@ -1118,12 +1772,24 @@ export function MenuPage() {
                   >
                     Tạm hết — Không thể thêm
                   </button>
+                ) : isCartEditLocked ? (
+                  <button
+                    type="button"
+                    disabled
+                    className="cursor-not-allowed rounded-xl border border-stone-200 bg-stone-100 px-5 py-2.5 text-sm font-semibold text-stone-500"
+                  >
+                    Đã khóa chỉnh sửa món
+                  </button>
                 ) : (
                   <button
                     type="button"
                     onClick={() => {
-                      handleAddDish(detailDish);
+                      handleAddDish(
+                        detailDish,
+                        isAttachedMode ? detailDishNote.trim() || null : undefined,
+                      );
                       setDetailDish(null);
+                      setDetailDishNote('');
                     }}
                     className="rounded-xl bg-brand px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
                   >

@@ -1,5 +1,7 @@
 """Điểm khởi chạy ứng dụng Python FastAPI — Nhà hàng Ẩm thực Vườn Phố (QL09-W)."""
 
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -10,6 +12,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.v1.router import api_v1_router
 from app.core.config import get_settings
+from app.core.scheduler import create_background_scheduler
 from app.schemas.system_schemas import HealthResponse
 from app.services.system_service import build_health_payload
 
@@ -21,6 +24,21 @@ def _translate_validation_message(raw_msg: str) -> str:
     if cleaned.startswith("String should have at least"):
         return "Nội dung nhập vào quá ngắn."
     return cleaned
+
+
+@asynccontextmanager
+async def _app_lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Khởi chạy tác vụ nền APScheduler (tự động hết hạn giữ chỗ 10p — US-18)."""
+    settings = get_settings()
+    scheduler = None
+    if settings.app_env.lower() != "test":
+        scheduler = create_background_scheduler()
+        scheduler.start()
+    try:
+        yield
+    finally:
+        if scheduler is not None and scheduler.running:
+            scheduler.shutdown(wait=False)
 
 
 def create_application() -> FastAPI:
@@ -36,6 +54,7 @@ def create_application() -> FastAPI:
         docs_url="/docs",
         redoc_url="/redoc",
         openapi_url="/openapi.json",
+        lifespan=_app_lifespan,
     )
 
     application.add_middleware(
