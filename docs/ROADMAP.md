@@ -163,7 +163,7 @@
 | [x] | `US-19` | Giao diện đặt bàn | `EP-03` | `FR-05` | `1.7.3.3` | High | 5 | Dev Fullstack | Form nhập ngày/giờ/số khách/khu vực/ghi chú (`BookingPage.tsx`), lọc buổi Trưa/Chiều/Tối, chip ghi chú nhanh, tóm tắt đơn, validation lỗi rõ ràng, `HoldCountdownBanner` khôi phục giữ chỗ 10p + sticky bar điện thoại chuẩn Figma (`MC-29`) |
 | [ ] | `US-20` | Cấu hình tham số nghiệp vụ | `EP-03` | `FR-05,07,09` | `1.7.3.4` | High | 3 | PM/SM *(cấu hình/nghiệp vụ)* | Cấu hình lượt, giữ chỗ, mức cọc, mốc hoàn cọc, nhắc lịch, hạn sửa món; chỉ áp dụng đơn mới |
 | [x] | `US-21` | Giỏ món đặt trước | `EP-04` | `FR-06` | `1.7.4.1` | High | 5 | Dev Fullstack | API `/api/v1/reservations/{id}/items` (`GET/POST/PATCH/DELETE`): thêm/sửa/xóa SL `1–20` + ghi chú từng món; chặn món `Tạm hết`/`Ngừng bán` (`409 DISH_UNAVAILABLE_FOR_ORDER`); khóa sửa `< 2h` (`409 PREORDER_EDIT_CUTOFF_PASSED`); tạm tính & cọc cập nhật ngay trên `MenuPage` (`MC-31`) |
-| [ ] | `US-22` | Chốt món, giá chốt, tính tiền cọc | `EP-04` | `FR-06` | `1.7.4.1–2` | High | 3 | Dev Fullstack | Lưu `unit_price_locked`; tính cọc theo cấu hình; không đặt món vẫn tạo đơn cọc theo quy tắc; hiện chính sách hủy |
+| [x] | `US-22` | Chốt món, giá chốt, tính tiền cọc | `EP-04` | `FR-06` | `1.7.4.1–2` | High | 3 | Dev Fullstack | API `/summary` & `/confirm-preorder` + trang `BookingConfirmPage` (`/booking/:id/confirm`, bám Figma `04_xac_nhan_va_dat_coc`): lưu bất biến `unit_price_locked`, tính cọc `30%` khi có món hoặc `50.000đ × khách` khi không đặt món, hiện đủ 3 mốc chính sách hủy & checkbox xác nhận (`MC-32`) |
 
 **Task song song Sprint 3:**
 - [ ] `[PM]` Cập nhật Burndown/EVM, kiểm tra mốc `M3`, gắn tag `v0.1`, kiểm tra sẵn sàng Sandbox (`1.7.1.1–3`) — *PM/SM*

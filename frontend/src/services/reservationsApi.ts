@@ -5,6 +5,7 @@ import type {
   AvailableTableItem,
 } from '../types/availability';
 import type {
+  PreorderConfirmPayload,
   ReservationActionResponse,
   ReservationCartResponse,
   ReservationConflictPayload,
@@ -13,6 +14,7 @@ import type {
   ReservationItemAddPayload,
   ReservationItemUpdatePayload,
   ReservationListResponse,
+  ReservationPreDepositSummaryResponse,
   ReservationStatus,
 } from '../types/reservations';
 
@@ -85,6 +87,26 @@ export async function deleteReservationCartItem(
 ): Promise<ReservationCartResponse> {
   const response = await httpClient.delete<ReservationCartResponse>(
     `/api/v1/reservations/${reservationId}/items/${itemId}`,
+  );
+  return response.data;
+}
+
+export async function fetchReservationPreDepositSummary(
+  reservationId: number,
+): Promise<ReservationPreDepositSummaryResponse> {
+  const response = await httpClient.get<ReservationPreDepositSummaryResponse>(
+    `/api/v1/reservations/${reservationId}/summary`,
+  );
+  return response.data;
+}
+
+export async function confirmReservationPreorder(
+  reservationId: number,
+  payload: PreorderConfirmPayload = {},
+): Promise<ReservationPreDepositSummaryResponse> {
+  const response = await httpClient.post<ReservationPreDepositSummaryResponse>(
+    `/api/v1/reservations/${reservationId}/confirm-preorder`,
+    payload,
   );
   return response.data;
 }

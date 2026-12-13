@@ -137,3 +137,68 @@ export interface ReservationCartResponse {
   deposit_paid: number;
   deposit_difference: number;
 }
+
+export type DepositRuleType = 'percentage_of_food' | 'min_per_guest';
+
+export interface CancellationPolicyTier {
+  condition: string;
+  refund_percent: number;
+  refund_label: string;
+}
+
+export interface CancellationPolicySummary {
+  refund_full_hours: number;
+  refund_half_hours: number;
+  tiers: CancellationPolicyTier[];
+  notes: string[];
+}
+
+export interface PreorderConfirmPayload {
+  accepted_cancellation_policy?: boolean;
+}
+
+export interface ReservationPreDepositSummaryResponse {
+  message: string | null;
+  reservation_id: number;
+  reservation_code: string;
+  reservation_status: ReservationStatus;
+  status_label: string;
+  preorder_confirmed: boolean;
+  preorder_confirmed_at: string | null;
+  customer_name: string | null;
+  customer_phone: string | null;
+  customer_email: string | null;
+  table_code: string;
+  table_capacity: number;
+  area_name: string;
+  guest_count: number;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  start_at: string;
+  end_at: string;
+  serving_duration_minutes: number;
+  note: string | null;
+  hold_expires_at: string | null;
+  remaining_hold_seconds: number;
+  temp_hold_minutes: number;
+  can_edit_items: boolean;
+  edit_locked_reason: string | null;
+  edit_cutoff_at: string;
+  preorder_edit_cutoff_hours: number;
+  items: ReservationItemDetail[];
+  has_preorder_food: boolean;
+  total_item_lines: number;
+  total_quantity: number;
+  total_food_amount: number;
+  total_food_amount_formatted: string;
+  deposit_rule_type: DepositRuleType;
+  deposit_rule_label: string;
+  deposit_percent_with_food: number;
+  deposit_min_per_guest_vnd: number;
+  deposit_required: number;
+  deposit_required_formatted: string;
+  deposit_paid: number;
+  deposit_difference: number;
+  cancellation_policy: CancellationPolicySummary;
+}
