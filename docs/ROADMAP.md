@@ -169,7 +169,7 @@
 - [ ] `[PM]` Cập nhật Burndown/EVM, kiểm tra mốc `M3`, gắn tag `v0.1`, kiểm tra sẵn sàng Sandbox (`1.7.1.1–3`) — *PM/SM*
 - [ ] `[BA]` Test case đặt bàn/đồng thời, chốt tham số `US-20` & soạn `15+` mẫu hội thoại AI (`1.7.2.1–2`) — *PO/BA*
 - [x] `[AI]` `datetime_parser.py` (`GMT+7`, `2h–30d`) & `booking_assistant.py` (slot-filling read-only `FR-05`, sinh `/booking?...`) (`1.7.5.1`, `MC-78`) — *AI Dev* *(tệp [datetime_parser.py](../backend/app/ai/datetime_parser.py), [booking_assistant.py](../backend/app/ai/booking_assistant.py), [chat_router.py](../backend/app/api/v1/chat_router.py), [test_datetime_parser_and_booking_assistant.py](../backend/tests/ai/test_datetime_parser_and_booking_assistant.py))*
-- [ ] `[AI]` `pii_masker.py` v1 (che tên/SĐT/email trước Ollama) & `guardrails.py` phát hiện ngoài phạm vi/y tế (`1.7.5.2`) — *AI Dev*
+- [x] `[AI]` `pii_masker.py` v1 (che tên/SĐT/email trước Ollama) & `guardrails.py` phát hiện ngoài phạm vi/y tế (`1.7.5.2`, `MC-79`) — *AI Dev* *(tệp [pii_masker.py](../backend/app/ai/pii_masker.py), [guardrails.py](../backend/app/ai/guardrails.py), [chat_router.py](../backend/app/api/v1/chat_router.py), [test_pii_masker_and_guardrails.py](../backend/tests/ai/test_pii_masker_and_guardrails.py), [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt))*
 
 ---
 
