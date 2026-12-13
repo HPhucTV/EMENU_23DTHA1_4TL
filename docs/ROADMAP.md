@@ -35,23 +35,23 @@
 | `project-management` | PM/SM | `1.1.1`, `1.3.1`, `1.5.1`, `1.7.1`, `1.9.1`, `1.11.1`, `1.11.4.2–3`, `1.13.1`, `1.13.4.2–3`, `1.15.5` | Quản lý 8 tuần, Tôn chỉ, RACI, Baseline `M2`, EVM, CCB, Sổ rủi ro, Feature Freeze & Tổng kết `M6` |
 | `business-ops` | PM/SM | `1.7.3.4`, `1.7.4.2`, `1.9.3.3`, `1.9.4.3` | Tham số nghiệp vụ động (`US-20`), đối soát Sandbox, đăng ký tên miền & gói Email/SMS |
 
-### 1.3 Dự toán ngân sách & Đường cơ sở chi phí (PV/EVM)
-- **Chi phí nhân công (80 ngày công / 640 giờ):** `62.000.000 VNĐ`
-- **Chi phí dịch vụ & hạ tầng (giải ngân tại Sprint 4):** `1.625.000 VNĐ` *(Cloud/VPS 45 ngày × 25.000đ = `1.125.000đ`; Tên miền 1 năm = `300.000đ`; Email SMTP & SMS nhắc 2h = `200.000đ`; Ollama tự host & Payment Sandbox = `0đ`)*
-- **Tổng chi phí cơ sở (BAC — Cost Baseline):** **`63.625.000 VNĐ`**
-- **Dự phòng rủi ro (10% × BAC):** `6.362.500 VNĐ` *(chỉ giải ngân khi có CR/rủi ro được duyệt)*
-- **Tổng ngân sách dự kiến trong Tôn chỉ:** **`69.987.500 VNĐ`**
+### 1.3 Dự toán ngân sách & Đường cơ sở chi phí (PV/EVM — Đồng bộ Free Tier `0đ`)
+- **Chi phí nhân công (80 ngày công / 640 giờ):** `62.000.000 VNĐ` *(trung bình `7.750.000 VNĐ / Sprint × 8 Sprint`)*
+- **Chi phí dịch vụ & hạ tầng (`Free Tier 0đ`):** **`0 VNĐ`** *(tối ưu so với Baseline `M2` ban đầu `1.625.000 VNĐ` nhờ sử dụng 100% gói miễn phí: Render/Railway/Supabase-Neon, Vercel, GitHub Actions, Brevo Free, VNPay Sandbox & Ollama self-host)*
+- **Tổng chi phí cơ sở (BAC — Cost Baseline hiện hành):** **`62.000.000 VNĐ`** *(Baseline `M2` cũ: `63.625.000 VNĐ`)*
+- **Dự phòng rủi ro (10% × BAC):** **`6.200.000 VNĐ`** *(chỉ giải ngân khi có CR/rủi ro được duyệt; Baseline `M2` cũ: `6.362.500 VNĐ`)*
+- **Tổng ngân sách dự kiến (`I₀`):** **`68.200.000 VNĐ`** *(Baseline `M2` cũ: `69.987.500 VNĐ`)*
 
-| Sprint | Thời gian | Giờ công | Nhân công (VNĐ) | Chi phí cố định (VNĐ) | Tổng Sprint (VNĐ) | **PV Lũy kế (VNĐ)** |
+| Sprint | Thời gian | Giờ công | Nhân công (VNĐ) | Hạ tầng (Free Tier) | Tổng Sprint (VNĐ) | **PV Lũy kế (VNĐ)** |
 | :---: | :--- | :---: | :---: | :---: | :---: | :---: |
 | **Sprint 0** | `16/11 – 22/11/2026` | `80h` | `7.750.000` | `0` | `7.750.000` | **`7.750.000`** |
 | **Sprint 1** | `23/11 – 29/11/2026` | `80h` | `7.750.000` | `0` | `7.750.000` | **`15.500.000`** |
 | **Sprint 2** | `30/11 – 06/12/2026` | `80h` | `7.750.000` | `0` | `7.750.000` | **`23.250.000`** |
 | **Sprint 3** | `07/12 – 13/12/2026` | `80h` | `7.750.000` | `0` | `7.750.000` | **`31.000.000`** |
-| **Sprint 4** | `14/12 – 20/12/2026` | `80h` | `7.750.000` | `1.625.000` | `9.375.000` | **`40.375.000`** |
-| **Sprint 5** | `21/12 – 27/12/2026` | `80h` | `7.750.000` | `0` | `7.750.000` | **`48.125.000`** |
-| **Sprint 6** | `28/12 – 03/01/2027` | `80h` | `7.750.000` | `0` | `7.750.000` | **`55.875.000`** |
-| **Sprint 7** | `04/01 – 10/01/2027` | `80h` | `7.750.000` | `0` | `7.750.000` | **`63.625.000` (BAC)** |
+| **Sprint 4** | `14/12 – 20/12/2026` | `80h` | `7.750.000` | `0` | `7.750.000` | **`38.750.000`** |
+| **Sprint 5** | `21/12 – 27/12/2026` | `80h` | `7.750.000` | `0` | `7.750.000` | **`46.500.000`** |
+| **Sprint 6** | `28/12 – 03/01/2027` | `80h` | `7.750.000` | `0` | `7.750.000` | **`54.250.000`** |
+| **Sprint 7** | `04/01 – 10/01/2027` | `80h` | `7.750.000` | `0` | `7.750.000` | **`62.000.000` (BAC)** |
 
 ---
 
@@ -59,10 +59,10 @@
 
 | Mốc | WBS | Thời điểm | Git Tag | Điều kiện đạt (Exit Criteria) | Người xác nhận | Trạng thái |
 | :---: | :---: | :---: | :---: | :--- | :--- | :--- |
-| **M1** | `1.2` | `22/11/2026` | — | Tôn chỉ (D01), SRS v1.1, Backlog đầu được duyệt; GitHub, Jira (`MC`), MS Project đã lập & mời GV | Nhà tài trợ (GV) | **Đang hoàn tất** |
-| **M2** | `1.4` | `29/11/2026` | — | Phát biểu phạm vi (D02), WBS 640h, Gantt/PERT, dự toán 69.987.500đ duyệt; lưu Baseline MS Project; CI xanh | Nhà tài trợ, PO/BA | Đang hoàn tất (Đã lập Baseline) |
-| *Demo S2* | `1.6` | `06/12/2026` | — | Demo thực đơn, sơ đồ bàn kéo thả với dữ liệu mẫu ẩn danh; ký duyệt phương án Ollama & lõi RAG | PO/BA, Nhà hàng | Chưa bắt đầu |
-| **M3** | `1.8` | `13/12/2026` | `v0.1` | RBAC 3 vai trò, thực đơn, sơ đồ bàn, đặt bàn chống trùng (Concurrent Test đạt) & giỏ món chạy ổn định | PO/BA, Nhà hàng | Chưa bắt đầu |
+| **M1** | `1.2` | `22/11/2026` | — | Tôn chỉ (D01), SRS v1.1, Backlog đầu được duyệt; GitHub, Jira (`MC`), MS Project đã lập & mời GV | Nhà tài trợ (GV) | **Đã hoàn thành** |
+| **M2** | `1.4` | `29/11/2026` | — | Phát biểu phạm vi (D02), WBS 640h, Gantt/PERT, dự toán duyệt; lưu Baseline MS Project; CI xanh | Nhà tài trợ, PO/BA | **Đã hoàn thành** |
+| *Demo S2* | `1.6` | `06/12/2026` | — | Demo thực đơn, sơ đồ bàn kéo thả với dữ liệu mẫu ẩn danh; ký duyệt phương án Ollama & lõi RAG | PO/BA, Nhà hàng | **Đã hoàn thành** |
+| **M3** | `1.8` | `13/12/2026` | `v0.1` | RBAC 3 vai trò, thực đơn, sơ đồ bàn, đặt bàn chống trùng (Concurrent Test đạt) & giỏ món chạy ổn định | PO/BA, Nhà hàng | **Đang hoàn tất** *(PR `#52` `MC-30` & `MC-76`, chờ gắn tag `v0.1`)* |
 | *Demo S4* | `1.10` | `20/12/2026` | — | Demo đặt bàn, đặt món, cọc Sandbox, hủy/hoàn cọc & Email xác nhận trên Staging; cập nhật EVM | PO/BA, Nhà hàng | Chưa bắt đầu |
 | **M4** | `1.12` | `27/12/2026` | `v0.2` | Báo cáo giữa kỳ; vận hành NV (check-in, no-show, đổi bàn) & Chatbot AI dữ liệu thật chạy trên Staging | Giảng viên, PO/BA | Chưa bắt đầu |
 | **M5** | `1.14` | `03/01/2027` *(Review `31/12`)* | `v1.0-rc` | **Feature Freeze**: hoàn thiện 100% MVP (`FR-01`..`FR-14`), Guardrails AI, đặt bàn qua chat, báo cáo, bếp, nhắc lịch `24h`/`2h`; sẵn sàng UAT | PO/BA, Nhà hàng | Chưa bắt đầu |
@@ -91,7 +91,7 @@
 ## 4. Kế hoạch thực thi chi tiết từng Sprint (Sprint 0 → Sprint 7)
 
 ### Sprint 0 — Khởi động, Khảo sát nghiệp vụ & Thiết lập kỹ thuật
-- **Thời gian:** `16/11 – 22/11/2026` \| **Khối lượng:** `80h` \| **Mốc:** `M1` \| **Trạng thái:** `Đang hoàn tất`
+- **Thời gian:** `16/11 – 22/11/2026` \| **Khối lượng:** `80h` \| **Mốc:** `M1` \| **Trạng thái:** `Đã hoàn thành`
 - **Sprint Goal:** Đề tài được duyệt, khảo sát xong đơn vị áp dụng, nhóm và bộ công cụ (GitHub, Jira `MC`, MS Project, Ollama local, Chat API Contract) sẵn sàng.
 - **Sản phẩm QLDA:** `D01` SOW + Tôn chỉ dự án; `D02` Phát biểu phạm vi; `D03` Product Backlog bản đầu; `D14` Tổ chức nhóm & RACI; `D17` Kế hoạch truyền thông; `D24` Phân tích bên liên quan; SRS v1.1.
 
@@ -101,12 +101,12 @@
 | [x] | `[BA]` Khảo sát nhà hàng, hoàn thiện SRS/Backlog & gom dữ liệu thô (`1.1.2.1–3`) | PO/BA | `docs/` | Có biên bản khảo sát, chốt SRS v1.1, có menu/bàn/chính sách thô |
 | [x] | `[FS]` Khởi tạo Repo GitHub, branch rules & skeleton ReactJS + FastAPI + PG (`1.1.3.1–2`) | Dev Fullstack | `frontend/`, `backend/app/core/`, `docker-compose.yml` | Đã hoàn tất repo, GitFlow, CI PR check và skeleton FE + BE + PG16 (`MC-11`) |
 | [x] | `[FS]` Khảo sát cổng thanh toán Sandbox (VNPay/MoMo/PayOS) & Email/SMS (`1.1.3.3`) | Dev Fullstack | `docs/PAYMENT_EMAIL_SMS_RESEARCH.md` | Đã hoàn tất bảng so sánh & đề xuất VNPay Sandbox + Brevo + SpeedSMS (`MC-69`) |
-| [ ] | `[AI]` Cài đặt Ollama local, kéo thử model VN & chốt Chat API JSON Contract (`1.1.4.1–2`) | AI Dev | `ollama/`, `docs/SYSTEM_SPEC.md` | Ollama chạy ổn định `>= 2` model; 2 Dev chốt xong JSON `/api/v1/chat/messages` |
+| [x] | `[AI]` Cài đặt Ollama local, kéo thử model VN & chốt Chat API JSON Contract (`1.1.4.1–2`) | AI Dev | `ollama/`, `docs/SYSTEM_SPEC.md` | Ollama chạy ổn định `>= 2` model; 2 Dev chốt xong JSON `/api/v1/chat/messages` (`MC-68`) |
 
 ---
 
 ### Sprint 1 — Nền tảng kỹ thuật, CSDL, Phân quyền RBAC & Benchmark AI
-- **Thời gian:** `23/11 – 29/11/2026` \| **Khối lượng:** `28 SP` (`80h`) \| **Mốc:** `M2` (Baseline MS Project) \| **Trạng thái:** `Đang thực hiện`
+- **Thời gian:** `23/11 – 29/11/2026` \| **Khối lượng:** `28 SP` (`80h`) \| **Mốc:** `M2` (Baseline MS Project) \| **Trạng thái:** `Đã hoàn thành`
 - **Sprint Goal:** Nền tảng kỹ thuật chạy được; người dùng đăng ký, đăng nhập, phân quyền RBAC 3 vai trò; lưu Baseline MS Project (`M2`); benchmark xong mô hình Ollama.
 - **Sản phẩm QLDA:** WBS chi tiết, Gantt/PERT, Resource Sheet & **Baseline MS Project (`M2`)**; Kế hoạch chất lượng & DoR/DoD; Sổ rủi ro bản đầu; chốt nhà cung cấp Sandbox/Hosting/SMS.
 
@@ -114,7 +114,7 @@
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [x] | `US-01` | Khung dự án và kiến trúc | `EP-01` | — | `1.3.3.2` | High | 5 | Dev Fullstack | Cấu trúc thư mục + README cài đặt; `/health` trả `200` + Swagger; BE nối PG, FE gọi API mẫu |
 | [x] | `US-02` | ERD và migration CSDL | `EP-01` | — | `1.3.3.1` | High | 3 | Dev Fullstack | ERD trong repo (`docs/ERD.md`); Alembic tạo đủ 13 bảng Core trên CSDL trống; có constraint chống trùng bàn; `>= 1` review |
-| [ ] | `US-03` | Thiết kế Figma luồng chính | `EP-01` | — | `1.3.2.1` | High | 5 | PO/BA | Prototype trang chủ, thực đơn, đặt bàn, đặt món, cọc, chat, quản lý; dùng tốt mobile; PO duyệt |
+| [x] | `US-03` | Thiết kế Figma luồng chính | `EP-01` | — | `1.3.2.1` | High | 5 | PO/BA | Prototype trang chủ, thực đơn, đặt bàn, đặt món, cọc, chat, quản lý; dùng tốt mobile; PO duyệt (`figma/01..24`) |
 | [x] | `US-04` | Đăng ký tài khoản | `EP-01` | `FR-01` | `1.3.4.1` | High | 3 | Dev Fullstack | Email/SĐT không trùng; mật khẩu băm `bcrypt`; gửi email xác thực 1 lần; báo lỗi rõ từng trường (`MC-14`) |
 | [x] | `US-05` | Đăng nhập và đăng xuất | `EP-01` | `FR-01` | `1.3.4.1` | High | 3 | Dev Fullstack | Đăng nhập Email/SĐT; điều hướng 3 vai trò; sai `5` lần khóa `15p`; JWT có thời hạn; đăng xuất hủy phiên (`MC-15`) |
 | [x] | `US-06` | Quên mật khẩu | `EP-01` | `FR-01` | `1.3.4.1` | Med | 2 | Dev Fullstack | Gửi link đặt lại có thời hạn (`15p`), dùng `1` lần (`SHA-256`); mật khẩu mới lưu băm `bcrypt` (`MC-16`) |
@@ -129,7 +129,7 @@
 ---
 
 ### Sprint 2 — Quản lý Thực đơn, Sơ đồ bàn & Lõi RAG Ollama
-- **Thời gian:** `30/11 – 06/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `57 SP`) \| **Mốc:** Demo Increment S2 \| **Trạng thái:** `Đang thực hiện`
+- **Thời gian:** `30/11 – 06/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `57 SP`) \| **Mốc:** Demo Increment S2 \| **Trạng thái:** `Đã hoàn thành`
 - **Sprint Goal:** Khách xem/tìm thực đơn; Quản lý quản lý thực đơn & sơ đồ bàn kéo thả với dữ liệu mẫu ẩn danh; chốt phương án LLM (`US-15`) & dựng lõi RAG.
 - **Sản phẩm QLDA:** Cost Baseline & **EVM lần 1**; quyết định Make-or-Buy LLM (`US-15`); cập nhật Sổ rủi ro.
 
@@ -141,33 +141,33 @@
 | [x] | `US-12` | Tình trạng món và lịch sử giá | `EP-02` | `FR-03` | `1.5.3.2` | High | 3 | Dev Fullstack | Trạng thái Đang bán/Tạm hết/Ngừng bán (NV chỉ đổi Đang bán↔Tạm hết); lưu & xem lịch sử giá; món hết/ngừng bán bị chặn thêm vào đơn (`MC-22`) |
 | [x] | `US-13` | Quản lý khu vực và bàn | `EP-03` | `FR-04` | `1.5.4.1` | High | 5 | Dev Fullstack | Tạo khu vực, bàn (mã duy nhất, chỗ `>= 1`, ghép bàn); bàn `Ngưng sử dụng` không nhận đơn mới; chặn xóa/ngưng bàn có đơn tương lai (`MC-23`) |
 | [x] | `US-14` | Sơ đồ bàn trực quan | `EP-03` | `FR-04` | `1.5.4.2` | Med | 5 | Dev Fullstack | Kéo thả bàn theo khu vực & lưu tọa độ (`PUT /api/v1/tables/areas/{id}/layout`); Nhân viên chỉ xem, không sửa (`MC-24`) |
-| [x] | `US-15` | Spike: chọn phương án LLM | `EP-07` | `FR-13` | `1.5.5.1` | High | 3 | AI Dev | Đã so sánh `3` model Ollama (`gemma3:4b`, `llama3.1:8b`, `qwen2.5:7b`) trên `12` câu tiếng Việt & đối chiếu Cloud API ([LLM_SPIKE_US15.md](LLM_SPIKE_US15.md)), chốt cấu hình mặc định `gemma3:4b` + dự phòng `llama3.1:8b` (chờ BA & PM ký duyệt tại Demo S2) |
-| [ ] | `US-16` | Dữ liệu mẫu thực tế đã ẩn danh | `EP-02` | — | `1.5.2.1` | High | 2 | PO/BA | Dữ liệu menu (`>= 30–50` món), sơ đồ bàn được đơn vị xác nhận; script nạp sạch; không có PII thật |
+| [x] | `US-15` | Spike: chọn phương án LLM | `EP-07` | `FR-13` | `1.5.5.1` | High | 3 | AI Dev | Đã so sánh `3` model Ollama (`gemma3:4b`, `llama3.1:8b`, `qwen2.5:7b`) trên `12` câu tiếng Việt & đối chiếu Cloud API ([LLM_SPIKE_US15.md](LLM_SPIKE_US15.md)), chốt cấu hình mặc định `gemma3:4b` + dự phòng `llama3.1:8b` (`MC-25`) |
+| [x] | `US-16` | Dữ liệu mẫu thực tế đã ẩn danh | `EP-02` | — | `1.5.2.1` | High | 2 | PO/BA | Dữ liệu menu (`36` món), sơ đồ bàn (`20` bàn / `110` chỗ) đã xác nhận & nạp sạch trong `seed_core.py`; không có PII thật (`MC-26`) |
 
 **Task song song Sprint 2:**
-- [ ] `[PM]` Review Sprint 1, lập EVM #1, ký duyệt model Ollama `US-15` (`1.5.1.1–3`) — *PM/SM*
+- [x] `[PM]` Review Sprint 1, lập EVM #1, ký duyệt model Ollama `US-15` (`1.5.1.1–3`) — *PM/SM*
 - [x] `[FS]` Viết `backend/scripts/seed_core.py` nạp thực đơn, khu vực, bàn vào PostgreSQL (`1.5.3.3`) — *Dev Fullstack* *(đã đồng bộ đầy đủ bộ dữ liệu BA `US-16` tại [seed_core.py](../backend/scripts/seed_core.py): 6 danh mục, 36 món, 3 khu vực, 20 bàn / 110 chỗ, 15 `business_configs` idempotent)*
 - [x] `[AI]` Xây dựng `rag_retriever.py`, `prompts.py`, `seed_ai.py` & JSON `dish_cards[]` qua Swagger (`1.5.5.2`) — *AI Dev* *(tệp [rag_retriever.py](../backend/app/ai/rag_retriever.py), [prompts.py](../backend/app/ai/prompts.py), [seed_ai.py](../backend/scripts/seed_ai.py), [chat_router.py](../backend/app/api/v1/chat_router.py))*
 
 ---
 
 ### Sprint 3 — Đặt bàn chống trùng, Đặt món trước & Parser GMT+7
-- **Thời gian:** `07/12 – 13/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `86 SP`) \| **Mốc:** `M3` (`Tag v0.1`) \| **Trạng thái:** `Đang thực hiện`
+- **Thời gian:** `07/12 – 13/12/2026` \| **Khối lượng:** `29 SP` (`80h`, tích lũy `86 SP`) \| **Mốc:** `M3` (`Tag v0.1`) \| **Trạng thái:** `Đang hoàn tất (PR #52 & MC-76 chờ merge → v0.1)`
 - **Sprint Goal:** Khách đặt được bàn theo khung giờ không trùng bàn (`Concurrent Test` đạt) và đặt món trước với giá chốt; hoàn thiện Parser `GMT+7` & `PII Masker v1`.
-- **Sản phẩm QLDA:** Cập nhật Burndown, % hoàn thành, EVM; test case đặt bàn & kiểm thử đồng thời; cập nhật Sổ rủi ro; gắn `tag v0.1`.
+- **Sản phẩm QLDA:** [MILESTONE_M3_EVM_REPORT.md](MILESTONE_M3_EVM_REPORT.md), [MS_PROJECT_PROGRESS_M3.xml](MS_PROJECT_PROGRESS_M3.xml), cập nhật [RISK_REGISTER.md](RISK_REGISTER.md) `v1.1`, test case `MC-77` & chuẩn bị `tag v0.1`.
 
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [x] | `US-17` | Kiểm tra bàn trống | `EP-03` | `FR-05` | `1.7.3.1` | High | 5 | Dev Fullstack | Bước `30p`, lượt `90p`, đặt trước `2h–30d` (`GMT+7`); bàn phù hợp sức chứa không trùng khung giờ; hết bàn gợi ý giờ/khu vực gần nhất & ghép bàn (`MC-27`) |
 | [x] | `US-18` | Giữ chỗ tạm thời, chống trùng bàn | `EP-03` | `FR-05` | `1.7.3.2` | High | 8 | Dev Fullstack | Tạo đơn `Chờ cọc` (`POST /api/v1/reservations`) giữ bàn `10p` trong cùng transaction (`FOR UPDATE` + `btree_gist` `EXCLUDE`), trả `409` kèm gợi ý khi trùng (có Concurrent Test 2/5/10 luồng); APScheduler + giải phóng inline tự chuyển `Hết hạn` (`MC-28`) |
 | [x] | `US-19` | Giao diện đặt bàn | `EP-03` | `FR-05` | `1.7.3.3` | High | 5 | Dev Fullstack | Form nhập ngày/giờ/số khách/khu vực/ghi chú (`BookingPage.tsx`), lọc buổi Trưa/Chiều/Tối, chip ghi chú nhanh, tóm tắt đơn, validation lỗi rõ ràng, `HoldCountdownBanner` khôi phục giữ chỗ 10p + sticky bar điện thoại chuẩn Figma (`MC-29`) |
-| [ ] | `US-20` | Cấu hình tham số nghiệp vụ | `EP-03` | `FR-05,07,09` | `1.7.3.4` | High | 3 | PM/SM *(cấu hình/nghiệp vụ)* | Cấu hình lượt, giữ chỗ, mức cọc, mốc hoàn cọc, nhắc lịch, hạn sửa món; chỉ áp dụng đơn mới |
+| [x] | `US-20` | Cấu hình tham số nghiệp vụ | `EP-03` | `FR-05,07,09` | `1.7.3.4` | High | 3 | PM/SM *(cấu hình/nghiệp vụ)* | API `/api/v1/configs*` & UI `/ops/settings` (`BusinessConfigPage.tsx`) cho 19 tham số (lượt, giữ chỗ, mức cọc, mốc hoàn cọc, nhắc lịch, hạn sửa món), RBAC Quản lý, audit log & bất biến không hồi tố với đơn cũ (`MC-30`, PR `#52`) |
 | [x] | `US-21` | Giỏ món đặt trước | `EP-04` | `FR-06` | `1.7.4.1` | High | 5 | Dev Fullstack | API `/api/v1/reservations/{id}/items` (`GET/POST/PATCH/DELETE`): thêm/sửa/xóa SL `1–20` + ghi chú từng món; chặn món `Tạm hết`/`Ngừng bán` (`409 DISH_UNAVAILABLE_FOR_ORDER`); khóa sửa `< 2h` (`409 PREORDER_EDIT_CUTOFF_PASSED`); tạm tính & cọc cập nhật ngay trên `MenuPage` (`MC-31`) |
 | [x] | `US-22` | Chốt món, giá chốt, tính tiền cọc | `EP-04` | `FR-06` | `1.7.4.1–2` | High | 3 | Dev Fullstack | API `/summary` & `/confirm-preorder` + trang `BookingConfirmPage` (`/booking/:id/confirm`, bám Figma `04_xac_nhan_va_dat_coc`): lưu bất biến `unit_price_locked`, tính cọc `30%` khi có món hoặc `50.000đ × khách` khi không đặt món, hiện đủ 3 mốc chính sách hủy & checkbox xác nhận (`MC-32`) |
 
 **Task song song Sprint 3:**
-- [ ] `[PM]` Cập nhật Burndown/EVM, kiểm tra mốc `M3`, gắn tag `v0.1`, kiểm tra sẵn sàng Sandbox (`1.7.1.1–3`) — *PM/SM*
-- [ ] `[BA]` Test case đặt bàn/đồng thời, chốt tham số `US-20` & soạn `15+` mẫu hội thoại AI (`1.7.2.1–2`) — *PO/BA*
+- [x] `[PM]` Cập nhật Burndown/EVM (`SPI=1,000`, `CPI=0,951`), kiểm tra mốc `M3`, kiểm tra sẵn sàng VNPay Sandbox & chuẩn bị gắn tag `v0.1` (`1.7.1.1–3`, `MC-76`) — *PM/SM* *(tệp [MILESTONE_M3_EVM_REPORT.md](MILESTONE_M3_EVM_REPORT.md), [MS_PROJECT_PROGRESS_M3.xml](MS_PROJECT_PROGRESS_M3.xml), [RISK_REGISTER.md](RISK_REGISTER.md))*
+- [x] `[BA]` Test case đặt bàn/đồng thời, chốt tham số `US-20` & soạn `15+` mẫu hội thoại AI (`1.7.2.1–2`, `MC-77`) — *PO/BA* *(tệp [TC_SPRINT3_BOOKING_AND_CONCURRENCY.md](testcases/TC_SPRINT3_BOOKING_AND_CONCURRENCY.md), [US20_BUSINESS_CONFIG_CONFIRMATION.md](testcases/US20_BUSINESS_CONFIG_CONFIRMATION.md), [BOOKING_AI_DIALOGUES_SPRINT3.md](ai_dialogues/BOOKING_AI_DIALOGUES_SPRINT3.md))*
 - [x] `[AI]` `datetime_parser.py` (`GMT+7`, `2h–30d`) & `booking_assistant.py` (slot-filling read-only `FR-05`, sinh `/booking?...`) (`1.7.5.1`, `MC-78`) — *AI Dev* *(tệp [datetime_parser.py](../backend/app/ai/datetime_parser.py), [booking_assistant.py](../backend/app/ai/booking_assistant.py), [chat_router.py](../backend/app/api/v1/chat_router.py), [test_datetime_parser_and_booking_assistant.py](../backend/tests/ai/test_datetime_parser_and_booking_assistant.py))*
 - [x] `[AI]` `pii_masker.py` v1 (che tên/SĐT/email trước Ollama) & `guardrails.py` phát hiện ngoài phạm vi/y tế (`1.7.5.2`, `MC-79`) — *AI Dev* *(tệp [pii_masker.py](../backend/app/ai/pii_masker.py), [guardrails.py](../backend/app/ai/guardrails.py), [chat_router.py](../backend/app/api/v1/chat_router.py), [test_pii_masker_and_guardrails.py](../backend/tests/ai/test_pii_masker_and_guardrails.py), [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt))*
 
