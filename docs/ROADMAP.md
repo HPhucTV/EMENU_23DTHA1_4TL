@@ -162,7 +162,7 @@
 | [x] | `US-18` | Giữ chỗ tạm thời, chống trùng bàn | `EP-03` | `FR-05` | `1.7.3.2` | High | 8 | Dev Fullstack | Tạo đơn `Chờ cọc` (`POST /api/v1/reservations`) giữ bàn `10p` trong cùng transaction (`FOR UPDATE` + `btree_gist` `EXCLUDE`), trả `409` kèm gợi ý khi trùng (có Concurrent Test 2/5/10 luồng); APScheduler + giải phóng inline tự chuyển `Hết hạn` (`MC-28`) |
 | [x] | `US-19` | Giao diện đặt bàn | `EP-03` | `FR-05` | `1.7.3.3` | High | 5 | Dev Fullstack | Form nhập ngày/giờ/số khách/khu vực/ghi chú (`BookingPage.tsx`), lọc buổi Trưa/Chiều/Tối, chip ghi chú nhanh, tóm tắt đơn, validation lỗi rõ ràng, `HoldCountdownBanner` khôi phục giữ chỗ 10p + sticky bar điện thoại chuẩn Figma (`MC-29`) |
 | [ ] | `US-20` | Cấu hình tham số nghiệp vụ | `EP-03` | `FR-05,07,09` | `1.7.3.4` | High | 3 | PM/SM *(cấu hình/nghiệp vụ)* | Cấu hình lượt, giữ chỗ, mức cọc, mốc hoàn cọc, nhắc lịch, hạn sửa món; chỉ áp dụng đơn mới |
-| [ ] | `US-21` | Giỏ món đặt trước | `EP-04` | `FR-06` | `1.7.4.1` | High | 5 | Dev Fullstack | Thêm/sửa/xóa SL `1–20` + ghi chú; chặn món `Tạm hết`; khóa sửa trước `2h`; cập nhật tạm tính |
+| [x] | `US-21` | Giỏ món đặt trước | `EP-04` | `FR-06` | `1.7.4.1` | High | 5 | Dev Fullstack | API `/api/v1/reservations/{id}/items` (`GET/POST/PATCH/DELETE`): thêm/sửa/xóa SL `1–20` + ghi chú từng món; chặn món `Tạm hết`/`Ngừng bán` (`409 DISH_UNAVAILABLE_FOR_ORDER`); khóa sửa `< 2h` (`409 PREORDER_EDIT_CUTOFF_PASSED`); tạm tính & cọc cập nhật ngay trên `MenuPage` (`MC-31`) |
 | [ ] | `US-22` | Chốt món, giá chốt, tính tiền cọc | `EP-04` | `FR-06` | `1.7.4.1–2` | High | 3 | Dev Fullstack | Lưu `unit_price_locked`; tính cọc theo cấu hình; không đặt món vẫn tạo đơn cọc theo quy tắc; hiện chính sách hủy |
 
 **Task song song Sprint 3:**

@@ -158,3 +158,137 @@ class ExpireHoldsResponse(BaseModel):
     expired_count: int
     expired_codes: list[str] = Field(default_factory=list)
     checked_at: datetime
+
+
+# =========================================
+# Giỏ món đặt trước gắn với đơn (FR-06 — US-21)
+# =========================================
+
+MAX_PREORDER_ITEM_QUANTITY = 20
+MAX_PREORDER_ITEM_NOTE_LENGTH = 300
+
+
+def _clean_item_note(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = " ".join(value.strip().split())
+    if not cleaned:
+        return None
+    if len(cleaned) > MAX_PREORDER_ITEM_NOTE_LENGTH:
+        raise ValueError(
+            f"Ghi chú món ăn tối đa {MAX_PREORDER_ITEM_NOTE_LENGTH} ký tự."
+        )
+    return cleaned
+
+
+class ReservationItemAddRequest(BaseModel):
+    """Yêu cầu thêm món vào giỏ món đặt trước của đơn đặt bàn."""
+
+    dish_id: int = Field(..., ge=1, description="Mã món cần thêm.")
+    quantity: int = Field(
+        default=1,
+        description="Số lượng phần món (1–20).",
+    )
+    note: str | None = Field(
+        default=None,
+        description="Ghi chú riêng cho món (VD: Ít cay, không hành, để nước chấm riêng).",
+    )
+
+    @field_validator("quantity")
+    @classmethod
+    def validate_quantity(cls, value: int) -> int:
+        if value < 1 or value > MAX_PREORDER_ITEM_QUANTITY:
+            raise ValueError(
+                f"Số lượng mỗi món phải từ 1 đến {MAX_PREORDER_ITEM_QUANTITY} phần."
+            )
+        return value
+
+    @field_validator("note")
+    @classmethod
+    def validate_note(cls, value: str | None) -> str | None:
+        return _clean_item_note(value)
+
+
+class ReservationItemUpdateRequest(BaseModel):
+    """Yêu cầu cập nhật số lượng (1–20) và/hoặc ghi chú của một món trong giỏ."""
+
+    quantity: int | None = Field(
+        default=None,
+        description="Số lượng mới (1–20).",
+    )
+    note: str | None = Field(
+        default=None,
+        description="Ghi chú mới cho món (truyền chuỗi rỗng hoặc null để xóa ghi chú).",
+    )
+
+    @field_validator("quantity")
+    @classmethod
+    def validate_quantity(cls, value: int | None) -> int | None:
+        if value is None:
+            return None
+        if value < 1 or value > MAX_PREORDER_ITEM_QUANTITY:
+            raise ValueError(
+                f"Số lượng mỗi món phải từ 1 đến {MAX_PREORDER_ITEM_QUANTITY} phần."
+            )
+        return value
+
+    @field_validator("note")
+    @classmethod
+    def validate_note(cls, value: str | None) -> str | None:
+        return _clean_item_note(value)
+
+
+class ReservationItemDetail(BaseModel):
+    """Chi tiết một dòng món trong giỏ đặt trước của đơn đặt bàn."""
+
+    id: int
+    dish_id: int
+    dish_code: str | None = None
+    dish_name: str
+    dish_image_url: str | None = None
+    dish_status: str
+    dish_status_label: str
+    quantity: int
+    unit_price_locked: int
+    unit_price_formatted: str
+    line_total: int
+    line_total_formatted: str
+    note: str | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ReservationCartResponse(BaseModel):
+    """Tổng hợp giỏ món đặt trước gắn với đơn đặt bàn kèm tạm tính & cọc dự kiến."""
+
+    message: str | None = None
+    reservation_id: int
+    reservation_code: str
+    reservation_status: ReservationStatus
+    status_label: str
+    table_code: str
+    area_name: str
+    guest_count: int
+    booking_date: date
+    start_time: str
+    end_time: str
+    start_at: datetime
+    hold_expires_at: datetime | None = None
+    remaining_hold_seconds: int = 0
+    can_edit_items: bool
+    edit_locked_reason: str | None = None
+    edit_cutoff_at: datetime
+    preorder_edit_cutoff_hours: int = 2
+    max_quantity_per_dish: int = MAX_PREORDER_ITEM_QUANTITY
+    items: list[ReservationItemDetail] = Field(default_factory=list)
+    total_item_lines: int = 0
+    total_quantity: int = 0
+    subtotal_vnd: int = 0
+    subtotal_formatted: str = "0 VNĐ"
+    deposit_percent_with_food: int = 30
+    deposit_min_per_guest_vnd: int = 50_000
+    deposit_required: int = 0
+    deposit_required_formatted: str = "0 VNĐ"
+    deposit_paid: int = 0
+    deposit_difference: int = 0
+
