@@ -4,21 +4,21 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 07/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 13/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã merge toàn bộ gói Sprint 2 Dev Fullstack `US-09`..`US-14` & AI Dev `US-15`/`MC-74`/`MC-75` lên `develop`; vừa hoàn tất **`US-17`** = `5 SP`)* |
-| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giữ bàn 10p chống trùng (Concurrent Test đạt), giao diện đặt bàn, giỏ món + giá chốt, cấu hình tham số, Parser `GMT+7` & `PII Masker v1` |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1 & Sprint 2 (`US-01`..`US-15`). Mở đầu Sprint 3 với **`US-17` (`MC-27`)**: service read-only [availability_service.py](../backend/app/services/availability_service.py) (đọc `business_configs`: bước `30p`, lượt `90p`, cửa sổ `2h–30 ngày` `GMT+7`, bỏ qua giữ chỗ `pending_deposit` quá hạn, gợi ý khu vực khác / khung giờ gần nhất / ghép bàn), REST API `GET /api/v1/availability` và giao diện kiểm tra bàn trống responsive [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) (bám Figma `03_dat_ban.png`, hỗ trợ pre-fill URL `/booking?date=&time=&guests=&area_id=`) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (mở Sprint 3 & tick `[x]` `US-17`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`MC-77`** BA Test Case/20 mẫu hội thoại AI và **`MC-78`** Parser `GMT+7` + Slot-filling đặt bàn read-only `FR-05`)* |
+| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giữ bàn 10p chống trùng (`US-18`), giao diện đặt bàn (`US-19`), giỏ món + giá chốt (`US-21`/`US-22`), cấu hình tham số (`US-20`), hoàn thiện đồng bộ `MC-78` & `MC-79` lên `develop` |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1 & Sprint 2 (`US-01`..`US-15`). Trong Sprint 3 đã hoàn tất **`US-17` (`MC-27`)**, **`MC-77`**, và **`MC-78` (`WBS 1.7.5.1`)**: xây dựng [datetime_parser.py](../backend/app/ai/datetime_parser.py) (chuẩn hóa ngày giờ tiếng Việt `GMT+7` & kiểm tra biên `2h–30 ngày`, bước `30p`, `10:00–22:00`), [booking_assistant.py](../backend/app/ai/booking_assistant.py) (slot-filling 1 thông tin/lượt, gọi read-only `check_table_availability`, sinh `/booking?...`), tích hợp vào [chat_router.py](../backend/app/api/v1/chat_router.py) và phủ test tại [test_datetime_parser_and_booking_assistant.py](../backend/tests/ai/test_datetime_parser_and_booking_assistant.py) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `1.7.5.1` `MC-78`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Mở PR `MC-27` (`US-17`) vào `develop`, sau đó triển khai **`US-18` (Giữ chỗ tạm 10p chống trùng bàn + Concurrent Test + Job hết hạn)**, **`US-19` (Hoàn thiện giao diện đặt bàn & đồng hồ đếm ngược)**, **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
-   - `[AI]` Import trực tiếp read-only `check_table_availability` từ `app.services.availability_service` cho `booking_assistant.py` (`1.7.5.1`) cùng `datetime_parser.py`, `pii_masker.py`, `guardrails.py`.
-   - `[PM/BA]` Chốt tham số `US-20`, test case đặt bàn/đồng thời và chuẩn bị nghiệm thu mốc `M3`.
+   - `[AI]` Push nhánh `MC-78` (và `MC-79`) lên GitHub, mở PR vào `develop` (lưu ý rà soát ghép `chat_router.py` giữa `MC-78` và `MC-79` khi merge lần lượt vào `develop`).
+   - `[FS]` Tiếp tục **`US-18` (Giữ chỗ tạm 10p chống trùng bàn + Concurrent Test + Job hết hạn)**, **`US-19` (Hoàn thiện giao diện đặt bàn & đồng hồ đếm ngược)**, **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
+   - `[PM/BA]` Hoàn thiện `US-20` (`MC-30`) và nghiệm thu mốc `M3`.
 
 ---
 
@@ -41,6 +41,24 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-13 13:14 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-78-datetime-parser-and-booking-assistant` | Jira: `MC-78`
+- **Mục tiêu phiên:** Triển khai **`MC-78` (`WBS 1.7.5.1`)**: Xây dựng Parser thời gian tiếng Việt chuẩn hóa `GMT+7` và trợ lý Slot-filling đặt bàn qua chat gọi read-only `FR-05` (`check_table_availability`), sinh link `/booking?...` khớp `BookingPage.tsx`.
+- **Đã hoàn thành:**
+  - Tạo [datetime_parser.py](../backend/app/ai/datetime_parser.py) (`parse_vietnamese_datetime`, `validate_booking_datetime`, `format_vietnamese_date`, `ParsedDateTimeResult`): hỗ trợ `DD/MM(/YYYY)`, `YYYY-MM-DD`, `"ngày DD tháng MM"`, ngày tương đối (`hôm nay`, `ngày mai`, `tối mai`, `chiều mốt`, `ngày kia`, `hôm qua`), thứ trong tuần (`thứ Sáu`, `Chủ nhật tuần này`, `thu 6`), `cuối tuần này` mơ hồ (`DLG-07`), giờ `HH:MM`, `HhMM`, `H giờ rưỡi`, `H giờ kém` theo `GMT+7`; chống bắt nhầm `"chuyển sang"`, `"tối đa"`, `"đặt trước 2 giờ"`; kiểm tra đầy đủ bước `30p`, lượt `90p` trong `10:00–22:00` và cửa sổ `2h–30 ngày`.
+  - Tạo [booking_assistant.py](../backend/app/ai/booking_assistant.py) (`BookingAssistant`, `BookingSlots`, `BookingAssistantResult`, `build_booking_prefill_url`, `extract_guest_count`, `extract_area_preference`, `is_booking_intent`): hỏi tối đa `1` slot/lượt (`guests` → `date` → `time`), gọi read-only `check_table_availability(...)` & `load_booking_rules(...)` (`FR-05`), trả `booking_prefill_url` (`/booking?date=...&time=...&guests=...[&area_id=...]`), xử lý đủ các tình huống `alternative_areas`, `nearby_time_slots`, `combinable_table_hint` (`guests=16` không tạo link sai), khách vãng lai chưa đăng nhập (`DLG-13`) và không bao giờ tự báo `"đã đặt bàn thành công"`.
+  - Cập nhật [__init__.py](../backend/app/ai/__init__.py) và tích hợp vào `POST /api/v1/chat/messages` tại [chat_router.py](../backend/app/api/v1/chat_router.py) (lưu `booking_slots` vào `chat_sessions.context_json`, không chặn nhầm câu hỏi FAQ/thực đơn).
+  - Viết bộ `27` kiểm thử tự động tại [test_datetime_parser_and_booking_assistant.py](../backend/tests/ai/test_datetime_parser_and_booking_assistant.py) (phủ `>= 20` mẫu BA `DLG-01`..`DLG-19`, chứng minh read-only không ghi `reservations`, E2E API multi-turn) và tick `[x]` task `1.7.5.1` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dùng read-only `check_table_availability(...)` làm nguồn sự thật duy nhất cho quy tắc `business_configs`, không nhân bản logic tra cứu bàn ở tầng AI (`Zero File-Overlap`).
+  - Format `booking_prefill_url` giữ nguyên `time=HH:MM` khớp 100% `BOOKING_AI_DIALOGUES_SPRINT3.md`, `SYSTEM_SPEC.md` và `BookingPage.tsx`.
+- **Vấn đề / Blocker:**
+  - Không có blocker; nhánh tách độc lập từ `develop` (`6589127`).
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v` (`tests/`): **`82/82 passed`** (`45` test AI gồm `27` test `MC-78` mới + `37` test Core).
+- **Bước tiếp theo:**
+  1. AI Dev push `feature/MC-78-datetime-parser-and-booking-assistant` lên GitHub và mở PR vào `develop`.
+  2. Chuẩn bị nghiệm thu mốc `M3` (`Tag v0.1`).
 
 ### [2026-12-07 12:38 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-27-us-17-kiểm-tra-ban-trống` | Jira: `MC-27`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-27` lên `origin/develop` (`04b0bfa`, gồm toàn bộ gói Sprint 2 của Dev Fullstack & AI Dev) và triển khai trọn vẹn **`[US-17]` Kiểm tra bàn trống** (`FR-05`, `WBS 1.7.3.1`, Sprint 3, `5 SP`: trả về bàn phù hợp sức chứa không trùng khung giờ, bước `30p`, lượt `90p`, đặt trước `2h–30 ngày` `GMT+7`, hết bàn gợi ý khung giờ hoặc khu vực gần nhất).

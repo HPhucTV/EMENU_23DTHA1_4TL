@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.ai.booking_assistant import BookingAssistant
 from app.ai.ollama_client import OllamaClient, OllamaError
 from app.ai.prompts import (
     build_chat_messages,
@@ -48,6 +49,11 @@ def get_ollama_client() -> OllamaClient:
 def get_rag_retriever() -> RagRetriever:
     """Dependency cung cấp RagRetriever truy xuất PostgreSQL realtime."""
     return RagRetriever()
+
+
+def get_booking_assistant() -> BookingAssistant:
+    """Dependency cung cấp BookingAssistant slot-filling & tra cứu bàn trống read-only FR-05."""
+    return BookingAssistant()
 
 
 def _mask_basic_pii(text: str) -> str:
@@ -190,8 +196,11 @@ async def send_chat_message(
     db: Session = Depends(get_db),
     client: OllamaClient = Depends(get_ollama_client),
     retriever: RagRetriever = Depends(get_rag_retriever),
+    booking_assistant: BookingAssistant = Depends(get_booking_assistant),
 ) -> ChatMessageResponse | JSONResponse:
-    """Truy xuất RAG realtime từ PostgreSQL, gọi Ollama (có fallback an toàn) và lưu log chat."""
+    """Truy xuất RAG realtime từ PostgreSQL, slot-filling đặt bàn FR-05, gọi Ollama và lưu log chat."""
+    started = perf_counter()
+
     if payload.session_id is not None:
         session = db.get(ChatSession, payload.session_id)
         if session is None:
@@ -210,7 +219,66 @@ async def send_chat_message(
         db.add(session)
         db.flush()
 
-    masked_user_text = _mask_basic_pii(payload.message.strip())
+    raw_user_text = payload.message.strip()
+    masked_user_text = _mask_basic_pii(raw_user_text)
+
+    # Kiểm tra & xử lý luồng đặt bàn qua chat (`FR-14`, gọi read-only `FR-05`)
+    booking_result = booking_assistant.handle_turn(
+        db,
+        masked_user_text,
+        session_context=session.context_json,
+        is_authenticated=(session.user_id is not None),
+        pii_was_masked=(masked_user_text != raw_user_text),
+    )
+    if booking_result.handled:
+        session.context_json = {
+            **(session.context_json or {}),
+            "booking_slots": booking_result.slots.to_dict(),
+        }
+        latency_ms = int(round((perf_counter() - started) * 1000.0))
+        used_model = "booking-assistant-v1"
+        suggested_actions = list(booking_result.suggested_actions)
+
+        user_msg = ChatMessage(
+            session_id=session.id,
+            sender="user",
+            masked_content=masked_user_text,
+            is_fallback=False,
+        )
+        assistant_msg = ChatMessage(
+            session_id=session.id,
+            sender="assistant",
+            masked_content=booking_result.reply,
+            response_meta_json={
+                "dish_cards": [],
+                "knowledge_sources": [],
+                "booking_prefill_url": booking_result.booking_prefill_url,
+                "booking_status": booking_result.status,
+                "booking_slots": booking_result.slots.to_dict(),
+                "suggested_actions": suggested_actions,
+                "model": used_model,
+            },
+            is_fallback=False,
+            latency_ms=latency_ms,
+        )
+        db.add_all([user_msg, assistant_msg])
+        db.commit()
+        db.refresh(assistant_msg)
+
+        return ChatMessageResponse(
+            session_id=session.id,
+            message_id=assistant_msg.id,
+            reply=booking_result.reply,
+            is_ai_assistant=True,
+            is_fallback=False,
+            dish_cards=[],
+            knowledge_sources=[],
+            booking_prefill_url=booking_result.booking_prefill_url,
+            suggested_actions=suggested_actions,
+            model=used_model,
+            latency_ms=latency_ms,
+            timestamp=now_gmt7(),
+        )
 
     # Nạp tối đa 6 tin nhắn gần nhất trong phiên trước khi thêm lượt mới
     previous_rows = list(
@@ -246,7 +314,6 @@ async def send_chat_message(
         history=history,
     )
 
-    started = perf_counter()
     is_fallback = False
     used_model = client.settings.ollama_model
     try:
