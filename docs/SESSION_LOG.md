@@ -8,17 +8,18 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **100% khối lượng Dev Fullstack Sprint 3**: **`US-17`** `MC-27`, **`US-18`** `MC-28`, **`US-19`** `MC-29`, **`US-21`** `MC-31`, **`US-22`** `MC-32` — `26/26 SP`, cùng **`MC-77`** BA và toàn bộ AI Dev Sprint 3 **`MC-78`** & **`MC-79`**)* |
-| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện cấu hình tham số nghiệp vụ (`US-20` — `MC-30`), merge các PR Sprint 3 lên `develop`, nghiệm thu mốc `M3` và bước sang Sprint 4 (`US-23`..`US-28`) |
-| **Tiến độ mã nguồn** | Hoàn tất trọn luồng Sprint 3 end-to-end (Đặt bàn chống trùng 10p `FR-05` → Giỏ món đặt trước `FR-06` → Chốt món, giá chốt `unit_price_locked`, tính cọc & chính sách hủy `US-22`): [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx), [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx), [BookingConfirmPage.tsx](../frontend/src/pages/BookingConfirmPage.tsx), [reservations_router.py](../backend/app/api/v1/reservations_router.py), [reservation_service.py](../backend/app/services/reservation_service.py) và toàn bộ AI `MC-78`/`MC-79` |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-17`, `US-18`, `US-19`, `US-21`, `US-22`, `MC-78`, `MC-79`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **100% khối lượng Sprint 3 (`29/29 SP`)**: `US-17`..`US-22` gồm **`US-20` / `MC-30` PR `#52`**, **`MC-77`** BA, **`MC-78`/`MC-79`** AI Dev và hồ sơ PM **`MC-76`** nghiệm thu Mốc `M3`)* |
+| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Merge PR `#52` (`MC-30`) & PR `MC-76` vào `develop`, merge Release PR `develop → main`, gắn tag `v0.1` và bước sang **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc VNPay Sandbox `US-24/25`, Hủy/Hoàn cọc `US-26` & Staging `US-28`)** |
+| **Tiến độ mã nguồn** | Hoàn tất trọn luồng Sprint 3 end-to-end (Đặt bàn chống trùng 10p `FR-05` → Giỏ món đặt trước `FR-06` → Chốt món & tính cọc `US-22` → Cấu hình tham số động `/ops/settings` `US-20` [configs_router.py](../backend/app/api/v1/configs_router.py), [config_service.py](../backend/app/services/config_service.py), [BusinessConfigPage.tsx](../frontend/src/pages/BusinessConfigPage.tsx)): `155` pytest passed + `37/37` vitest passed (`11/11` file) |
+| **Hồ sơ & Tài liệu** | Đã bổ sung [MILESTONE_M3_EVM_REPORT.md](MILESTONE_M3_EVM_REPORT.md) (`Burndown S3`, `EVM Ngày 28: SPI=1,000 / CPI=0,951`, kiểm tra `M3` & **VNPay Sandbox**), [MS_PROJECT_PROGRESS_M3.xml](MS_PROJECT_PROGRESS_M3.xml), cập nhật [RISK_REGISTER.md](RISK_REGISTER.md) (`v1.1`), [PAYMENT_EMAIL_SMS_RESEARCH.md](PAYMENT_EMAIL_SMS_RESEARCH.md), [ROADMAP.md](ROADMAP.md) & [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Commit, push nhánh `MC-32-us-22-chốt-mon-gia-chốt-tinh-tiền-cọc` và mở PR vào `develop` (sau hoặc cùng `MC-31`), chuẩn bị sang Sprint 4 (`US-23` xem trạng thái bàn, `US-24`/`US-25` đặt cọc Sandbox HMAC idempotent, `US-26` hủy & hoàn cọc).
-   - `[AI]` Chuẩn bị sang Sprint 4 (`US-29`/`US-30`, `docker-compose.ollama.yml`, `/feedback`).
-   - `[PM/BA]` Hoàn thiện `US-20` (`MC-30`), gắn `Tag v0.1` và nghiệm thu mốc `M3`.
+   - `[PM]` Review & Merge **PR `#52` (`MC-30`)** + **PR `MC-76`** vào `develop`, tạo Release PR `develop → main` và gắn annotated tag **`v0.1`** cho mốc `M3` (`git tag -a v0.1 ...`).
+   - `[FS]` Đầu Sprint 4: cấu hình biến `PAYMENT_PROVIDER=vnpay`, `VNPAY_*`, `EMAIL_*` trong `backend/.env.example` / `config.py`, nạp secret **VNPay Sandbox** lên Staging (đã đăng ký xong ở `M3`), mở HTTPS IPN và triển khai `US-23`..`US-28`.
+   - `[AI]` Triển khai Sprint 4 (`US-29`/`US-30`, đóng gói `docker-compose.ollama.yml` Staging, `/feedback`).
+   - *(Cảnh báo EVM)* `CPI` cuối Sprint 3 đạt **`0,951`** (`>= 0,90`), cần kiểm soát chặt giờ debug tích hợp VNPay Sandbox & cold-start Free Tier trong Sprint 4 để không tụt dưới `0,90`.
 
 ---
 
@@ -41,6 +42,28 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-13 19:05 GMT+7] — Antigravity AI + PM/SM (Trần Hoàng Phúc) | Nhánh: `feature/MC-30-...` & `docs/MC-76-...` | Jira: `MC-30`, `MC-76`
+- **Mục tiêu phiên:** Hoàn thiện 2 hạng mục PM chốt Sprint 3 & Mốc `M3` (`Tag v0.1`) tách biệt hoàn toàn theo nguyên tắc Zero File-Overlap: (1) Triển khai trọn vẹn **`[US-20]` Cấu hình tham số nghiệp vụ động (`MC-30`)** trên `backend/` & `frontend/`; (2) Lập hồ sơ **`MC-76` (`WBS 1.7.1.1–1.7.1.3`)** gồm Burndown Sprint 3, EVM Ngày 28, tệp tiến độ MS Project `M3`, kiểm tra điều kiện `M3`, rà soát Sổ rủi ro `v1.1` và biên bản sẵn sàng **VNPay Sandbox**.
+- **Đã hoàn thành:**
+  - **PR #52 (`MC-30` — `[US-20]` Cấu hình tham số nghiệp vụ động):**
+    - Back-end: thêm [config_schemas.py](../backend/app/schemas/config_schemas.py), [config_service.py](../backend/app/services/config_service.py), [configs_router.py](../backend/app/api/v1/configs_router.py), gắn vào [router.py](../backend/app/api/v1/router.py) (19 tham số chuẩn `US20_BUSINESS_CONFIG_CONFIRMATION.md`, giữ nguyên `seed_core.py` 15 khóa). Hỗ trợ `GET /api/v1/configs/public`, `GET/PUT /api/v1/configs`, `POST /api/v1/configs/reset-defaults`, `GET /api/v1/configs/audit-logs`; ép `require_manager` (`403` + log `rbac_access_denied`), validate miền & chéo, ghi audit log `old_value`/`new_value`, chứng minh bất biến không hồi tố (*non-retroactive*) cho đơn đặt cũ.
+    - Front-end: thêm [configs.ts](../frontend/src/types/configs.ts), [configsApi.ts](../frontend/src/services/configsApi.ts), [BusinessConfigPage.tsx](../frontend/src/pages/BusinessConfigPage.tsx) gắn `/ops/settings` trong [App.tsx](../frontend/src/App.tsx) (cảnh báo không hồi tố, 4 nhóm cấu hình, validate chéo, khôi phục mặc định SRS 2 bước & bảng lịch sử `GMT+7`).
+  - **PR `MC-76` (Hồ sơ QLDA Mốc `M3` — `docs/`):**
+    - Tạo [MILESTONE_M3_EVM_REPORT.md](MILESTONE_M3_EVM_REPORT.md): tổng hợp Velocity/Burndown Sprint 3 (`29/29 SP` sau PR `#52`, lũy kế `86/202 SP = 42,57%`), EVM Ngày 28 theo bộ số Free Tier `0đ` (`BAC = 62,00 Tr`, `I₀ = 68,20 Tr`, `PV = EV = 31,00 Tr`, `AC = 32,60 Tr`, **`SPI = 1,000`**, **`CPI = 0,951`**, `EAC = 65,20 Tr ≤ 68,20 Tr`), checklist 10 tiêu chí `M3`, biên bản **VNPay Sandbox** đã đăng ký sẵn sàng S4 và hướng dẫn gắn `tag v0.1`.
+    - Sinh [MS_PROJECT_PROGRESS_M3.xml](MS_PROJECT_PROGRESS_M3.xml) từ `MS_PROJECT_BASELINE_M2.xml` (`CurrentDate`/`StatusDate = 13/12/2026`, `UID 2..77` = `100%`, tổng dự án = `50%`).
+    - Cập nhật [RISK_REGISTER.md](RISK_REGISTER.md) (`v1.1`), [PAYMENT_EMAIL_SMS_RESEARCH.md](PAYMENT_EMAIL_SMS_RESEARCH.md), [US20_BUSINESS_CONFIG_CONFIRMATION.md](testcases/US20_BUSINESS_CONFIG_CONFIRMATION.md), [ROADMAP.md](ROADMAP.md) và [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:**
+  - Tách riêng 2 PR (`MC-30` chạm `backend/`+`frontend/` và `MC-76` chạm `docs/`) từ `origin/develop` (`ef1c1ab`) để merge độc lập không xung đột và giữ nguyên `seed_core.py` (`15` khóa) tương thích `test_seed_core_us16.py`.
+  - Đồng bộ EVM cuối Sprint 3 theo bộ số Free Tier `0đ` (`BAC = 62,00 Tr`, dự phòng `6,20 Tr`, `I₀ = 68,20 Tr`) khớp Báo cáo QLDA 40 trang.
+- **Vấn đề / Blocker:** Không có; chờ merge 2 PR vào `develop` → Release PR `develop → main` → gắn `tag v0.1`.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v` (`MC-30`): **`155 passed, 1 skipped`** (gồm `5/5` test mới trong [test_business_configs.py](../backend/tests/core/test_business_configs.py); `1` test PG16 chạy trên CI).
+  - Front-end (`MC-30`): `npm.cmd test` (`vitest run`) **`37/37 passed`** (`11/11` file gồm [BusinessConfigPage.test.tsx](../frontend/src/test/BusinessConfigPage.test.tsx)); `npm.cmd run build` (`tsc -b && vite build`) **thành công (`0` lỗi)**.
+  - XML `MC-76`: `ET.parse("docs/MS_PROJECT_PROGRESS_M3.xml")` → **PASS** (`76` task `UID 2..77` đạt `100%`, gốc `50%`, `UID 78..164` = `0%`, sạch namespace).
+- **Bước tiếp theo:**
+  1. Review & Approve **PR `#52` (`MC-30`)** + **PR `MC-76`** khi CI xanh, merge vào `develop`.
+  2. Mở & merge Release PR `develop → main`, sau đó chạy `git tag -a v0.1 ...` & `git push origin v0.1` để chính thức đóng Mốc `M3` và mở **Sprint 4 (`14/12 – 20/12/2026`)**.
 
 ### [2026-12-13 14:52 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-32-us-22-chốt-mon-gia-chốt-tinh-tiền-cọc` | Jira: `MC-32`
 - **Mục tiêu phiên:** Triển khai **`[US-22]` Chốt món, giá chốt, tính tiền cọc** (`FR-06`, `WBS 1.7.4.1, 1.7.4.2`, Sprint 3, `3 SP`: lưu giá chốt `unit_price_locked` tại thời điểm xác nhận, tính tổng & tiền cọc theo cấu hình, cho phép không đặt món vẫn tạo đơn cọc theo quy tắc đầu khách, và hiển thị đầy đủ chính sách hủy trước khi cọc) — hoàn tất **100% khối lượng Dev Fullstack Sprint 3 (`26/26 SP`)**.
