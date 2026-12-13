@@ -104,6 +104,9 @@ class ChatMessageResponse(BaseModel):
     reply: str
     is_ai_assistant: bool = True
     is_fallback: bool = False
+    pii_masked: bool = False
+    guardrail_status: Literal["passed", "warned", "blocked"] = "passed"
+    guardrail_category: str | None = None
     dish_cards: list[DishCard] = Field(default_factory=list)
     knowledge_sources: list[KnowledgeSourceItem] = Field(default_factory=list)
     booking_prefill_url: str | None = None

@@ -8,16 +8,16 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`US-18`** (`MC-28` — giữ bàn 10p chống trùng, Concurrent Test & job hết hạn), **`MC-77`** BA Test Case và **`MC-78`** Parser `GMT+7` + Slot-filling đặt bàn read-only `FR-05`)* |
-| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giao diện đặt bàn nâng cao (`US-19`), giỏ món + giá chốt (`US-21`/`US-22`), cấu hình tham số (`US-20`), và `MC-79` (`pii_masker.py` v1 & `guardrails.py`) |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1 & Sprint 2 (`US-01`..`US-15`). Trong Sprint 3 đã hoàn tất **`US-17` (`MC-27`)**, **`MC-77`**, **`MC-78` (`WBS 1.7.5.1`)**, và **`US-18` (`MC-28`, `WBS 1.7.3.2`)**: xây dựng [reservation_schemas.py](../backend/app/schemas/reservation_schemas.py), [reservation_service.py](../backend/app/services/reservation_service.py) (khóa bàn trong transaction `SELECT ... FOR UPDATE` + bắt `ex_reservations_no_overlapping_table_slot`, tự giải phóng đơn quá hạn), [reservations_router.py](../backend/app/api/v1/reservations_router.py), [scheduler.py](../backend/app/core/scheduler.py) (APScheduler quét hết hạn định kỳ gắn vào `lifespan` của [main.py](../backend/app/main.py)), tích hợp giữ bàn & đồng hồ đếm ngược 10p trên [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx), và bộ Concurrent Test tại [test_reservation_hold.py](../backend/tests/core/test_reservation_hold.py) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-18` `MC-28`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`US-18`** (`MC-28` — giữ bàn 10p chống trùng, Concurrent Test & job hết hạn), **`MC-77`** BA Test Case và toàn bộ hạng mục AI Dev Sprint 3: **`MC-78`** Parser `GMT+7` + Slot-filling `FR-05` & **`MC-79`** `PII Masker v1` + `Guardrails`)* |
+| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giao diện đặt bàn nâng cao (`US-19`), giỏ món + giá chốt (`US-21`/`US-22`), cấu hình tham số (`US-20`), và nghiệm thu mốc `M3` |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1, Sprint 2 (`US-01`..`US-15`), toàn bộ AI Dev Sprint 3 (`MC-78` [datetime_parser.py](../backend/app/ai/datetime_parser.py), [booking_assistant.py](../backend/app/ai/booking_assistant.py) + `MC-79` [pii_masker.py](../backend/app/ai/pii_masker.py), [guardrails.py](../backend/app/ai/guardrails.py) hợp nhất tại [chat_router.py](../backend/app/api/v1/chat_router.py), kèm [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt)) và Dev Fullstack **`US-17` (`MC-27`)**, **`US-18` (`MC-28`, `WBS 1.7.3.2`)**: [reservation_schemas.py](../backend/app/schemas/reservation_schemas.py), [reservation_service.py](../backend/app/services/reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py), [scheduler.py](../backend/app/core/scheduler.py), [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) và Concurrent Test tại [test_reservation_hold.py](../backend/tests/core/test_reservation_hold.py) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-17`, `US-18`, `MC-78`, `MC-79`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Commit, push nhánh `MC-28-us-18-giữ-chỗ-tạm-thời-chống-trung-ban` và mở PR vào `develop` (CI sẽ chạy luôn test đồng thời 10 luồng + `btree_gist` trên PostgreSQL 16); sau đó tiếp tục **`US-19` (Giao diện đặt bàn)** và **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
-   - `[AI]` Hoàn thiện `MC-79` (`pii_masker.py` v1 & `guardrails.py`).
+   - `[FS]` Merge PR #48 (`MC-28` — `US-18`) vào `develop`; tiếp tục **`US-19` (Giao diện đặt bàn)** và **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
+   - `[AI]` Chuẩn bị sang Sprint 4 (`US-29`/`US-30`, `docker-compose.ollama.yml`, `/feedback`).
    - `[PM/BA]` Hoàn thiện `US-20` (`MC-30`) và nghiệm thu mốc `M3`.
 
 ---
@@ -63,6 +63,23 @@
 - **Bước tiếp theo:**
   1. Commit, push nhánh `MC-28-us-18-giữ-chỗ-tạm-thời-chống-trung-ban` và mở PR `[MC-28] [US-18] Giữ chỗ tạm thời 10p, chống trùng bàn & tự động hết hạn (FR-05)` vào `develop`.
   2. Triển khai **`US-19` (Hoàn thiện giao diện đặt bàn)** và **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
+
+### [2026-12-13 13:26 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `MC-79-ai-xay-dựng-pii-masker-v-1-che-ten-sdt-email-bộ-lọc-ngoai-phạm-vi-y-tế` | Jira: `MC-79`
+- **Mục tiêu phiên:** Hợp nhất trọn vẹn **`MC-79` (`WBS 1.7.5.2`: `PIIMasker` v1 & `ChatGuardrails`)** lên trên `origin/develop` (đã có `MC-78`) và bổ sung hướng dẫn chạy Ollama chi tiết để sẵn sàng push & mở PR không xung đột.
+- **Đã hoàn thành:**
+  - Tạo tài liệu hướng dẫn tiếng Việt [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt) (cài đặt, `ollama serve` / `OLLAMA_HOST=0.0.0.0:11434` cho Docker, tải `gemma3:4b` & `llama3.1:8b`, cấu hình `.env`, migrate/seed `seed_core` & `seed_ai`, test `/api/v1/chat/*` trên Swagger `/docs` và xử lý lỗi Windows/Docker).
+  - Xây dựng [pii_masker.py](../backend/app/ai/pii_masker.py) (che Email, SĐT `0x`/`+84`/`84`, Họ tên tiếng Việt qua `known_names`, cụm dẫn tên và họ tên Title Case có loại trừ địa danh/món ăn, hỗ trợ `preserve_hotlines`) và [guardrails.py](../backend/app/ai/guardrails.py) (chặn prompt injection, phát hiện/cảnh báo y tế-dị ứng, chặn dịch vụ & chủ đề ngoài phạm vi, hậu kiểm đầu ra LLM `enforce_output`, `SlidingWindowRateLimiter`).
+  - Hợp nhất sạch `PIIMasker` + `ChatGuardrails` + `BookingAssistant` (`MC-78`) trong [chat_router.py](../backend/app/api/v1/chat_router.py), [__init__.py](../backend/app/ai/__init__.py), [prompts.py](../backend/app/ai/prompts.py) và [schemas.py](../backend/app/ai/schemas.py) (thứ tự: `PIIMasker` → `evaluate_input` → `BookingAssistant` → RAG + Ollama → `enforce_output`).
+  - Viết và chạy thông suốt `56` test cases trong [test_pii_masker_and_guardrails.py](../backend/tests/ai/test_pii_masker_and_guardrails.py) cùng toàn bộ suite; tick `[x]` `1.7.5.2` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Chạy `enforce_output` cho cả phản hồi từ `BookingAssistant` (`DLG-19` đặt bàn kèm dị ứng/bệnh lý tự động gắn disclaimer y tế trong khi vẫn giữ `booking_prefill_url` `/booking?...`).
+- **Vấn đề / Blocker:**
+  - Không có blocker; nhánh đã đồng bộ sạch theo `origin/develop` (`84f88c2`).
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v` (`tests/`): **`138/138 passed`** (`101` test AI gồm `MC-78` + `MC-79` + `37` test Core).
+- **Bước tiếp theo:**
+  1. AI Dev chạy `git push origin MC-79-ai-xay-dựng-pii-masker-v-1-che-ten-sdt-email-bộ-lọc-ngoai-phạm-vi-y-tế` và mở PR vào `develop`.
+  2. Nghiệm thu Sprint 3 (`M3`) & bước sang Sprint 4 (`US-29`/`US-30`, `docker-compose.ollama.yml`).
 
 ### [2026-12-13 13:14 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-78-datetime-parser-and-booking-assistant` | Jira: `MC-78`
 - **Mục tiêu phiên:** Triển khai **`MC-78` (`WBS 1.7.5.1`)**: Xây dựng Parser thời gian tiếng Việt chuẩn hóa `GMT+7` và trợ lý Slot-filling đặt bàn qua chat gọi read-only `FR-05` (`check_table_availability`), sinh link `/booking?...` khớp `BookingPage.tsx`.
