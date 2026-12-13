@@ -103,6 +103,6 @@ Khớp 100% với `backend/scripts/seed_core.py` (`US-16`):
 | Vai trò | Họ và tên | Nội dung xác nhận | Trạng thái |
 | :--- | :--- | :--- | :---: |
 | **PO/BA** | Võ Đăng Khoa | Soạn thảo, đối chiếu SRS & dữ liệu Nhà hàng Ẩm thực Vườn Phố | Đã chốt (`MC-77`) |
-| **PM/SM** | Trần Hoàng Phúc | Tiếp nhận triển khai giao diện/API cấu hình `US-20` (`MC-30`) | Chờ xác nhận |
+| **PM/SM** | Trần Hoàng Phúc | Đã triển khai API/UI `/ops/settings`, RBAC, audit log & kiểm thử tự động `US-20` (`PR #52`) | Đã hoàn tất (`MC-30`) |
 | **Dev Fullstack** | Nguyễn Văn Tiến | Áp dụng quy tắc giữ chỗ, giỏ món, giá chốt, tính cọc (`US-18..22`) | Đã đồng bộ `seed_core.py` |
 | **AI Dev** | Nguyễn Đoàn Trường Vũ | Áp dụng `opening_hour/closing_hour`, `2h–30d`, `GMT+7` trong Parser & Slot-filling | Tiếp nhận (`MC-78`) |

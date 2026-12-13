@@ -238,8 +238,8 @@ SMS_SENDER=
 ### 5.3 Checklist hành động đầu Sprint 1 (cho PM/SM `MC-70` & Dev Fullstack)
 
 - [x] **PM/SM (`MC-70`):** Ký chốt lựa chọn **VNPay Sandbox** (chính) + **MoMo Sandbox** (dự phòng), **Brevo + Mailpit** (Email), và **SpeedSMS/eSMS gói ≤ 200k** (SMS) ngay đầu Sprint 1 *(đã phê duyệt ngày 26/11/2026)*.
-- [ ] **Dev Fullstack:** Đăng ký tài khoản **VNPay Sandbox** tại `https://sandbox.vnpayment.vn/devreg/` và lưu `TMN_CODE` + `HASH_SECRET` vào kênh bảo mật nhóm (không commit lên GitHub).
-- [ ] **Dev Fullstack:** Đăng ký tài khoản **Brevo Free** và tài khoản thử nghiệm **SpeedSMS / eSMS** trước Sprint 4 (`WBS 1.9.3.3`).
+- [x] **Dev Fullstack + PM/SM (`MC-76`):** Đã đăng ký tài khoản **VNPay Sandbox** tại `https://sandbox.vnpayment.vn/devreg/` và lưu `VNPAY_TMN_CODE` + `VNPAY_HASH_SECRET` vào kênh bảo mật nội bộ nhóm *(cập nhật kiểm tra Mốc `M3`: `13/12/2026`)*.
+- [ ] **Dev Fullstack:** Đăng ký tài khoản **Brevo Free** và tài khoản thử nghiệm **SpeedSMS / eSMS** trước khi kích hoạt gửi thông báo Staging ở Sprint 4 (`WBS 1.9.3.3`).
 - [ ] **Dev Fullstack + PM/SM:** Đảm bảo URL Staging có HTTPS (Sprint 4) để VNPay Sandbox gọi được `VNPAY_IPN_URL` công khai (dùng Ngrok/Cloudflare Tunnel khi kiểm thử ở Local).
 
 ---
@@ -251,3 +251,11 @@ SMS_SENDER=
 | Người khảo sát – Lập trình viên Fullstack (`Dev Fullstack`) | Nguyễn Văn Tiến | Đề xuất phương án | `25/11/2026` |
 | Chủ sản phẩm / Phân tích nghiệp vụ (`PO/BA`) | Võ Đăng Khoa | Đồng thuận nghiệp vụ `FR-07`, `FR-09`, `FR-10` | `26/11/2026` |
 | Quản lý dự án / Scrum Master (`PM/SM`) | Trần Hoàng Phúc | **Đã phê duyệt** chốt **VNPay Sandbox** (chính) + **MoMo Sandbox** (dự phòng), **Brevo + Mailpit** (Email), **SpeedSMS/eSMS gói <= 200.000 VNĐ** (`SMS_ENABLED`) tại **`MC-70`** | `26/11/2026` |
+
+---
+
+## 7. Kiểm tra Sẵn sàng Payment Sandbox tại Mốc `M3` (`13/12/2026` — `MC-76`)
+
+- **Xác nhận tài khoản VNPay Sandbox:** Đã hoàn tất đăng ký tài khoản developer VNPay Sandbox (`VNPAY_TMN_CODE` và `VNPAY_HASH_SECRET` đã được lưu trữ bảo mật nội bộ, tuyệt đối không commit lên GitHub).
+- **Kịch bản sẵn sàng Sprint 4 (`US-24`, `US-25`):** Đủ thông số thẻ test NCB (`9704198526191432193`), thuật toán `HMAC-SHA512`, 4 kịch bản IPN (`RspCode=97/02/00` & late callback `need_refund`) và tham số tiền cọc động đã cấu hình sẵn tại `US-20` (`MC-30`).
+- **Hành động chuyển giao đầu Sprint 4:** Dev Fullstack bổ sung biến `PAYMENT_PROVIDER`, `VNPAY_*`, `EMAIL_*` vào `backend/.env.example` / `backend/app/core/config.py` và mở HTTPS public URL (`Staging` / Ngrok / Cloudflare Tunnel) cho `VNPAY_IPN_URL`.
