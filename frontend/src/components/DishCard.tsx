@@ -6,6 +6,8 @@ import type { PublicDishItem } from '../types/menu';
 interface DishCardProps {
   dish: PublicDishItem;
   quantity: number;
+  maxQuantity?: number;
+  editLocked?: boolean;
   onAdd: (dish: PublicDishItem) => void;
   onDecrease: (dishId: number) => void;
   onViewDetail: (dish: PublicDishItem) => void;
@@ -14,6 +16,8 @@ interface DishCardProps {
 export function DishCard({
   dish,
   quantity,
+  maxQuantity = 20,
+  editLocked = false,
   onAdd,
   onDecrease,
   onViewDetail,
@@ -146,6 +150,10 @@ export function DishCard({
             >
               Tạm hết
             </button>
+          ) : editLocked ? (
+            <span className="inline-flex items-center rounded-lg border border-stone-200 bg-stone-100 px-3 py-2 text-xs font-medium text-stone-500">
+              {quantity > 0 ? `Đã chọn ×${quantity}` : 'Đã khóa sửa món'}
+            </span>
           ) : quantity > 0 ? (
             <div
               className="inline-flex items-center gap-2 rounded-lg bg-brand-soft px-2 py-1 text-sm font-semibold text-brand"
@@ -163,7 +171,7 @@ export function DishCard({
               <button
                 type="button"
                 onClick={() => onAdd(dish)}
-                disabled={quantity >= 20}
+                disabled={quantity >= maxQuantity}
                 className="flex h-7 w-7 items-center justify-center rounded-md transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
                 aria-label={`Tăng số lượng ${dish.name}`}
               >

@@ -75,3 +75,65 @@ export interface ReservationConflictPayload {
   alternative_tables: AvailableTableItem[];
   suggestions: AvailabilitySuggestions | null;
 }
+
+export interface ReservationItemAddPayload {
+  dish_id: number;
+  quantity: number;
+  note?: string | null;
+}
+
+export interface ReservationItemUpdatePayload {
+  quantity?: number;
+  note?: string | null;
+}
+
+export interface ReservationItemDetail {
+  id: number;
+  dish_id: number;
+  dish_code: string | null;
+  dish_name: string;
+  dish_image_url: string | null;
+  dish_status: string;
+  dish_status_label: string;
+  quantity: number;
+  unit_price_locked: number;
+  unit_price_formatted: string;
+  line_total: number;
+  line_total_formatted: string;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ReservationCartResponse {
+  message: string | null;
+  reservation_id: number;
+  reservation_code: string;
+  reservation_status: ReservationStatus;
+  status_label: string;
+  table_code: string;
+  area_name: string;
+  guest_count: number;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  start_at: string;
+  hold_expires_at: string | null;
+  remaining_hold_seconds: number;
+  can_edit_items: boolean;
+  edit_locked_reason: string | null;
+  edit_cutoff_at: string;
+  preorder_edit_cutoff_hours: number;
+  max_quantity_per_dish: number;
+  items: ReservationItemDetail[];
+  total_item_lines: number;
+  total_quantity: number;
+  subtotal_vnd: number;
+  subtotal_formatted: string;
+  deposit_percent_with_food: number;
+  deposit_min_per_guest_vnd: number;
+  deposit_required: number;
+  deposit_required_formatted: string;
+  deposit_paid: number;
+  deposit_difference: number;
+}

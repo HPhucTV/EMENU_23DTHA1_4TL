@@ -6,9 +6,12 @@ import type {
 } from '../types/availability';
 import type {
   ReservationActionResponse,
+  ReservationCartResponse,
   ReservationConflictPayload,
   ReservationDetail,
   ReservationHoldCreatePayload,
+  ReservationItemAddPayload,
+  ReservationItemUpdatePayload,
   ReservationListResponse,
   ReservationStatus,
 } from '../types/reservations';
@@ -40,6 +43,48 @@ export async function fetchMyReservations(
     {
       params: status ? { status } : undefined,
     },
+  );
+  return response.data;
+}
+
+export async function fetchReservationCart(
+  reservationId: number,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.get<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items`,
+  );
+  return response.data;
+}
+
+export async function addReservationCartItem(
+  reservationId: number,
+  payload: ReservationItemAddPayload,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.post<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function updateReservationCartItem(
+  reservationId: number,
+  itemId: number,
+  payload: ReservationItemUpdatePayload,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.patch<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items/${itemId}`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function deleteReservationCartItem(
+  reservationId: number,
+  itemId: number,
+): Promise<ReservationCartResponse> {
+  const response = await httpClient.delete<ReservationCartResponse>(
+    `/api/v1/reservations/${reservationId}/items/${itemId}`,
   );
   return response.data;
 }

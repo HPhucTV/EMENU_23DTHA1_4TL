@@ -202,10 +202,10 @@ export function HoldCountdownBanner({
 
           <div className="flex flex-wrap gap-2 pt-1">
             <Link
-              to="/menu"
+              to={`/menu?reservation_id=${hold.id}`}
               className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg bg-brand px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-dark"
             >
-              Xem thực đơn đặt món →
+              Chọn món đặt trước →
             </Link>
             <button
               type="button"

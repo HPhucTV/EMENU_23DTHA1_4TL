@@ -1,4 +1,4 @@
-"""REST API Giữ chỗ tạm thời 10 phút, chống trùng bàn & giải phóng đơn quá hạn (FR-05 — US-18)."""
+"""REST API Giữ chỗ tạm thời 10 phút, chống trùng bàn & Giỏ món đặt trước (FR-05, FR-06 — US-18, US-21)."""
 
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
@@ -10,17 +10,24 @@ from app.models.core_models import User
 from app.schemas.reservation_schemas import (
     ExpireHoldsResponse,
     ReservationActionResponse,
+    ReservationCartResponse,
     ReservationDetail,
     ReservationHoldCreateRequest,
+    ReservationItemAddRequest,
+    ReservationItemUpdateRequest,
     ReservationListResponse,
     ReservationStatus,
 )
 from app.services.reservation_service import (
     ReservationServiceError,
+    add_reservation_item,
     create_reservation_hold,
+    delete_reservation_item,
     expire_overdue_holds,
+    get_reservation_cart,
     get_reservation_detail,
     list_my_reservations,
+    update_reservation_item,
 )
 
 router = APIRouter(prefix="/reservations", tags=["Reservations"])
@@ -131,6 +138,118 @@ def get_reservation_detail_endpoint(
             db,
             current_user=current_user,
             reservation_id=reservation_id,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+# =========================================
+# Giỏ món đặt trước gắn với đơn (FR-06 — US-21)
+# =========================================
+
+
+@router.get(
+    "/{reservation_id}/items",
+    response_model=ReservationCartResponse,
+    summary="Xem giỏ món đặt trước, tạm tính và trạng thái hạn chót sửa món 2 giờ",
+)
+def get_reservation_cart_endpoint(
+    reservation_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationCartResponse | JSONResponse:
+    try:
+        return get_reservation_cart(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/{reservation_id}/items",
+    response_model=ReservationCartResponse,
+    status_code=status.HTTP_201_CREATED,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {
+            "description": "Số lượng vượt giới hạn 1–20 phần mỗi món",
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "Món Tạm hết / Ngừng bán hoặc đã quá hạn chót sửa món trước 2 giờ",
+        },
+    },
+    summary="Thêm món vào giỏ đặt trước của đơn đặt bàn (SL 1–20, kèm ghi chú từng món)",
+)
+def add_reservation_item_endpoint(
+    reservation_id: int,
+    payload: ReservationItemAddRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationCartResponse | JSONResponse:
+    try:
+        return add_reservation_item(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+            payload=payload,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.patch(
+    "/{reservation_id}/items/{item_id}",
+    response_model=ReservationCartResponse,
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "description": "Món hết hàng khi tăng số lượng hoặc đã quá hạn chót sửa món 2 giờ",
+        },
+    },
+    summary="Cập nhật số lượng (1–20) hoặc ghi chú của một món trong giỏ đặt trước",
+)
+def update_reservation_item_endpoint(
+    reservation_id: int,
+    item_id: int,
+    payload: ReservationItemUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationCartResponse | JSONResponse:
+    try:
+        return update_reservation_item(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+            item_id=item_id,
+            payload=payload,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.delete(
+    "/{reservation_id}/items/{item_id}",
+    response_model=ReservationCartResponse,
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "description": "Đã quá hạn chót sửa/hủy món trước 2 giờ hoặc đơn không thể sửa",
+        },
+    },
+    summary="Xóa một món khỏi giỏ đặt trước và tính lại tạm tính ngay lập tức",
+)
+def delete_reservation_item_endpoint(
+    reservation_id: int,
+    item_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationCartResponse | JSONResponse:
+    try:
+        return delete_reservation_item(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+            item_id=item_id,
         )
     except ReservationServiceError as exc:
         return _error_response(exc)

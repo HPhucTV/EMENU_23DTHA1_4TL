@@ -1512,9 +1512,9 @@ export function BookingPage() {
             >
               Đăng nhập giữ bàn →
             </Link>
-          ) : isHoldingActive ? (
+          ) : isHoldingActive && activeHold ? (
             <Link
-              to="/menu"
+              to={`/menu?reservation_id=${activeHold.id}`}
               className="inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-brand-dark"
             >
               Chọn món →
