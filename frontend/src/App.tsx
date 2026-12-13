@@ -6,6 +6,7 @@ import { CustomerLayout } from './layouts/CustomerLayout';
 import { OperationsLayout } from './layouts/OperationsLayout';
 import { BookingConfirmPage } from './pages/BookingConfirmPage';
 import { BookingPage } from './pages/BookingPage';
+import { BusinessConfigPage } from './pages/BusinessConfigPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
@@ -134,11 +135,7 @@ export function App() {
                 path="settings"
                 element={
                   <RoleProtectedRoute allowedRoles={['manager']}>
-                    <PlaceholderPage
-                      title="Cài đặt tham số nghiệp vụ"
-                      storyRef="Sprint 3 • US-20 (Chỉ Quản lý)"
-                      description="Cấu hình lượt phục vụ, thời gian giữ chỗ, mức cọc và chính sách hoàn cọc (chỉ vai trò Quản lý được phép truy cập)."
-                    />
+                    <BusinessConfigPage />
                   </RoleProtectedRoute>
                 }
               />
