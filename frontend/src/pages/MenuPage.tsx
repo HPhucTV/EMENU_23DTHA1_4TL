@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DishCard } from '../components/DishCard';
 import { formatCountdownMMSS } from '../components/HoldCountdownBanner';
 import { useAuth } from '../context/AuthContext';
@@ -9,6 +9,7 @@ import { extractApiError } from '../services/authApi';
 import { fetchPublicMenu, resolveMenuImageUrl } from '../services/menuApi';
 import {
   addReservationCartItem,
+  confirmReservationPreorder,
   deleteReservationCartItem,
   fetchMyReservations,
   fetchReservationCart,
@@ -127,6 +128,7 @@ function computeHoldRemainingSeconds(
 
 export function MenuPage() {
   const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -313,6 +315,30 @@ export function MenuPage() {
       void queryClient.invalidateQueries({
         queryKey: ['reservation-cart', activeReservationId],
       });
+    },
+  });
+
+  const confirmPreorderMutation = useMutation({
+    mutationFn: (reservationId: number) =>
+      confirmReservationPreorder(reservationId, {
+        accepted_cancellation_policy: false,
+      }),
+    onSuccess: (summary) => {
+      setCartErrorMessage(null);
+      setMobileCartOpen(false);
+      queryClient.setQueryData(
+        ['reservation-predeposit-summary', summary.reservation_id],
+        summary,
+      );
+      navigate(`/booking/${summary.reservation_id}/confirm`);
+    },
+    onError: (error) => {
+      setCartSuccessMessage(null);
+      setCartErrorMessage(extractApiError(error).message);
+      void queryClient.invalidateQueries({
+        queryKey: ['reservation-cart', activeReservationId],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['public-menu'] });
     },
   });
 
@@ -892,16 +918,28 @@ export function MenuPage() {
             </div>
           </div>
 
-          <div className="pt-1">
-            <Link
-              to="/booking"
-              onClick={() => setMobileCartOpen(false)}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+          <div className="pt-1 space-y-2">
+            <button
+              type="button"
+              data-testid="confirm-preorder-and-continue-btn"
+              disabled={
+                !reservationCart.can_edit_items ||
+                isCartMutating ||
+                confirmPreorderMutation.isPending
+              }
+              onClick={() =>
+                confirmPreorderMutation.mutate(reservationCart.reservation_id)
+              }
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <span>Quay lại đơn đặt bàn</span>
+              <span>
+                {confirmPreorderMutation.isPending
+                  ? 'Đang chốt giá món...'
+                  : 'Xác nhận món & tiếp tục'}
+              </span>
               <span aria-hidden="true">→</span>
-            </Link>
-            <p className="mt-2.5 text-[11px] leading-relaxed text-stone-500">
+            </button>
+            <p className="text-[11px] leading-relaxed text-stone-500">
               Giá món được chốt khi bạn xác nhận. Có thể chỉnh sửa đến{' '}
               <strong>{reservationCart.preorder_edit_cutoff_hours} giờ</strong>{' '}
               trước giờ hẹn (GMT+7).

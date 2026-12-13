@@ -36,8 +36,12 @@ from app.schemas.availability_schemas import (
     BookingRulesSummary,
 )
 from app.schemas.reservation_schemas import (
+    CancellationPolicySummary,
+    CancellationPolicyTier,
+    DepositRuleType,
     ExpireHoldsResponse,
     MAX_PREORDER_ITEM_QUANTITY,
+    PreorderConfirmRequest,
     RESERVATION_STATUS_LABELS,
     ReservationActionResponse,
     ReservationCartResponse,
@@ -47,6 +51,7 @@ from app.schemas.reservation_schemas import (
     ReservationItemDetail,
     ReservationItemUpdateRequest,
     ReservationListResponse,
+    ReservationPreDepositSummaryResponse,
 )
 from app.services.availability_service import (
     AvailabilityError,
@@ -61,6 +66,8 @@ from app.services.availability_service import (
 DEFAULT_DEPOSIT_MIN_PER_GUEST_VND = 50_000
 DEFAULT_DEPOSIT_PERCENT_WITH_FOOD = 30
 DEFAULT_PREORDER_EDIT_CUTOFF_HOURS = 2
+DEFAULT_REFUND_FULL_HOURS = 24
+DEFAULT_REFUND_HALF_HOURS = 2
 
 DISH_STATUS_LABELS: dict[str, str] = {
     "available": "Đang bán",
@@ -916,7 +923,7 @@ def _coerce_config_int(
 
 
 def _load_preorder_configs(db: Session) -> dict[str, int]:
-    """Đọc tham số giỏ món & đặt cọc từ business_configs (fallback chuẩn SRS)."""
+    """Đọc tham số giỏ món, đặt cọc & hoàn cọc từ business_configs (fallback chuẩn SRS)."""
     rows = db.scalars(
         select(BusinessConfig).where(
             BusinessConfig.key.in_(
@@ -925,11 +932,25 @@ def _load_preorder_configs(db: Session) -> dict[str, int]:
                     "max_quantity_per_dish",
                     "deposit_percent_with_food",
                     "deposit_min_per_guest_vnd",
+                    "refund_full_hours",
+                    "refund_half_hours",
                 )
             )
         )
     ).all()
     cfg = {row.key: row.value for row in rows}
+    refund_full_hours = _coerce_config_int(
+        cfg.get("refund_full_hours"),
+        DEFAULT_REFUND_FULL_HOURS,
+        min_value=2,
+        max_value=720,
+    )
+    refund_half_hours = _coerce_config_int(
+        cfg.get("refund_half_hours"),
+        DEFAULT_REFUND_HALF_HOURS,
+        min_value=0,
+        max_value=max(0, refund_full_hours - 1),
+    )
     return {
         "preorder_edit_cutoff_hours": _coerce_config_int(
             cfg.get("preorder_edit_cutoff_hours"),
@@ -954,6 +975,8 @@ def _load_preorder_configs(db: Session) -> dict[str, int]:
             DEFAULT_DEPOSIT_MIN_PER_GUEST_VND,
             min_value=0,
         ),
+        "refund_full_hours": refund_full_hours,
+        "refund_half_hours": refund_half_hours,
     }
 
 
@@ -1540,4 +1563,366 @@ def delete_reservation_item(
         configs=configs,
         now_vn=now_vn,
         message=f"Đã xóa món {dish_name} khỏi giỏ đặt trước.",
+    )
+
+
+# ============================================================
+# Chốt món, khóa giá, tính tiền cọc & chính sách hủy (US-22)
+# ============================================================
+
+
+def _build_cancellation_policy(configs: dict[str, int]) -> CancellationPolicySummary:
+    full_h = configs["refund_full_hours"]
+    half_h = configs["refund_half_hours"]
+    return CancellationPolicySummary(
+        refund_full_hours=full_h,
+        refund_half_hours=half_h,
+        tiers=[
+            CancellationPolicyTier(
+                condition=f"Trước giờ hẹn từ {full_h} giờ",
+                refund_percent=100,
+                refund_label="Hoàn 100%",
+            ),
+            CancellationPolicyTier(
+                condition=f"Từ {half_h} đến dưới {full_h} giờ",
+                refund_percent=50,
+                refund_label="Hoàn 50%",
+            ),
+            CancellationPolicyTier(
+                condition=f"Dưới {half_h} giờ hoặc không đến",
+                refund_percent=0,
+                refund_label="Không hoàn cọc",
+            ),
+        ],
+        notes=[
+            "Khoản cọc được trừ trực tiếp vào hóa đơn khi dùng bữa tại nhà hàng.",
+            "Đây là môi trường thử nghiệm (Sandbox), không sử dụng tiền thật và không lưu thông tin thẻ trên website.",
+        ],
+    )
+
+
+def _find_latest_preorder_confirm_log(
+    db: Session, reservation_id: int
+) -> ReservationAuditLog | None:
+    return db.scalar(
+        select(ReservationAuditLog)
+        .where(
+            ReservationAuditLog.reservation_id == reservation_id,
+            ReservationAuditLog.action == "reservation_preorder_confirmed",
+        )
+        .order_by(ReservationAuditLog.id.desc())
+        .limit(1)
+    )
+
+
+def _build_pre_deposit_summary_response(
+    db: Session,
+    reservation: Reservation,
+    *,
+    configs: dict[str, int],
+    now_vn: datetime,
+    message: str | None = None,
+) -> ReservationPreDepositSummaryResponse:
+    rules = load_booking_rules(db)
+    table = db.get(DiningTable, reservation.table_id)
+    area = db.get(Area, table.area_id) if table is not None else None
+    confirm_log = _find_latest_preorder_confirm_log(db, reservation.id)
+
+    items = list(
+        db.scalars(
+            select(ReservationItem)
+            .where(ReservationItem.reservation_id == reservation.id)
+            .order_by(ReservationItem.id.asc())
+        ).all()
+    )
+    dish_ids = sorted({it.dish_id for it in items})
+    dishes_map = (
+        {
+            d.id: d
+            for d in db.scalars(
+                select(Dish).where(Dish.id.in_(dish_ids))
+            ).all()
+        }
+        if dish_ids
+        else {}
+    )
+
+    can_edit, _, locked_reason, edit_cutoff_at = _evaluate_preorder_editability(
+        reservation,
+        now_vn=now_vn,
+        cutoff_hours=configs["preorder_edit_cutoff_hours"],
+    )
+
+    start_at = _as_gmt7(reservation.start_at)
+    end_at = _as_gmt7(reservation.end_at)
+    created_at = _as_gmt7(reservation.created_at)
+    hold_expires_at = (
+        _as_gmt7(reservation.hold_expires_at)
+        if reservation.hold_expires_at is not None
+        else None
+    )
+    serving_minutes = max(1, int((end_at - start_at).total_seconds() // 60))
+    if reservation.status == "pending_deposit" and hold_expires_at is not None:
+        remaining_seconds = max(0, int((hold_expires_at - now_vn).total_seconds()))
+        temp_hold_minutes = max(
+            1, round((hold_expires_at - created_at).total_seconds() / 60)
+        )
+    else:
+        remaining_seconds = 0
+        temp_hold_minutes = rules.temp_hold_minutes
+
+    item_details: list[ReservationItemDetail] = []
+    total_food = 0
+    total_qty = 0
+    for it in items:
+        dish = dishes_map.get(it.dish_id)
+        dish_status = dish.status if dish is not None else "discontinued"
+        line_total = it.unit_price_locked * it.quantity
+        total_food += line_total
+        total_qty += it.quantity
+        item_details.append(
+            ReservationItemDetail(
+                id=it.id,
+                dish_id=it.dish_id,
+                dish_code=dish.code if dish is not None else None,
+                dish_name=dish.name if dish is not None else f"Món #{it.dish_id}",
+                dish_image_url=dish.image_url if dish is not None else None,
+                dish_status=dish_status,
+                dish_status_label=DISH_STATUS_LABELS.get(dish_status, dish_status),
+                quantity=it.quantity,
+                unit_price_locked=it.unit_price_locked,
+                unit_price_formatted=format_vnd(it.unit_price_locked),
+                line_total=line_total,
+                line_total_formatted=format_vnd(line_total),
+                note=it.note,
+                created_at=_as_gmt7(it.created_at),
+                updated_at=_as_gmt7(it.updated_at),
+            )
+        )
+
+    has_food = len(item_details) > 0 and total_food > 0
+    if has_food:
+        deposit_rule_type: DepositRuleType = "percentage_of_food"
+        deposit_required = (
+            reservation.deposit_required
+            if confirm_log is not None and reservation.total_food_amount == total_food
+            else round(total_food * configs["deposit_percent_with_food"] / 100)
+        )
+        deposit_rule_label = (
+            f"{configs['deposit_percent_with_food']}% tổng tiền món đặt trước"
+        )
+    else:
+        deposit_rule_type = "min_per_guest"
+        deposit_required = (
+            reservation.deposit_required
+            if confirm_log is not None and reservation.total_food_amount == 0
+            else reservation.guest_count * configs["deposit_min_per_guest_vnd"]
+        )
+        deposit_rule_label = (
+            f"Cọc tối thiểu {format_vnd(configs['deposit_min_per_guest_vnd'])} × "
+            f"{reservation.guest_count} khách (không đặt món trước)"
+        )
+
+    return ReservationPreDepositSummaryResponse(
+        message=message,
+        reservation_id=reservation.id,
+        reservation_code=reservation.code,
+        reservation_status=reservation.status,  # type: ignore[arg-type]
+        status_label=RESERVATION_STATUS_LABELS.get(
+            reservation.status, reservation.status
+        ),
+        preorder_confirmed=confirm_log is not None,
+        preorder_confirmed_at=(
+            _as_gmt7(confirm_log.created_at) if confirm_log is not None else None
+        ),
+        customer_name=reservation.customer_name,
+        customer_phone=reservation.customer_phone,
+        customer_email=reservation.customer_email,
+        table_code=table.code if table is not None else f"Bàn #{reservation.table_id}",
+        table_capacity=table.capacity if table is not None else reservation.guest_count,
+        area_name=area.name if area is not None else "Nhà hàng Vườn Phố",
+        guest_count=reservation.guest_count,
+        booking_date=start_at.date(),
+        start_time=start_at.strftime("%H:%M"),
+        end_time=end_at.strftime("%H:%M"),
+        start_at=start_at,
+        end_at=end_at,
+        serving_duration_minutes=serving_minutes,
+        note=reservation.note,
+        hold_expires_at=hold_expires_at,
+        remaining_hold_seconds=remaining_seconds,
+        temp_hold_minutes=temp_hold_minutes,
+        can_edit_items=can_edit,
+        edit_locked_reason=locked_reason,
+        edit_cutoff_at=edit_cutoff_at,
+        preorder_edit_cutoff_hours=configs["preorder_edit_cutoff_hours"],
+        items=item_details,
+        has_preorder_food=has_food,
+        total_item_lines=len(item_details),
+        total_quantity=total_qty,
+        total_food_amount=total_food,
+        total_food_amount_formatted=format_vnd(total_food),
+        deposit_rule_type=deposit_rule_type,
+        deposit_rule_label=deposit_rule_label,
+        deposit_percent_with_food=configs["deposit_percent_with_food"],
+        deposit_min_per_guest_vnd=configs["deposit_min_per_guest_vnd"],
+        deposit_required=deposit_required,
+        deposit_required_formatted=format_vnd(deposit_required),
+        deposit_paid=reservation.deposit_paid,
+        deposit_difference=deposit_required - reservation.deposit_paid,
+        cancellation_policy=_build_cancellation_policy(configs),
+    )
+
+
+def get_reservation_pre_deposit_summary(
+    db: Session,
+    *,
+    current_user: User,
+    reservation_id: int,
+    now_override: datetime | None = None,
+) -> ReservationPreDepositSummaryResponse:
+    """Xem tóm tắt trước khi thanh toán cọc: bàn, danh sách món giá chốt, tiền cọc & chính sách hủy."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    configs = _load_preorder_configs(db)
+    reservation = _load_authorized_reservation(
+        db, current_user=current_user, reservation_id=reservation_id, now_vn=now_vn
+    )
+    return _build_pre_deposit_summary_response(
+        db, reservation, configs=configs, now_vn=now_vn
+    )
+
+
+def confirm_reservation_preorder(
+    db: Session,
+    *,
+    current_user: User,
+    reservation_id: int,
+    payload: PreorderConfirmRequest,
+    now_override: datetime | None = None,
+) -> ReservationPreDepositSummaryResponse:
+    """Chốt danh sách món (hoặc xác nhận không đặt món), lưu giá chốt unit_price_locked & tính tiền cọc."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    configs = _load_preorder_configs(db)
+    reservation = _load_authorized_reservation(
+        db, current_user=current_user, reservation_id=reservation_id, now_vn=now_vn
+    )
+
+    can_edit, err_code, locked_reason, _ = _evaluate_preorder_editability(
+        reservation,
+        now_vn=now_vn,
+        cutoff_hours=configs["preorder_edit_cutoff_hours"],
+    )
+    if not can_edit:
+        raise ReservationServiceError(
+            code=err_code or "RESERVATION_NOT_EDITABLE",
+            message=locked_reason or "Đơn đặt chỗ hiện không thể chốt danh sách món.",
+            status_code=409,
+        )
+
+    existing_confirm_log = _find_latest_preorder_confirm_log(db, reservation.id)
+    items = list(
+        db.scalars(
+            select(ReservationItem)
+            .where(ReservationItem.reservation_id == reservation.id)
+            .order_by(ReservationItem.id.asc())
+        ).all()
+    )
+
+    # Kiểm tra lại tình trạng món thực tế trong CSDL trước khi chốt
+    unavailable_names: list[str] = []
+    locked_snapshot: list[dict[str, object]] = []
+    for it in items:
+        dish = db.get(Dish, it.dish_id)
+        if dish is None or dish.is_deleted or dish.status != "available":
+            unavailable_names.append(dish.name if dish is not None else f"Món #{it.dish_id}")
+            continue
+        # Chỉ đồng bộ giá hiện hành khi lần đầu chốt đơn pending_deposit;
+        # sau khi đã chốt thì giữ nguyên bất biến unit_price_locked (TC-S3-29)
+        if existing_confirm_log is None and reservation.status == "pending_deposit":
+            it.unit_price_locked = dish.price
+            it.updated_at = now_vn
+        locked_snapshot.append(
+            {
+                "item_id": it.id,
+                "dish_id": it.dish_id,
+                "dish_code": dish.code,
+                "dish_name": dish.name,
+                "quantity": it.quantity,
+                "unit_price_locked": it.unit_price_locked,
+                "line_total": it.unit_price_locked * it.quantity,
+            }
+        )
+
+    if unavailable_names:
+        raise ReservationServiceError(
+            code="DISH_UNAVAILABLE_FOR_ORDER",
+            message=(
+                f"Các món {', '.join(unavailable_names)} vừa chuyển sang Tạm hết hoặc Ngừng bán. "
+                "Vui lòng xóa hoặc đổi món trước khi xác nhận đặt cọc."
+            ),
+            status_code=409,
+        )
+
+    old_total = reservation.total_food_amount
+    old_deposit = reservation.deposit_required
+
+    total_food = sum(it.unit_price_locked * it.quantity for it in items)
+    if total_food > 0:
+        deposit_required = round(
+            total_food * configs["deposit_percent_with_food"] / 100
+        )
+        deposit_rule_type = "percentage_of_food"
+    else:
+        # Không đặt món trước -> đơn vẫn hợp lệ, tính cọc theo quy tắc đầu khách (TC-S3-31)
+        deposit_required = (
+            reservation.guest_count * configs["deposit_min_per_guest_vnd"]
+        )
+        deposit_rule_type = "min_per_guest"
+
+    reservation.total_food_amount = total_food
+    reservation.deposit_required = deposit_required
+    reservation.updated_at = now_vn
+
+    db.add(
+        ReservationAuditLog(
+            reservation_id=reservation.id,
+            actor_id=current_user.id,
+            action="reservation_preorder_confirmed",
+            old_value={
+                "total_food_amount": old_total,
+                "deposit_required": old_deposit,
+            },
+            new_value={
+                "locked_items": locked_snapshot,
+                "total_food_amount": total_food,
+                "deposit_required": deposit_required,
+                "deposit_rule_type": deposit_rule_type,
+                "accepted_cancellation_policy": payload.accepted_cancellation_policy,
+            },
+            reason=(
+                f"Chốt danh sách {len(items)} món đặt trước và khóa giá; "
+                f"tổng món {format_vnd(total_food)}, cọc yêu cầu {format_vnd(deposit_required)}."
+                if items
+                else f"Xác nhận đặt bàn không kèm món đặt trước ({reservation.guest_count} khách); "
+                f"cọc tối thiểu {format_vnd(deposit_required)}."
+            ),
+            created_at=now_vn,
+        )
+    )
+    db.commit()
+    db.refresh(reservation)
+
+    summary_msg = (
+        f"Đã chốt {len(items)} món đặt trước với giá khóa {format_vnd(total_food)}. "
+        f"Tiền cọc cần thanh toán: {format_vnd(deposit_required)}."
+        if items
+        else f"Đã xác nhận đặt bàn không kèm món đặt trước cho {reservation.guest_count} khách. "
+        f"Tiền cọc tối thiểu: {format_vnd(deposit_required)}."
+    )
+    return _build_pre_deposit_summary_response(
+        db,
+        reservation,
+        configs=configs,
+        now_vn=now_vn,
+        message=summary_msg,
     )

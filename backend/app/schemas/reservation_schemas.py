@@ -292,3 +292,84 @@ class ReservationCartResponse(BaseModel):
     deposit_paid: int = 0
     deposit_difference: int = 0
 
+
+# =========================================================
+# Chốt món, khóa giá & tóm tắt đặt cọc + chính sách hủy (US-22)
+# =========================================================
+
+DepositRuleType = Literal["percentage_of_food", "min_per_guest"]
+
+
+class CancellationPolicyTier(BaseModel):
+    """Một mốc hoàn cọc theo chính sách hủy (đọc động từ business_configs)."""
+
+    condition: str
+    refund_percent: int
+    refund_label: str
+
+
+class CancellationPolicySummary(BaseModel):
+    """Toàn bộ chính sách hủy & hoàn cọc hiển thị trước bước đặt cọc."""
+
+    refund_full_hours: int = 24
+    refund_half_hours: int = 2
+    tiers: list[CancellationPolicyTier] = Field(default_factory=list)
+    notes: list[str] = Field(default_factory=list)
+
+
+class PreorderConfirmRequest(BaseModel):
+    """Yêu cầu chốt danh sách món (có thể không đặt món), khóa giá & tính tiền cọc."""
+
+    accepted_cancellation_policy: bool = Field(
+        default=False,
+        description="Xác nhận khách đã đọc & đồng ý chính sách đặt cọc và hủy đặt chỗ.",
+    )
+
+
+class ReservationPreDepositSummaryResponse(BaseModel):
+    """Tóm tắt đầy đủ trước khi thanh toán cọc: bàn, món giá chốt, tiền cọc & chính sách hủy (US-22)."""
+
+    message: str | None = None
+    reservation_id: int
+    reservation_code: str
+    reservation_status: ReservationStatus
+    status_label: str
+    preorder_confirmed: bool = False
+    preorder_confirmed_at: datetime | None = None
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    customer_email: str | None = None
+    table_code: str
+    table_capacity: int
+    area_name: str
+    guest_count: int
+    booking_date: date
+    start_time: str
+    end_time: str
+    start_at: datetime
+    end_at: datetime
+    serving_duration_minutes: int
+    note: str | None = None
+    hold_expires_at: datetime | None = None
+    remaining_hold_seconds: int = 0
+    temp_hold_minutes: int = 10
+    can_edit_items: bool = True
+    edit_locked_reason: str | None = None
+    edit_cutoff_at: datetime
+    preorder_edit_cutoff_hours: int = 2
+    items: list[ReservationItemDetail] = Field(default_factory=list)
+    has_preorder_food: bool = False
+    total_item_lines: int = 0
+    total_quantity: int = 0
+    total_food_amount: int = 0
+    total_food_amount_formatted: str = "0 VNĐ"
+    deposit_rule_type: DepositRuleType = "min_per_guest"
+    deposit_rule_label: str = ""
+    deposit_percent_with_food: int = 30
+    deposit_min_per_guest_vnd: int = 50_000
+    deposit_required: int = 0
+    deposit_required_formatted: str = "0 VNĐ"
+    deposit_paid: int = 0
+    deposit_difference: int = 0
+    cancellation_policy: CancellationPolicySummary
+

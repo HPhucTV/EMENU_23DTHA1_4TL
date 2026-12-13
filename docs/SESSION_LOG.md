@@ -8,17 +8,17 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`US-18`** (`MC-28`), **`US-19`** (`MC-29`), **`US-21`** (`MC-31` — giỏ món đặt trước gắn đơn đặt bàn), **`MC-77`** BA Test Case và toàn bộ hạng mục AI Dev Sprint 3: **`MC-78`** & **`MC-79`**)* |
-| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện chốt món, giá chốt `unit_price_locked` & tính tiền cọc (`US-22`), cấu hình tham số (`US-20`), và nghiệm thu mốc `M3` |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1, Sprint 2 (`US-01`..`US-15`), toàn bộ AI Dev Sprint 3 (`MC-78` + `MC-79`), cụm Đặt bàn `FR-05` (`US-17`..`US-19`) và **`US-21` (`MC-31`, `FR-06`)**: API giỏ món `/api/v1/reservations/{id}/items` trong [reservations_router.py](../backend/app/api/v1/reservations_router.py) & [reservation_service.py](../backend/app/services/reservation_service.py), tích hợp giỏ món gắn đơn kèm đồng hồ giữ bàn & ghi chú từng món trên [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-17`, `US-18`, `US-19`, `US-21`, `MC-78`, `MC-79`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **100% khối lượng Dev Fullstack Sprint 3**: **`US-17`** `MC-27`, **`US-18`** `MC-28`, **`US-19`** `MC-29`, **`US-21`** `MC-31`, **`US-22`** `MC-32` — `26/26 SP`, cùng **`MC-77`** BA và toàn bộ AI Dev Sprint 3 **`MC-78`** & **`MC-79`**)* |
+| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện cấu hình tham số nghiệp vụ (`US-20` — `MC-30`), merge các PR Sprint 3 lên `develop`, nghiệm thu mốc `M3` và bước sang Sprint 4 (`US-23`..`US-28`) |
+| **Tiến độ mã nguồn** | Hoàn tất trọn luồng Sprint 3 end-to-end (Đặt bàn chống trùng 10p `FR-05` → Giỏ món đặt trước `FR-06` → Chốt món, giá chốt `unit_price_locked`, tính cọc & chính sách hủy `US-22`): [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx), [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx), [BookingConfirmPage.tsx](../frontend/src/pages/BookingConfirmPage.tsx), [reservations_router.py](../backend/app/api/v1/reservations_router.py), [reservation_service.py](../backend/app/services/reservation_service.py) và toàn bộ AI `MC-78`/`MC-79` |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-17`, `US-18`, `US-19`, `US-21`, `US-22`, `MC-78`, `MC-79`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Commit, push nhánh `MC-31-us-21-giỏ-mon-dặt-trước` và mở PR vào `develop`; sau đó triển khai story cuối Sprint 3 của FS là **`US-22` (Chốt món, giá chốt `unit_price_locked`, tính cọc & hiển thị chính sách hủy)**.
+   - `[FS]` Commit, push nhánh `MC-32-us-22-chốt-mon-gia-chốt-tinh-tiền-cọc` và mở PR vào `develop` (sau hoặc cùng `MC-31`), chuẩn bị sang Sprint 4 (`US-23` xem trạng thái bàn, `US-24`/`US-25` đặt cọc Sandbox HMAC idempotent, `US-26` hủy & hoàn cọc).
    - `[AI]` Chuẩn bị sang Sprint 4 (`US-29`/`US-30`, `docker-compose.ollama.yml`, `/feedback`).
-   - `[PM/BA]` Hoàn thiện `US-20` (`MC-30`) và nghiệm thu mốc `M3`.
+   - `[PM/BA]` Hoàn thiện `US-20` (`MC-30`), gắn `Tag v0.1` và nghiệm thu mốc `M3`.
 
 ---
 
@@ -41,6 +41,27 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-13 14:52 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-32-us-22-chốt-mon-gia-chốt-tinh-tiền-cọc` | Jira: `MC-32`
+- **Mục tiêu phiên:** Triển khai **`[US-22]` Chốt món, giá chốt, tính tiền cọc** (`FR-06`, `WBS 1.7.4.1, 1.7.4.2`, Sprint 3, `3 SP`: lưu giá chốt `unit_price_locked` tại thời điểm xác nhận, tính tổng & tiền cọc theo cấu hình, cho phép không đặt món vẫn tạo đơn cọc theo quy tắc đầu khách, và hiển thị đầy đủ chính sách hủy trước khi cọc) — hoàn tất **100% khối lượng Dev Fullstack Sprint 3 (`26/26 SP`)**.
+- **Đã hoàn thành:**
+  - Mở rộng Back-end [reservation_schemas.py](../backend/app/schemas/reservation_schemas.py), [reservation_service.py](../backend/app/services/reservation_service.py) và [reservations_router.py](../backend/app/api/v1/reservations_router.py):
+    - `GET /api/v1/reservations/{id}/summary`: trả về `ReservationPreDepositSummaryResponse` gồm thông tin bàn/giờ/khách, danh sách món với giá chốt `unit_price_locked`, `total_food_amount`, `deposit_rule_type` (`percentage_of_food` hoặc `min_per_guest`), `deposit_required` theo cấu hình `business_configs` và `cancellation_policy` 3 mốc hoàn cọc (`>= 24h` 100%, `2h–<24h` 50%, `< 2h`/no-show 0%).
+    - `POST /api/v1/reservations/{id}/confirm-preorder`: kiểm tra còn hạn giữ & hạn chót `2 giờ`, kiểm tra tình trạng từng món (chặn `409 DISH_UNAVAILABLE_FOR_ORDER` nếu có món vừa chuyển hết/ngừng bán), khóa bất biến `unit_price_locked` tại lần chốt đầu (đổi giá thực đơn sau đó không ảnh hưởng đơn đã chốt — `TC-S3-29`), tính cọc `30%` khi có món (`550.000 → 165.000 VNĐ`, `TC-S3-30`) hoặc `50.000 VNĐ × số khách` khi không đặt món (`4 khách → 200.000 VNĐ`, `TC-S3-31`) và ghi audit log `reservation_preorder_confirmed`.
+  - Xây dựng Front-end trang bước 03 [BookingConfirmPage.tsx](../frontend/src/pages/BookingConfirmPage.tsx) bám sát Figma `04_xac_nhan_va_dat_coc.png` và gắn route `/booking/:reservationId/confirm` trong [App.tsx](../frontend/src/App.tsx):
+    - Hiển thị đồng hồ đếm ngược giữ bàn, thông tin liên hệ (che một phần SĐT), phương thức Sandbox, bảng 3 mốc chính sách hủy & hoàn cọc, danh sách món giá chốt (hoặc thông báo hợp lệ khi không đặt món), ô nổi bật **`Đặt cọc hôm nay`**, checkbox bắt buộc đồng ý chính sách và nút **`Đặt cọc ... →`**.
+    - Nối luồng trực tiếp từ [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) (**`Xác nhận món & tiếp tục →`**) và [HoldCountdownBanner.tsx](../frontend/src/components/HoldCountdownBanner.tsx) (**`Đặt cọc ngay`** cho khách bỏ qua bước chọn món).
+  - Viết bộ kiểm thử tự động phủ `TC-S3-29`..`TC-S3-32` tại [test_reservation_preorder_confirm.py](../backend/tests/core/test_reservation_preorder_confirm.py) & [BookingConfirmPage.test.tsx](../frontend/src/test/BookingConfirmPage.test.tsx); tick `[x]` `US-22` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Khóa bất biến `unit_price_locked` & `deposit_required` qua dấu mốc audit log `reservation_preorder_confirmed` để đảm bảo nguyên tắc không hồi tố (*non-retroactive*) khi Quản lý đổi giá món (`FR-03`) hoặc đổi tham số (`US-20`) sau khi khách đã chốt đơn.
+- **Vấn đề / Blocker:**
+  - Không có blocker; nhánh `MC-32` tách nối tiếp trên `MC-31` (`cafc647`).
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`150 passed, 1 skipped`** (`101` test AI + `49` test Core gồm `3` bộ test `US-22`; `1` test PG16 chạy tự động trên CI).
+  - Front-end `npm test` (`vitest run`): **`35/35 passed`** (`10/10` file test gồm `BookingConfirmPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-32-us-22-chốt-mon-gia-chốt-tinh-tiền-cọc` và mở PR `[MC-32] [US-22] Chốt món, lưu giá chốt unit_price_locked, tính tiền cọc & chính sách hủy (FR-06)` vào `develop`.
+  2. Nghiệm thu Mốc `M3` (`Tag v0.1`) và triển khai Sprint 4 (`US-23`..`US-28`: Đặt cọc Sandbox HMAC, Hủy/Hoàn cọc & Staging).
 
 ### [2026-12-13 14:10 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-31-us-21-giỏ-mon-dặt-trước` | Jira: `MC-31`
 - **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-21]` Giỏ món đặt trước** (`FR-06`, `WBS 1.7.4.1`, Sprint 3, `5 SP`: thêm/sửa/xóa món SL `1–20` kèm ghi chú từng món gắn với đơn đặt bàn; chặn món `Tạm hết`/`Ngừng bán`; khóa sửa trước hạn chót `2 giờ` so với giờ hẹn; tạm tính cập nhật tức thì).

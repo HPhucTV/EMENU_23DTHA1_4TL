@@ -207,6 +207,12 @@ export function HoldCountdownBanner({
             >
               Chọn món đặt trước →
             </Link>
+            <Link
+              to={`/booking/${hold.id}/confirm`}
+              className="inline-flex min-h-[40px] items-center justify-center rounded-lg border border-brand/30 bg-white px-3 py-2 text-xs font-semibold text-brand transition-colors hover:bg-brand-soft"
+            >
+              Đặt cọc ngay
+            </Link>
             <button
               type="button"
               onClick={onReset}

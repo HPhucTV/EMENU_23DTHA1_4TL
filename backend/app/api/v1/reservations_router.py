@@ -1,6 +1,6 @@
 """REST API Giữ chỗ tạm thời 10 phút, chống trùng bàn & Giỏ món đặt trước (FR-05, FR-06 — US-18, US-21)."""
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -9,6 +9,7 @@ from app.core.deps import get_current_user, require_staff_or_manager
 from app.models.core_models import User
 from app.schemas.reservation_schemas import (
     ExpireHoldsResponse,
+    PreorderConfirmRequest,
     ReservationActionResponse,
     ReservationCartResponse,
     ReservationDetail,
@@ -16,16 +17,19 @@ from app.schemas.reservation_schemas import (
     ReservationItemAddRequest,
     ReservationItemUpdateRequest,
     ReservationListResponse,
+    ReservationPreDepositSummaryResponse,
     ReservationStatus,
 )
 from app.services.reservation_service import (
     ReservationServiceError,
     add_reservation_item,
+    confirm_reservation_preorder,
     create_reservation_hold,
     delete_reservation_item,
     expire_overdue_holds,
     get_reservation_cart,
     get_reservation_detail,
+    get_reservation_pre_deposit_summary,
     list_my_reservations,
     update_reservation_item,
 )
@@ -250,6 +254,58 @@ def delete_reservation_item_endpoint(
             current_user=current_user,
             reservation_id=reservation_id,
             item_id=item_id,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+# =========================================================
+# Chốt món, khóa giá, tính cọc & chính sách hủy (FR-06 — US-22)
+# =========================================================
+
+
+@router.get(
+    "/{reservation_id}/summary",
+    response_model=ReservationPreDepositSummaryResponse,
+    summary="Xem tóm tắt xác nhận & đặt cọc (giá chốt, tổng tiền, mức cọc & chính sách hủy)",
+)
+def get_reservation_pre_deposit_summary_endpoint(
+    reservation_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationPreDepositSummaryResponse | JSONResponse:
+    try:
+        return get_reservation_pre_deposit_summary(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/{reservation_id}/confirm-preorder",
+    response_model=ReservationPreDepositSummaryResponse,
+    responses={
+        status.HTTP_409_CONFLICT: {
+            "description": "Đơn đã hết hạn giữ chỗ, quá hạn chót 2 giờ hoặc có món vừa hết hàng",
+        },
+    },
+    summary="Chốt danh sách món (hoặc đặt bàn không món), lưu giá chốt unit_price_locked & tính tiền cọc",
+)
+def confirm_reservation_preorder_endpoint(
+    reservation_id: int,
+    payload: PreorderConfirmRequest | None = Body(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationPreDepositSummaryResponse | JSONResponse:
+    try:
+        return confirm_reservation_preorder(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+            payload=payload or PreorderConfirmRequest(),
         )
     except ReservationServiceError as exc:
         return _error_response(exc)

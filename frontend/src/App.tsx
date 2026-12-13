@@ -4,6 +4,7 @@ import { RoleProtectedRoute } from './components/RoleProtectedRoute';
 import { AuthProvider } from './context/AuthContext';
 import { CustomerLayout } from './layouts/CustomerLayout';
 import { OperationsLayout } from './layouts/OperationsLayout';
+import { BookingConfirmPage } from './pages/BookingConfirmPage';
 import { BookingPage } from './pages/BookingPage';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
 import { HomePage } from './pages/HomePage';
@@ -38,6 +39,14 @@ export function App() {
               <Route path="/" element={<HomePage />} />
               <Route path="/menu" element={<MenuPage />} />
               <Route path="/booking" element={<BookingPage />} />
+              <Route
+                path="/booking/:reservationId/confirm"
+                element={
+                  <RoleProtectedRoute allowedRoles={['customer', 'staff', 'manager']}>
+                    <BookingConfirmPage />
+                  </RoleProtectedRoute>
+                }
+              />
               <Route
                 path="/my-bookings"
                 element={
