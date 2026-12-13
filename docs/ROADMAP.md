@@ -159,7 +159,7 @@
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [x] | `US-17` | Kiểm tra bàn trống | `EP-03` | `FR-05` | `1.7.3.1` | High | 5 | Dev Fullstack | Bước `30p`, lượt `90p`, đặt trước `2h–30d` (`GMT+7`); bàn phù hợp sức chứa không trùng khung giờ; hết bàn gợi ý giờ/khu vực gần nhất & ghép bàn (`MC-27`) |
-| [ ] | `US-18` | Giữ chỗ tạm thời, chống trùng bàn | `EP-03` | `FR-05` | `1.7.3.2` | High | 8 | Dev Fullstack | Đơn `Chờ cọc` giữ `10p`; 2 request đồng thời chỉ 1 thành công (có Concurrent Test); quá hạn chuyển `Hết hạn` |
+| [x] | `US-18` | Giữ chỗ tạm thời, chống trùng bàn | `EP-03` | `FR-05` | `1.7.3.2` | High | 8 | Dev Fullstack | Tạo đơn `Chờ cọc` (`POST /api/v1/reservations`) giữ bàn `10p` trong cùng transaction (`FOR UPDATE` + `btree_gist` `EXCLUDE`), trả `409` kèm gợi ý khi trùng (có Concurrent Test 2/5/10 luồng); APScheduler + giải phóng inline tự chuyển `Hết hạn` (`MC-28`) |
 | [ ] | `US-19` | Giao diện đặt bàn | `EP-03` | `FR-05` | `1.7.3.3` | High | 5 | Dev Fullstack | Nhập ngày/giờ/khách/khu vực/ghi chú; hiển thị khung giờ trống & đồng hồ đếm ngược; responsive |
 | [ ] | `US-20` | Cấu hình tham số nghiệp vụ | `EP-03` | `FR-05,07,09` | `1.7.3.4` | High | 3 | PM/SM *(cấu hình/nghiệp vụ)* | Cấu hình lượt, giữ chỗ, mức cọc, mốc hoàn cọc, nhắc lịch, hạn sửa món; chỉ áp dụng đơn mới |
 | [ ] | `US-21` | Giỏ món đặt trước | `EP-04` | `FR-06` | `1.7.4.1` | High | 5 | Dev Fullstack | Thêm/sửa/xóa SL `1–20` + ghi chú; chặn món `Tạm hết`; khóa sửa trước `2h`; cập nhật tạm tính |

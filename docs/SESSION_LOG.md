@@ -8,16 +8,16 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`MC-77`** BA Test Case/20 mẫu hội thoại AI và **`MC-78`** Parser `GMT+7` + Slot-filling đặt bàn read-only `FR-05`)* |
-| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giữ bàn 10p chống trùng (`US-18`), giao diện đặt bàn (`US-19`), giỏ món + giá chốt (`US-21`/`US-22`), cấu hình tham số (`US-20`), hoàn thiện đồng bộ `MC-78` & `MC-79` lên `develop` |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1 & Sprint 2 (`US-01`..`US-15`). Trong Sprint 3 đã hoàn tất **`US-17` (`MC-27`)**, **`MC-77`**, và **`MC-78` (`WBS 1.7.5.1`)**: xây dựng [datetime_parser.py](../backend/app/ai/datetime_parser.py) (chuẩn hóa ngày giờ tiếng Việt `GMT+7` & kiểm tra biên `2h–30 ngày`, bước `30p`, `10:00–22:00`), [booking_assistant.py](../backend/app/ai/booking_assistant.py) (slot-filling 1 thông tin/lượt, gọi read-only `check_table_availability`, sinh `/booking?...`), tích hợp vào [chat_router.py](../backend/app/api/v1/chat_router.py) và phủ test tại [test_datetime_parser_and_booking_assistant.py](../backend/tests/ai/test_datetime_parser_and_booking_assistant.py) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `1.7.5.1` `MC-78`) và `docs/SESSION_LOG.md` |
+| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **`US-17`** (`MC-27`), **`US-18`** (`MC-28` — giữ bàn 10p chống trùng, Concurrent Test & job hết hạn), **`MC-77`** BA Test Case và **`MC-78`** Parser `GMT+7` + Slot-filling đặt bàn read-only `FR-05`)* |
+| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Hoàn thiện giao diện đặt bàn nâng cao (`US-19`), giỏ món + giá chốt (`US-21`/`US-22`), cấu hình tham số (`US-20`), và `MC-79` (`pii_masker.py` v1 & `guardrails.py`) |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1 & Sprint 2 (`US-01`..`US-15`). Trong Sprint 3 đã hoàn tất **`US-17` (`MC-27`)**, **`MC-77`**, **`MC-78` (`WBS 1.7.5.1`)**, và **`US-18` (`MC-28`, `WBS 1.7.3.2`)**: xây dựng [reservation_schemas.py](../backend/app/schemas/reservation_schemas.py), [reservation_service.py](../backend/app/services/reservation_service.py) (khóa bàn trong transaction `SELECT ... FOR UPDATE` + bắt `ex_reservations_no_overlapping_table_slot`, tự giải phóng đơn quá hạn), [reservations_router.py](../backend/app/api/v1/reservations_router.py), [scheduler.py](../backend/app/core/scheduler.py) (APScheduler quét hết hạn định kỳ gắn vào `lifespan` của [main.py](../backend/app/main.py)), tích hợp giữ bàn & đồng hồ đếm ngược 10p trên [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx), và bộ Concurrent Test tại [test_reservation_hold.py](../backend/tests/core/test_reservation_hold.py) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật `docs/ROADMAP.md` (tick `[x]` `US-18` `MC-28`) và `docs/SESSION_LOG.md` |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[AI]` Push nhánh `MC-78` (và `MC-79`) lên GitHub, mở PR vào `develop` (lưu ý rà soát ghép `chat_router.py` giữa `MC-78` và `MC-79` khi merge lần lượt vào `develop`).
-   - `[FS]` Tiếp tục **`US-18` (Giữ chỗ tạm 10p chống trùng bàn + Concurrent Test + Job hết hạn)**, **`US-19` (Hoàn thiện giao diện đặt bàn & đồng hồ đếm ngược)**, **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
+   - `[FS]` Commit, push nhánh `MC-28-us-18-giữ-chỗ-tạm-thời-chống-trung-ban` và mở PR vào `develop` (CI sẽ chạy luôn test đồng thời 10 luồng + `btree_gist` trên PostgreSQL 16); sau đó tiếp tục **`US-19` (Giao diện đặt bàn)** và **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
+   - `[AI]` Hoàn thiện `MC-79` (`pii_masker.py` v1 & `guardrails.py`).
    - `[PM/BA]` Hoàn thiện `US-20` (`MC-30`) và nghiệm thu mốc `M3`.
 
 ---
@@ -41,6 +41,28 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-13 13:33 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-28-us-18-giữ-chỗ-tạm-thời-chống-trung-ban` | Jira: `MC-28`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-28` lên `origin/develop` (`84f88c2` gồm `MC-77` và `MC-78`) và triển khai trọn vẹn **`[US-18]` Giữ chỗ tạm thời, chống trùng bàn** (`FR-05`, `WBS 1.7.3.2`, Sprint 3, `8 SP`: tạo đơn `Chờ cọc` giữ bàn `10 phút`, hai/nhiều yêu cầu đồng thời chỉ `1` thành công có Concurrent Test, hết hạn tự chuyển `Hết hạn` & giải phóng bàn).
+- **Đã hoàn thành:**
+  - Xây dựng Back-end [reservation_schemas.py](../backend/app/schemas/reservation_schemas.py), [reservation_service.py](../backend/app/services/reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py) và gắn vào [router.py](../backend/app/api/v1/router.py):
+    - `POST /api/v1/reservations` (`201 Created`, yêu cầu đăng nhập JWT): validate đầy đủ khung giờ bước `30p`, lượt `90p`, cửa sổ `2h–30 ngày` (`GMT+7`), sức chứa và trạng thái bàn; khóa bàn trong cùng transaction (`SELECT ... FOR UPDATE` trên PostgreSQL theo thứ tự `id ASC` chống deadlock, kèm `RLock` riêng cho dialect SQLite local), tự động chuyển các đơn giữ chỗ quá hạn trên bàn đó sang `expired` trước khi chèn; tạo đơn `pending_deposit` (`Chờ cọc`) có `hold_expires_at = created_at + temp_hold_minutes` (mặc định `10p`), tính `deposit_required = guests * deposit_min_per_guest_vnd` và ghi audit log `reservation_hold_created`.
+    - Bắt `IntegrityError` (`ex_reservations_no_overlapping_table_slot` / SQLSTATE `23P01`) và xung đột overlap → trả `409 Conflict` (`TABLE_SLOT_CONFLICT`) kèm gợi ý bàn trống khác cùng giờ (`alternative_tables`), khu vực khác (`alternative_areas`) và khung giờ gần nhất (`nearby_time_slots`).
+    - Cung cấp `GET /api/v1/reservations/{id}` (tự hết hạn nếu quá giờ; ép RBAC chủ đơn / `staff` / `manager`, vi phạm trả `403` + ghi `rbac_access_denied`), `GET /api/v1/reservations/me` và `POST /api/v1/reservations/expire-holds` (`require_staff_or_manager`).
+  - Xây dựng tác vụ nền APScheduler [scheduler.py](../backend/app/core/scheduler.py) (`create_background_scheduler`, `run_hold_expiration_job` chạy định kỳ mỗi `30 giây`, dùng `SKIP LOCKED` trên PostgreSQL) và gắn vào FastAPI `lifespan` trong [main.py](../backend/app/main.py); bổ sung `PRAGMA busy_timeout=10000` cho SQLite trong [database.py](../backend/app/core/database.py).
+  - Tích hợp Front-end [reservations.ts](../frontend/src/types/reservations.ts), [reservationsApi.ts](../frontend/src/services/reservationsApi.ts) và nâng cấp [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx): bảo toàn tham số đặt bàn khi chuyển `/login?next=...` (`TC-S3-15`), nối nút **`Giữ bàn & chọn món →`** gọi `POST /api/v1/reservations`, hiển thị thẻ đơn `Chờ cọc` kèm đồng hồ đếm ngược thời gian thực `MM:SS` (chạm `00:00` tự đồng bộ `Hết hạn` & mở lại bàn trống), và hiển thị hộp cảnh báo `409` kèm nút 1-click chọn bàn/khu vực/giờ thay thế.
+  - Viết bộ kiểm thử tự động [test_reservation_hold.py](../backend/tests/core/test_reservation_hold.py) (phủ `TC-S3-09`..`TC-S3-15`: Concurrent Test 2 luồng, 10 luồng Barrier, 5 luồng tự chọn bàn, giao khung giờ nửa mở `[start_at, end_at)`, APScheduler + giải phóng inline, kèm test đồng thời 10 luồng + xác minh trực tiếp `btree_gist` chạy tự động trên PostgreSQL 16 CI) và mở rộng [BookingPage.test.tsx](../frontend/src/test/BookingPage.test.tsx); tick `[x]` `US-18` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dùng chuẩn REST `POST /api/v1/reservations` khớp 100% tài liệu kiểm thử BA `TC_SPRINT3_BOOKING_AND_CONCURRENCY.md` và tạo sẵn nền cho `US-21`/`US-22`/`US-24`/`US-26`.
+  - Kết hợp 2 cơ chế giải phóng giữ chỗ (APScheduler định kỳ `30s` + giải phóng inline trong transaction khi kiểm tra/giữ bàn hoặc xem đơn) để bàn quá hạn `10p` luôn được mở lại tức thì mà không phải chờ chu kỳ cron.
+- **Vấn đề / Blocker:**
+  - Không có blocker; test riêng PostgreSQL 16 tự động skip ở local khi chưa chạy Docker PG và sẽ tự kích hoạt trong GitHub Actions CI (`postgres:16-alpine`).
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`87 passed, 1 skipped`** (`45` test AI + `42` test Core gồm `5` bộ test `US-18` Concurrent & Expiration; `1` test PG16 chạy tự động trên CI).
+  - Front-end `npm test` (`vitest run`): **`28/28 passed`** (`9/9` file test gồm `5` test `BookingPage.test.tsx`); `npm run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-28-us-18-giữ-chỗ-tạm-thời-chống-trung-ban` và mở PR `[MC-28] [US-18] Giữ chỗ tạm thời 10p, chống trùng bàn & tự động hết hạn (FR-05)` vào `develop`.
+  2. Triển khai **`US-19` (Hoàn thiện giao diện đặt bàn)** và **`US-21`/`US-22` (Giỏ món đặt trước, giá chốt & tính cọc)**.
 
 ### [2026-12-13 13:14 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-78-datetime-parser-and-booking-assistant` | Jira: `MC-78`
 - **Mục tiêu phiên:** Triển khai **`MC-78` (`WBS 1.7.5.1`)**: Xây dựng Parser thời gian tiếng Việt chuẩn hóa `GMT+7` và trợ lý Slot-filling đặt bàn qua chat gọi read-only `FR-05` (`check_table_availability`), sinh link `/booking?...` khớp `BookingPage.tsx`.

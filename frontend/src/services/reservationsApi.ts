@@ -1,0 +1,79 @@
+import axios from 'axios';
+import { httpClient } from '../lib/http';
+import type {
+  AvailabilitySuggestions,
+  AvailableTableItem,
+} from '../types/availability';
+import type {
+  ReservationActionResponse,
+  ReservationConflictPayload,
+  ReservationDetail,
+  ReservationHoldCreatePayload,
+  ReservationListResponse,
+  ReservationStatus,
+} from '../types/reservations';
+
+export async function createReservationHold(
+  payload: ReservationHoldCreatePayload,
+): Promise<ReservationActionResponse> {
+  const response = await httpClient.post<ReservationActionResponse>(
+    '/api/v1/reservations',
+    payload,
+  );
+  return response.data;
+}
+
+export async function fetchReservationDetail(
+  reservationId: number,
+): Promise<ReservationDetail> {
+  const response = await httpClient.get<ReservationDetail>(
+    `/api/v1/reservations/${reservationId}`,
+  );
+  return response.data;
+}
+
+export async function fetchMyReservations(
+  status?: ReservationStatus,
+): Promise<ReservationListResponse> {
+  const response = await httpClient.get<ReservationListResponse>(
+    '/api/v1/reservations/me',
+    {
+      params: status ? { status } : undefined,
+    },
+  );
+  return response.data;
+}
+
+export function extractReservationConflict(
+  error: unknown,
+): ReservationConflictPayload | null {
+  if (!axios.isAxiosError(error) || error.response?.status !== 409) {
+    return null;
+  }
+  const rawData = error.response.data as
+    | {
+        code?: string;
+        message?: string;
+        alternative_tables?: AvailableTableItem[];
+        suggestions?: AvailabilitySuggestions;
+        detail?: {
+          code?: string;
+          message?: string;
+          alternative_tables?: AvailableTableItem[];
+          suggestions?: AvailabilitySuggestions;
+        };
+      }
+    | undefined;
+  const source = rawData?.detail ?? rawData;
+  if (!source) {
+    return null;
+  }
+  return {
+    code: source.code,
+    message:
+      source.message ||
+      'Bàn hoặc khung giờ bạn chọn vừa có người khác giữ chỗ. Vui lòng chọn gợi ý thay thế.',
+    alternative_tables: source.alternative_tables ?? [],
+    suggestions: source.suggestions ?? null,
+  };
+}

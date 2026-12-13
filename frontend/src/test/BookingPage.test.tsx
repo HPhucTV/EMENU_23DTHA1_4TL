@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -5,7 +6,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../context/AuthContext';
 import { BookingPage } from '../pages/BookingPage';
 import * as availabilityApi from '../services/availabilityApi';
+import * as reservationsApi from '../services/reservationsApi';
 import type { AvailabilityCheckResponse } from '../types/availability';
+import type { ReservationActionResponse } from '../types/reservations';
 import type { AreaListResponse } from '../types/tables';
 
 const MOCK_AREAS: AreaListResponse = {
@@ -246,5 +249,168 @@ describe('US-17 BookingPage Table Availability Check (FR-05)', () => {
         }),
       );
     });
+  });
+});
+
+function seedAuthenticatedCustomer() {
+  window.localStorage.setItem(
+    'emenu_auth_session',
+    JSON.stringify({
+      accessToken: 'mock-customer-token',
+      tokenType: 'bearer',
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      redirectPath: '/booking',
+      user: {
+        id: 7,
+        full_name: 'Nguyễn Minh Khang',
+        email: 'khang@vuonpho.vn',
+        phone: '0901234567',
+        role: 'customer',
+        is_verified: true,
+        is_active: true,
+        created_at: '2026-12-07T10:00:00+07:00',
+      },
+    }),
+  );
+}
+
+describe('US-18 BookingPage Hold Table, 10m Countdown & 409 Conflict (FR-05)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    vi.restoreAllMocks();
+    vi.spyOn(availabilityApi, 'fetchPublicAreas').mockResolvedValue(MOCK_AREAS);
+    vi.spyOn(availabilityApi, 'checkAvailability').mockResolvedValue(
+      MOCK_AVAIL_OK,
+    );
+  });
+
+  it('preserves booking parameters in /login redirect link when unauthenticated (TC-S3-15)', async () => {
+    renderBookingPage('/booking?date=2026-12-15&time=19:00&guests=4&area_id=1');
+
+    const loginLink = await screen.findByTestId('login-to-hold-link');
+    const href = loginLink.getAttribute('href') ?? '';
+    const loginUrl = new URL(href, 'http://localhost');
+    expect(loginUrl.pathname).toBe('/login');
+    const nextPath = loginUrl.searchParams.get('next');
+    expect(nextPath).toBeTruthy();
+    const nextUrl = new URL(nextPath!, 'http://localhost');
+    expect(nextUrl.pathname).toBe('/booking');
+    expect(nextUrl.searchParams.get('date')).toBe('2026-12-15');
+    expect(nextUrl.searchParams.get('time')).toBe('19:00');
+    expect(nextUrl.searchParams.get('guests')).toBe('4');
+    expect(nextUrl.searchParams.get('area_id')).toBe('1');
+  });
+
+  it('creates pending_deposit hold with 10m countdown timer on click', async () => {
+    seedAuthenticatedCustomer();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
+    const mockHoldResponse: ReservationActionResponse = {
+      message: 'Đã giữ bàn SV-04 (Sân vườn) trong 10 phút (mã đơn VP-261215-ABC123).',
+      reservation: {
+        id: 101,
+        code: 'VP-261215-ABC123',
+        status: 'pending_deposit',
+        status_label: 'Chờ cọc',
+        user_id: 7,
+        customer_name: 'Nguyễn Minh Khang',
+        customer_phone: '0901234567',
+        customer_email: 'khang@vuonpho.vn',
+        table_id: 10,
+        table_code: 'SV-04',
+        table_capacity: 4,
+        area_id: 1,
+        area_name: 'Sân vườn',
+        guest_count: 4,
+        booking_date: '2026-12-15',
+        start_time: '19:00',
+        end_time: '20:30',
+        start_at: '2026-12-15T19:00:00+07:00',
+        end_at: '2026-12-15T20:30:00+07:00',
+        serving_duration_minutes: 90,
+        hold_expires_at: expiresAt,
+        remaining_hold_seconds: 600,
+        temp_hold_minutes: 10,
+        note: null,
+        source: 'chat',
+        total_food_amount: 0,
+        deposit_required: 200000,
+        deposit_required_formatted: '200.000 VNĐ',
+        deposit_paid: 0,
+        refund_amount: 0,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    };
+    const holdSpy = vi
+      .spyOn(reservationsApi, 'createReservationHold')
+      .mockResolvedValue(mockHoldResponse);
+
+    renderBookingPage('/booking?date=2026-12-15&time=19:00&guests=4&area_id=1');
+
+    const holdBtn = await screen.findByTestId('confirm-hold-button');
+    await waitFor(() => expect(holdBtn).not.toBeDisabled());
+    fireEvent.click(holdBtn);
+
+    const holdCard = await screen.findByTestId('active-hold-card');
+    expect(holdCard).toHaveTextContent('VP-261215-ABC123');
+    expect(screen.getByTestId('hold-status-badge')).toHaveTextContent('Chờ cọc');
+    expect(screen.getByTestId('hold-countdown-timer')).toHaveTextContent(
+      /^(09:5\d|10:00)$/,
+    );
+    expect(holdSpy).toHaveBeenCalledTimes(1);
+    expect(holdSpy.mock.calls[0][0]).toEqual(
+      expect.objectContaining({
+        date: '2026-12-15',
+        time: '19:00',
+        guests: 4,
+        table_id: 10,
+        area_id: 1,
+      }),
+    );
+  });
+
+  it('shows conflict alert and 1-click alternative table button when receiving 409 TABLE_SLOT_CONFLICT', async () => {
+    seedAuthenticatedCustomer();
+    const conflictErr = new axios.AxiosError(
+      'Conflict',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: {},
+        config: {} as never,
+        data: {
+          code: 'TABLE_SLOT_CONFLICT',
+          message: 'Bàn SV-04 lúc 19:00 vừa có khách khác giữ chỗ.',
+          alternative_tables: [TABLE_TT03],
+          suggestions: {
+            message: 'Vẫn còn 1 bàn trống khác phù hợp.',
+            alternative_areas: [],
+            nearby_time_slots: [],
+            combinable_table_hint: null,
+          },
+        },
+      },
+    );
+    vi.spyOn(reservationsApi, 'createReservationHold').mockRejectedValue(
+      conflictErr,
+    );
+
+    renderBookingPage('/booking?date=2026-12-15&time=19:00&guests=4&area_id=1');
+
+    const holdBtn = await screen.findByTestId('confirm-hold-button');
+    await waitFor(() => expect(holdBtn).not.toBeDisabled());
+    fireEvent.click(holdBtn);
+
+    const conflictAlert = await screen.findByTestId('hold-conflict-alert');
+    expect(conflictAlert).toHaveTextContent(
+      'Bàn SV-04 lúc 19:00 vừa có khách khác giữ chỗ.',
+    );
+    expect(
+      screen.getByRole('button', { name: /Chọn bàn TT-03/i }),
+    ).toBeInTheDocument();
   });
 });
