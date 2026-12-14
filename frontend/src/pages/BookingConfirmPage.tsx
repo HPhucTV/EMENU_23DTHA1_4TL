@@ -46,7 +46,7 @@ export function BookingConfirmPage() {
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [confirmMessage, setConfirmMessage] = useState<string | null>(null);
   const [confirmError, setConfirmError] = useState<string | null>(null);
-  const [remainingSeconds, setRemainingSeconds] = useState(0);
+  const [, setCountdownTick] = useState(0);
 
   const summaryQuery = useQuery({
     queryKey: ['reservation-predeposit-summary', reservationId],
@@ -57,29 +57,33 @@ export function BookingConfirmPage() {
 
   const summary: ReservationPreDepositSummaryResponse | null =
     summaryQuery.data ?? null;
+  const remainingSeconds =
+    summary && summary.reservation_status === 'pending_deposit'
+      ? computeRemainingSeconds(
+          summary.hold_expires_at,
+          summary.remaining_hold_seconds,
+        )
+      : 0;
 
   useEffect(() => {
     if (!summary || summary.reservation_status !== 'pending_deposit') {
-      setRemainingSeconds(0);
       return;
     }
 
-    const syncTick = () => {
-      const next = computeRemainingSeconds(
-        summary.hold_expires_at,
-        summary.remaining_hold_seconds,
-      );
-      setRemainingSeconds(next);
-      return next;
-    };
-
-    const initial = syncTick();
+    const initial = computeRemainingSeconds(
+      summary.hold_expires_at,
+      summary.remaining_hold_seconds,
+    );
     if (initial <= 0) {
       return;
     }
 
     const timerId = window.setInterval(() => {
-      const left = syncTick();
+      const left = computeRemainingSeconds(
+        summary.hold_expires_at,
+        summary.remaining_hold_seconds,
+      );
+      setCountdownTick((tick) => tick + 1);
       if (left <= 0) {
         window.clearInterval(timerId);
         void queryClient.invalidateQueries({

@@ -357,28 +357,37 @@ describe('US-21 Pre-order Reservation Cart attached to Booking (FR-06)', () => {
 
   it('adds dish to reservation cart, edits per-item note, deletes item, and updates subtotal live (TC-S3-24)', async () => {
     seedLoggedInCustomer();
+    const freshHoldExpiresAt = new Date(Date.now() + 9 * 60 * 1000).toISOString();
+    const freshEmptyCart: ReservationCartResponse = {
+      ...BASE_CART_EMPTY,
+      hold_expires_at: freshHoldExpiresAt,
+    };
+    const freshCartWithItem: ReservationCartResponse = {
+      ...CART_WITH_MC01,
+      hold_expires_at: freshHoldExpiresAt,
+    };
     vi.spyOn(reservationsApi, 'fetchReservationCart').mockResolvedValue(
-      BASE_CART_EMPTY,
+      freshEmptyCart,
     );
     const addSpy = vi
       .spyOn(reservationsApi, 'addReservationCartItem')
-      .mockResolvedValue(CART_WITH_MC01);
+      .mockResolvedValue(freshCartWithItem);
     const updateSpy = vi
       .spyOn(reservationsApi, 'updateReservationCartItem')
       .mockResolvedValue({
-        ...CART_WITH_MC01,
-        items: [{ ...CART_WITH_MC01.items[0], note: 'Ít cay' }],
+        ...freshCartWithItem,
+        items: [{ ...freshCartWithItem.items[0], note: 'Ít cay' }],
       });
     const deleteSpy = vi
       .spyOn(reservationsApi, 'deleteReservationCartItem')
-      .mockResolvedValue(BASE_CART_EMPTY);
+      .mockResolvedValue(freshEmptyCart);
 
     renderMenuPage('/menu?reservation_id=50');
 
     expect(
       await screen.findByTestId('reservation-cart-panel'),
     ).toHaveTextContent('VP-261215-ABC123');
-    expect(screen.getByTestId('menu-hold-countdown-pill')).toHaveTextContent(
+    expect(await screen.findByTestId('menu-hold-countdown-pill')).toHaveTextContent(
       /Giữ bàn còn/i,
     );
 
