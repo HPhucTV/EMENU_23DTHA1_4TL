@@ -164,7 +164,7 @@ export function MenuPage() {
     null,
   );
   const [noteDrafts, setNoteDrafts] = useState<Record<number, string>>({});
-  const [cartRemainingSeconds, setCartRemainingSeconds] = useState<number>(0);
+  const [, setCountdownTick] = useState(0);
 
   // Nếu khách đã đăng nhập và mở /menu không có ?reservation_id -> tự tìm đơn đang giữ chỗ (Chờ cọc)
   const myPendingHoldsQuery = useQuery({
@@ -205,6 +205,13 @@ export function MenuPage() {
   const isCartEditLocked = isAttachedMode && !reservationCart.can_edit_items;
   const maxDishQty =
     reservationCart?.max_quantity_per_dish ?? MAX_DISH_QUANTITY;
+  const cartRemainingSeconds =
+    reservationCart && reservationCart.reservation_status === 'pending_deposit'
+      ? computeHoldRemainingSeconds(
+          reservationCart.hold_expires_at,
+          reservationCart.remaining_hold_seconds,
+        )
+      : 0;
 
   // Đếm ngược thời gian giữ bàn trên đầu trang thực đơn (khớp Figma 02_thuc_don_va_dat_mon.png)
   useEffect(() => {
@@ -212,23 +219,21 @@ export function MenuPage() {
       !reservationCart ||
       reservationCart.reservation_status !== 'pending_deposit'
     ) {
-      setCartRemainingSeconds(0);
       return;
     }
-    const syncTick = () => {
-      const next = computeHoldRemainingSeconds(
-        reservationCart.hold_expires_at,
-        reservationCart.remaining_hold_seconds,
-      );
-      setCartRemainingSeconds(next);
-      return next;
-    };
-    const initial = syncTick();
+    const initial = computeHoldRemainingSeconds(
+      reservationCart.hold_expires_at,
+      reservationCart.remaining_hold_seconds,
+    );
     if (initial <= 0) {
       return;
     }
     const timer = window.setInterval(() => {
-      const left = syncTick();
+      const left = computeHoldRemainingSeconds(
+        reservationCart.hold_expires_at,
+        reservationCart.remaining_hold_seconds,
+      );
+      setCountdownTick((tick) => tick + 1);
       if (left <= 0) {
         window.clearInterval(timer);
         void queryClient.invalidateQueries({
