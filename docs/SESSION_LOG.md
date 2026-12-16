@@ -4,22 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 13/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 16/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 3 (`07/12 – 13/12/2026`: Đặt bàn chống trùng, Đặt món trước & Parser GMT+7)** *(đã hoàn tất **100% khối lượng Sprint 3 (`29/29 SP`)**: `US-17`..`US-22` gồm **`US-20` / `MC-30` PR `#52`**, **`MC-77`** BA, **`MC-78`/`MC-79`** AI Dev và hồ sơ PM **`MC-76`** nghiệm thu Mốc `M3`)* |
-| **Mốc kế tiếp** | **Mốc `M3` (`13/12/2026`, `Tag v0.1`)**: Merge PR `#52` (`MC-30`) & PR `MC-76` vào `develop`, merge Release PR `develop → main`, gắn tag `v0.1` và bước sang **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc VNPay Sandbox `US-24/25`, Hủy/Hoàn cọc `US-26` & Staging `US-28`)** |
-| **Tiến độ mã nguồn** | Hoàn tất trọn luồng Sprint 3 end-to-end (Đặt bàn chống trùng 10p `FR-05` → Giỏ món đặt trước `FR-06` → Chốt món & tính cọc `US-22` → Cấu hình tham số động `/ops/settings` `US-20` [configs_router.py](../backend/app/api/v1/configs_router.py), [config_service.py](../backend/app/services/config_service.py), [BusinessConfigPage.tsx](../frontend/src/pages/BusinessConfigPage.tsx)): `155` pytest passed + `37/37` vitest passed (`11/11` file) |
-| **Hồ sơ & Tài liệu** | Đã bổ sung [MILESTONE_M3_EVM_REPORT.md](MILESTONE_M3_EVM_REPORT.md) (`Burndown S3`, `EVM Ngày 28: SPI=1,000 / CPI=0,951`, kiểm tra `M3` & **VNPay Sandbox**), [MS_PROJECT_PROGRESS_M3.xml](MS_PROJECT_PROGRESS_M3.xml), cập nhật [RISK_REGISTER.md](RISK_REGISTER.md) (`v1.1`), [PAYMENT_EMAIL_SMS_RESEARCH.md](PAYMENT_EMAIL_SMS_RESEARCH.md), [ROADMAP.md](ROADMAP.md) & [SESSION_LOG.md](SESSION_LOG.md) |
-| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap (`AI Dev` gọi read-only `availability_service.py`); bắt buộc CI xanh (`Check Jira Key & PR Convention`, `Backend Test & PostgreSQL 16 Migration`, `Frontend Test & Build`, `CI Quality Gate`) trước khi merge vào `main`/`develop` |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã merge toàn bộ Sprint 3 gồm `MC-30`, `MC-76` & fix flaky CI PR `#56`; **`PM` vừa hoàn tất `MC-80`**: CR/CCB, kiểm soát Staging Free Tier `0đ` & lịch UAT Tuần 8)* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-23..US-28` (`VNPay Sandbox HMAC`, hủy/hoàn cọc, Email xác nhận, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
+| **Tiến độ mã nguồn** | Nhánh `main`/`develop` đã xanh hoàn toàn sau PR `#56` (sửa race condition đồng hồ giữ bàn ở `MenuPage.tsx` & `BookingConfirmPage.tsx`); chưa có PR code mới cho `US-23..US-28` và chưa gắn tag `v0.1` |
+| **Hồ sơ & Tài liệu** | Đã bổ sung [CHANGE_CONTROL_CR_CCB.md](CHANGE_CONTROL_CR_CCB.md) (`CR-01`, `CR-02`), [change_request.md](../.github/ISSUE_TEMPLATE/change_request.md), [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md) (`Free Tier 0đ` + lịch UAT Tuần 8); cập nhật [RISK_REGISTER.md](RISK_REGISTER.md) (`v1.2`), [ROADMAP.md](ROADMAP.md) & [SESSION_LOG.md](SESSION_LOG.md) |
+| **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[PM]` Review & Merge **PR `#52` (`MC-30`)** + **PR `MC-76`** vào `develop`, tạo Release PR `develop → main` và gắn annotated tag **`v0.1`** cho mốc `M3` (`git tag -a v0.1 ...`).
-   - `[FS]` Đầu Sprint 4: cấu hình biến `PAYMENT_PROVIDER=vnpay`, `VNPAY_*`, `EMAIL_*` trong `backend/.env.example` / `config.py`, nạp secret **VNPay Sandbox** lên Staging (đã đăng ký xong ở `M3`), mở HTTPS IPN và triển khai `US-23`..`US-28`.
-   - `[AI]` Triển khai Sprint 4 (`US-29`/`US-30`, đóng gói `docker-compose.ollama.yml` Staging, `/feedback`).
-   - *(Cảnh báo EVM)* `CPI` cuối Sprint 3 đạt **`0,951`** (`>= 0,90`), cần kiểm soát chặt giờ debug tích hợp VNPay Sandbox & cold-start Free Tier trong Sprint 4 để không tụt dưới `0,90`.
+   - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), review PR `MC-80` và kiểm tra URL Staging ngay khi `US-28` lên live.
+   - `[FS]` Triển khai `US-23` (trạng thái bàn 5 màu), `US-24`/`US-25` (**VNPay Sandbox `HMAC-SHA512`** idempotent), `US-26` (hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần) & `US-28` (deploy Staging Free Tier `0đ`).
+   - `[AI]` Đóng gói `docker-compose.ollama.yml` lên Staging (`1.9.5.1`), fallback `is_fallback: true` & hoàn thiện `/api/v1/chat/*` (`1.9.5.2`).
+   - `[BA]` Soạn test case 4 kịch bản callback & 3 mốc hoàn cọc (`1.9.2.1–2`).
 
 ---
 
@@ -42,6 +42,18 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-16 08:46 GMT+7] — Antigravity AI + PM/SM (Trần Hoàng Phúc) | Nhánh: `docs/MC-80-quy-trinh-cr-ccb-staging-va-lich-uat` | Jira: `MC-80`
+- **Mục tiêu phiên:** Hoàn thiện task PM Sprint 4 **`MC-80`** (`WBS 1.9.1.1–3, 1.9.3.3, 1.9.4.3`, `EP-09`): Thiết lập quy trình `CR/CCB`, chuẩn bị mẫu phiếu CR trên GitHub, lập checklist kiểm soát Staging (`Free Tier 0đ`) và chốt lịch **UAT Tuần 8** với Nhà hàng Ẩm thực Vườn Phố.
+- **Đã hoàn thành:**
+  - Tạo [CHANGE_CONTROL_CR_CCB.md](CHANGE_CONTROL_CR_CCB.md): cơ cấu CCB 2 cấp (Nội bộ SLA `≤ 24h`, Mở rộng GVHD/Nhà hàng SLA `≤ 48h`), quy trình 5 bước, mẫu phiếu CR và Sổ theo dõi CR (`CR-01` chuyển Free Tier `0đ`, `CR-02` chốt lịch UAT Tuần 8).
+  - Tạo mẫu GitHub Issue Template [.github/ISSUE_TEMPLATE/change_request.md](../.github/ISSUE_TEMPLATE/change_request.md) gắn mã Jira `MC`.
+  - Tạo [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md): bảng kiến trúc Staging **Free Tier `0đ`** (chờ `US-28` deploy), checklist 7 hạng mục sẵn sàng Staging (`HTTPS`, PG16 `btree_gist`, env vars VNPay Sandbox/Brevo, fallback Ollama) và lịch **UAT Tuần 8** chi tiết (`04/01` hồi quy, `05–06/01` chạy UAT tại Vườn Phố, `07/01` sửa lỗi & re-test, `08/01` ký biên bản & bàn giao `v1.0`, `10/01` bảo vệ/Go-live).
+  - Cập nhật [RISK_REGISTER.md](RISK_REGISTER.md) (`v1.2`), [ROADMAP.md](ROADMAP.md) (mở Sprint 4 `Đang thực hiện`, tick `[x]` `MC-80`) và [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:** Duy trì 100% **Free Tier `0đ`** (`CR-01`), chưa thuê VPS trả phí; cố định lịch UAT Tuần 8 **`05–08/01/2027`** (`CR-02`).
+- **Vấn đề / Blocker:** Môi trường Staging chưa được deploy (chờ `US-28` & `1.9.5.1` của Sprint 4); `origin/main` chưa gắn tag `v0.1`.
+- **Kiểm thử đã chạy:** Rà soát đối chiếu đồng bộ nội dung giữa `CHANGE_CONTROL_CR_CCB.md`, `STAGING_AND_UAT_PLAN.md`, `RISK_REGISTER.md`, `ROADMAP.md` và `SESSION_LOG.md` (chỉ chỉnh tài liệu & `.github/ISSUE_TEMPLATE/`, không đụng codebase).
+- **Bước tiếp theo:** Review & merge PR `MC-80` vào `develop`; theo dõi triển khai `US-23..US-28` và kiểm tra trực tiếp URL Staging ngay khi `US-28` deploy.
 
 ### [2026-12-13 19:05 GMT+7] — Antigravity AI + PM/SM (Trần Hoàng Phúc) | Nhánh: `feature/MC-30-...` & `docs/MC-76-...` | Jira: `MC-30`, `MC-76`
 - **Mục tiêu phiên:** Hoàn thiện 2 hạng mục PM chốt Sprint 3 & Mốc `M3` (`Tag v0.1`) tách biệt hoàn toàn theo nguyên tắc Zero File-Overlap: (1) Triển khai trọn vẹn **`[US-20]` Cấu hình tham số nghiệp vụ động (`MC-30`)** trên `backend/` & `frontend/`; (2) Lập hồ sơ **`MC-76` (`WBS 1.7.1.1–1.7.1.3`)** gồm Burndown Sprint 3, EVM Ngày 28, tệp tiến độ MS Project `M3`, kiểm tra điều kiện `M3`, rà soát Sổ rủi ro `v1.1` và biên bản sẵn sàng **VNPay Sandbox**.
