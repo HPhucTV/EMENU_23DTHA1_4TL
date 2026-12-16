@@ -2,7 +2,7 @@
 
 **Dự án:** Website đặt bàn và đặt món trước cho nhà hàng tích hợp chatbot AI (`QL09-W`)  
 **Đơn vị áp dụng:** Nhà hàng Ẩm thực Vườn Phố | **Task Jira:** `MC-70` (khởi tạo), `MC-76` (rà soát M3) | **Mã WBS:** `1.3.1.1`, `1.7.1.3`  
-**Phiên bản:** `v1.1` (`13/12/2026` — Rà soát cuối Sprint 3 / Mốc `M3`) | **Chủ sở hữu Sổ rủi ro:** **Trần Hoàng Phúc** (`PM/SM`)  
+**Phiên bản:** `v1.2` (`16/12/2026` — Rà soát đầu Sprint 4, `MC-80`) | **Chủ sở hữu Sổ rủi ro:** **Trần Hoàng Phúc** (`PM/SM`)  
 **Quỹ dự phòng rủi ro (`10% × BAC`):** **`6.200.000 VNĐ`** *(chỉ giải ngân khi có CR hoặc sự cố được duyệt; đã tối ưu từ `6.362.500 VNĐ` tại `M2` sau khi chuyển 100% hạ tầng sang gói Free Tier `0đ`)*
 
 ---
@@ -51,3 +51,4 @@
 | :---: | :---: | :---: | :--- | :--- |
 | **`v1.0`** | `26/11/2026` | `M2` (Sprint 1) | Khởi tạo 12 rủi ro (`R01–R12`) và quỹ dự phòng ban đầu (`6.362.500 VNĐ`) tại `MC-70`. | Trần Hoàng Phúc |
 | **`v1.1`** | `13/12/2026` | `M3` (Sprint 3) | Hạ mức rủi ro `R01`, `R02`, `R03`, `R05`, `R07` sau khi merge `US-15..22`, `MC-78`, `MC-79`; xác nhận tài khoản VNPay Sandbox (`R06`); cập nhật quỹ dự phòng `6.200.000 VNĐ` (Free Tier `0đ`) và cảnh báo `CPI = 0,951` (`R11`) tại `MC-76`. | Trần Hoàng Phúc |
+| **`v1.2`** | `16/12/2026` | Sprint 4 (`MC-80`) | Ban hành chính thức quy trình CR/CCB & GitHub Issue Template (`R08`); chốt khung lịch **UAT Tuần 8 (`05–08/01/2027`)** giảm rủi ro trễ nghiệm thu (`R07`); khóa checklist kiểm soát Staging Free Tier `0đ` & `VNPay Sandbox HTTPS/IPN` (`R06`, `R11`). | Trần Hoàng Phúc |
