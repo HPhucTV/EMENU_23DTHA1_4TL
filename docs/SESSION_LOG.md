@@ -8,18 +8,18 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã đồng bộ trọn vẹn Sprint 3 & `MC-80`; **AI Dev vừa hoàn tất `WBS 1.9.5.1` (`MC-82`)**: đóng gói `docker-compose.ollama.yml` Staging & cơ chế Fallback `is_fallback: true` khi Ollama lỗi/ngắt)* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-23..US-28` (`VNPay Sandbox HMAC`, hủy/hoàn cọc, Email xác nhận, Staging live), `1.9.5.2` (`/api/v1/chat/*` feedback & nối Staging), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
-| **Tiến độ mã nguồn** | Đã hoàn tất đóng gói container Ollama Staging ([docker-compose.ollama.yml](../docker-compose.ollama.yml), [init_ollama.sh](../ollama/scripts/init_ollama.sh), [.env.ollama.example](../ollama/.env.ollama.example), [verify_staging_fallback.py](../ollama/scripts/verify_staging_fallback.py)) và gia cố `OllamaClient` ([ollama_client.py](../backend/app/ai/ollama_client.py): `OllamaCircuitBreaker`, retry lỗi mạng, `warmup()`, `OLLAMA_ENABLED=false`, `chat_with_fallback()` trả sạch `is_fallback: true` + `fallback_reason` tại [chat_router.py](../backend/app/api/v1/chat_router.py)) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt), [ROADMAP.md](ROADMAP.md) (tick `[x]` `1.9.5.1` `MC-82`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(**AI Dev vừa hoàn tất `WBS 1.9.5.2` (`MC-83`)**: hoàn thiện đầy đủ REST API `/api/v1/chat/*` kèm `GET /sessions/{id}`, `GET /sessions/{id}/messages`, `POST /messages/{id}/feedback`, kiểm tra hết hạn phiên, JWT tùy chọn, rate-limit, script E2E Staging và gắn **Web Chatbox (`ChatWidget`)** để PO/BA test trực tiếp trên web)* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-23..US-28` (`VNPay Sandbox HMAC`, hủy/hoàn cọc, Email xác nhận, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
+| **Tiến độ mã nguồn** | Hoàn tất API `/api/v1/chat/*` ([chat_router.py](../backend/app/api/v1/chat_router.py), [schemas.py](../backend/app/ai/schemas.py)), script E2E Staging ([verify_chat_api_staging.py](../ollama/scripts/verify_chat_api_staging.py)) và **Web Chatbox** ([ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx), [chatApi.ts](../frontend/src/services/chatApi.ts), [chat.ts](../frontend/src/types/chat.ts), gắn trong [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx) — hiển thị `dish_cards[]` + nút `+ Thêm vào đơn`, link `/booking?...`, nút `Hữu ích`/`Không hữu ích`, banner fallback khi Ollama bận) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt) (mục test Web Chatbox & E2E Staging), [ROADMAP.md](ROADMAP.md) (tick `[x]` `1.9.5.2` `MC-83`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
    - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
    - `[FS]` Triển khai `US-23` (trạng thái bàn 5 màu), `US-24`/`US-25` (**VNPay Sandbox `HMAC-SHA512`** idempotent), `US-26` (hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần) & `US-28` (deploy Staging Free Tier `0đ`).
-   - `[AI]` Push & mở PR cho `1.9.5.1` (`docker-compose.ollama.yml` & Fallback `is_fallback: true`), sau đó triển khai **`1.9.5.2`** (hoàn thiện `/api/v1/chat/sessions`, `/messages`, `/feedback` nối Staging).
-   - `[BA]` Soạn test case 4 kịch bản callback & 3 mốc hoàn cọc (`1.9.2.1–2`).
+   - `[AI]` Push & mở PR nhánh `1.9.5.2` (đã xong API `/api/v1/chat/*` + Web `ChatWidget` cho BA test), phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
+   - `[BA]` Test trực tiếp Web Chatbox trên trình duyệt (`Hữu ích`/`Không hữu ích`, thẻ món, đặt bàn, chế độ fallback) và chạy `verify_chat_api_staging.py`.
 
 ---
 
@@ -42,6 +42,25 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-17 14:06 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-83-chat-api-staging-and-web-chatbox` | Jira: `MC-83` (`WBS 1.9.5.2`)
+- **Mục tiêu phiên:** Hoàn tất **`WBS 1.9.5.2`: Hoàn thiện REST API `/api/v1/chat/*` (`sessions`, `messages`, `feedback`) & nối với Staging**, đồng thời xây dựng **Web Chatbox (`ChatWidget`)** gắn lên giao diện khách để PO/BA test trực tiếp.
+- **Đã hoàn thành:**
+  - **Back-end (`/api/v1/chat/*`):** Cập nhật [schemas.py](../backend/app/ai/schemas.py) & [chat_router.py](../backend/app/api/v1/chat_router.py) bổ sung `GET /api/v1/chat/sessions/{session_id}`, `GET /api/v1/chat/sessions/{session_id}/messages` (khôi phục lịch sử đã che PII kèm `dish_cards[]`, `booking_prefill_url`, `feedback`), `POST /api/v1/chat/messages/{message_id}/feedback` (`helpful`/`unhelpful` + `note` tự che PII, kiểm tra hợp lệ `404`/`400`), kiểm tra hết hạn phiên `410 SESSION_EXPIRED`, xác thực Bearer JWT tùy chọn (không bao giờ trả `401` làm văng khách vãng lai), và giới hạn tần suất `SlidingWindowRateLimiter` (`429 RATE_LIMITED`).
+  - **Kiểm chứng Staging:** Tạo [verify_chat_api_staging.py](../ollama/scripts/verify_chat_api_staging.py) kiểm tra E2E 7 bước (`/health` -> `POST /sessions` -> `GET /sessions/{id}` -> menu `dish_cards[]` -> booking `/booking?...` -> `POST /feedback` -> `GET /sessions/{id}/messages`).
+  - **Front-end Web Chatbox (`ChatWidget`):** Tạo [chat.ts](../frontend/src/types/chat.ts), [chatApi.ts](../frontend/src/services/chatApi.ts) (`timeout: 60000ms` cho Ollama CPU), [ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx) gắn vào [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx). Hỗ trợ gợi ý câu hỏi nhanh cho BA, lưu `session_id` qua chuyển trang/reload, hiển thị thẻ món (`+ Thêm vào đơn` đồng bộ `localStorage` `emenu_draft_dishes_v1` với `MenuPage`), link `/booking?...`, nút đánh giá `Hữu ích` / `Không hữu ích`, và banner chế độ dự phòng khi `is_fallback: true`.
+  - **Kiểm thử & Tài liệu:** Thêm [test_chat_api_full_lifecycle.py](../backend/tests/ai/test_chat_api_full_lifecycle.py) (`5` test) & [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx) (`4` test); cập nhật [ROADMAP.md](ROADMAP.md), [SESSION_LOG.md](SESSION_LOG.md) và [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt).
+- **Quyết định chốt:**
+  - Dùng xác thực Bearer JWT **tùy chọn** trên `/api/v1/chat/*` để không kích hoạt interceptor `401` logout của Front-end, đồng thời tự gắn `user_id` nếu khách đã đăng nhập (hỗ trợ che tên tài khoản trong `PIIMasker` và nhận diện `is_authenticated` khi đặt bàn qua chat).
+  - Gắn `ChatWidget` ở [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx) và nạp lười (`lazy`) khi bấm mở để bảo toàn Zero File-Overlap với `Dev Fullstack` và không ảnh hưởng các trang/test hiện có.
+- **Vấn đề / Blocker:** Không có; nhánh sẵn sàng để AI Dev push & mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`165 passed, 1 skipped`** (`111` test AI + `54` test Core passed; `1` test PG-only skipped trên SQLite).
+  - Front-end `npm.cmd test` (`vitest run`): **`12/12 files, 41/41 tests passed`** (gồm `4/4` test mới trong [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx)).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **đạt (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. AI Dev push nhánh (hoặc đổi tên nhánh nếu mã Jira khác `MC-83`) & mở PR vào `develop`.
+  2. BA test trực tiếp Web Chatbox trên trình duyệt (`http://localhost:5173` hoặc URL Staging sau khi `US-28` deploy) và chạy `verify_chat_api_staging.py`.
 
 ### [2026-12-17 13:42 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-82-docker-compose-ollama-staging-fallback` | Jira: `MC-82` (`WBS 1.9.5.1`)
 - **Mục tiêu phiên:** Đồng bộ toàn bộ code web mới từ `main`/`develop` (Sprint 3 Dev Fullstack & `MC-80` PM) không đụng code AI cũ, và hoàn tất **`WBS 1.9.5.1`: Đóng gói `docker-compose.ollama.yml` lên Staging & Fallback `is_fallback: true` khi Ollama lỗi**.

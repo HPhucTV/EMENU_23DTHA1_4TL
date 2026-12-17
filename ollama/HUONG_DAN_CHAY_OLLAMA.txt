@@ -200,4 +200,32 @@ nếu chưa có):
   - Nếu Staging miễn phí chưa cấp đủ RAM chạy container Ollama, đặt OLLAMA_ENABLED=false
     trên dashboard môi trường của Back-end. Hệ thống tự động bỏ qua kết nối mạng tới
     Ollama (0ms treo) và trả ngay is_fallback: true kèm dish_cards[] từ PostgreSQL.
+
+
+9. BƯỚC 7 — TEST CHATBOX TRỰC TIẾP TRÊN WEB CHO BA & KIỂM CHỨNG E2E STAGING
+--------------------------------------------------------------------------------
+9.1. Mở Web có gắn sẵn Chatbox ("Trợ lý AI") ở góc dưới bên phải:
+  1) Đảm bảo đã chạy đủ Web + Backend + DB (+ Ollama nếu muốn test AI thật):
+       Set-Location "c:\Users\ASUS\Downloads\EMENU_23DTHA1_4TL"
+       docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d
+     (Hoặc nếu chạy Ollama trên Windows + web Docker thì chỉ cần: docker compose up -d)
+
+  2) Mở trình duyệt tới: http://localhost:5173
+     -> Ở góc dưới bên phải mọi trang khách (Trang chủ, Thực đơn, Đặt bàn...),
+        nhấn nút tròn "Trợ lý AI" để mở khung chatbox.
+
+  3) Kịch bản BA nên test trực tiếp trên Chatbox:
+     - Gợi ý món theo ngân sách: bấm chip "Gợi ý món chay dưới 100k"
+       -> Kiểm tra thẻ món hiện giá VNĐ + bấm "+ Thêm vào đơn" rồi vào /menu kiểm tra giỏ nháp.
+     - Đặt bàn qua chat GMT+7: "Đặt bàn 4 người tối mai 19h"
+       -> Bấm nút "Mở biểu mẫu đặt bàn (đã điền sẵn)" để chuyển sang /booking?... đã điền sẵn ngày/giờ/số khách.
+     - Đánh giá câu trả lời: bấm "Hữu ích" hoặc "Không hữu ích" dưới tin nhắn AI,
+       sau đó tải lại trang (F5) -> mở lại Chatbox xem lịch sử & đánh giá vẫn còn trong DB.
+     - Che PII & Guardrails: gửi câu có SĐT ("Số mình 0901234567") hoặc hỏi ngoài phạm vi/dị ứng.
+     - Chế độ dự phòng (Fallback UI): dừng container Ollama ("docker compose -f docker-compose.ollama.yml stop ollama")
+       và chat tiếp -> Chatbox hiện banner dự phòng kèm nút "Xem thực đơn" / "Đặt bàn ngay", không sập trang.
+
+9.2. Kiểm chứng E2E toàn bộ REST API /api/v1/chat/* (sessions, messages, feedback, history):
+  .\backend\.venv\Scripts\python.exe ollama\scripts\verify_chat_api_staging.py --backend-url http://localhost:8000
+  (Thêm cờ --require-online nếu muốn bắt buộc Ollama đang trả lời trực tiếp, không dùng fallback).
 ================================================================================

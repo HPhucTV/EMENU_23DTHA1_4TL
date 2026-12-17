@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { ChatWidget } from '../components/ChatWidget';
 import { getRoleDisplayLabel, useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
@@ -220,6 +221,8 @@ export function CustomerLayout() {
           </div>
         </div>
       </footer>
+
+      <ChatWidget />
     </div>
   );
 }
