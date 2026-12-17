@@ -155,4 +155,49 @@ nếu chưa có):
 - Câu trả lời lượt đầu tiên mất 15-25 giây trên máy chỉ có CPU:
   -> Bình thường ở lượt nạp model từ đĩa vào RAM lần đầu; giữ OLLAMA_KEEP_ALIVE=10m
      để các lượt sau phản hồi nhanh hơn. Nếu quá timeout, tăng OLLAMA_TIMEOUT_SECONDS=60.0.
+
+
+8. BƯỚC 6 — ĐÓNG GÓI DOCKER-COMPOSE.OLLAMA.YML LÊN STAGING & TEST FALLBACK
+--------------------------------------------------------------------------------
+8.1. Chạy kết hợp Staging / Full Stack (Core + PostgreSQL + Ollama Container):
+  1) Đặt trong backend\.env:
+       OLLAMA_ENABLED=true
+       OLLAMA_BASE_URL=http://ollama:11434
+     (Tham khảo đầy đủ các biến mẫu tại: ollama\.env.ollama.example)
+
+  2) Khởi chạy toàn bộ stack (tự động healthcheck & nạp sẵn model gemma3:4b):
+       Set-Location "c:\Users\ASUS\Downloads\EMENU_23DTHA1_4TL"
+       docker compose -f docker-compose.yml -f docker-compose.ollama.yml up -d
+
+  3) Hoặc chạy độc lập riêng container Ollama (khi Back-end nối qua cổng 11434):
+       docker compose -f docker-compose.ollama.yml up -d
+
+  4) Kiểm tra log tự tải model & warm-up:
+       docker logs -f emenu_ollama_init
+
+8.2. Kiểm chứng kịch bản ngắt thử Ollama trả mã is_fallback: true sạch sẽ:
+  1) Kiểm tra khi Ollama đang chạy:
+       .\backend\.venv\Scripts\python.exe ollama\scripts\verify_staging_fallback.py --backend-url http://localhost:8000 --expect-mode online
+
+  2) Ngắt container Ollama để giả lập sự cố trên Staging:
+       docker compose -f docker-compose.ollama.yml stop ollama
+
+  3) Chạy kiểm chứng chế độ fallback (hoặc gọi Swagger POST /api/v1/chat/messages):
+       .\backend\.venv\Scripts\python.exe ollama\scripts\verify_staging_fallback.py --backend-url http://localhost:8000 --expect-mode fallback
+     -> Kỳ vọng:
+        * GET  /api/v1/chat/health   trả HTTP 503 ("status": "unavailable", "is_fallback": true)
+        * POST /api/v1/chat/messages trả HTTP 200 sạch sẽ với:
+          - "is_fallback": true
+          - "fallback_reason": "MODEL_UNAVAILABLE" (hoặc "CIRCUIT_OPEN" / "MODEL_TIMEOUT")
+          - "dish_cards": [...] (vẫn truy xuất đúng thực đơn & knowledge_docs từ DB)
+          - "reply": hướng dẫn tiếng Việt mở /menu hoặc /booking
+        * Luồng đặt bàn qua chat & Guardrails vẫn hoạt động bình thường không bị gián đoạn.
+
+  4) Bật lại Ollama container sau khi test:
+       docker compose -f docker-compose.ollama.yml start ollama
+
+8.3. Chế độ Staging Free Tier chưa gắn Ollama (CR-01):
+  - Nếu Staging miễn phí chưa cấp đủ RAM chạy container Ollama, đặt OLLAMA_ENABLED=false
+    trên dashboard môi trường của Back-end. Hệ thống tự động bỏ qua kết nối mạng tới
+    Ollama (0ms treo) và trả ngay is_fallback: true kèm dish_cards[] từ PostgreSQL.
 ================================================================================

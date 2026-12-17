@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.ai.booking_assistant import BookingAssistant
 from app.ai.guardrails import ChatGuardrails, OUT_OF_SCOPE_TOPIC_REPLY
-from app.ai.ollama_client import OllamaClient, OllamaError
+from app.ai.ollama_client import OllamaClient
 from app.ai.pii_masker import PIIMasker
 from app.ai.prompts import (
     build_chat_messages,
@@ -431,22 +431,15 @@ async def send_chat_message(
         known_names=known_names,
     )
 
-    is_fallback = False
-    used_model = client.settings.ollama_model
-    try:
-        llm_result = await client.chat(messages_for_llm)
-        used_model = llm_result.model
-        if llm_result.content:
-            raw_reply_text = llm_result.content
-            latency_ms = int(round(llm_result.latency_ms))
-        else:
-            raw_reply_text = build_fallback_reply(rag_context)
-            is_fallback = True
-            latency_ms = int(round((perf_counter() - started) * 1000.0))
-    except OllamaError:
-        raw_reply_text = build_fallback_reply(rag_context)
-        is_fallback = True
-        latency_ms = int(round((perf_counter() - started) * 1000.0))
+    safe_res = await client.chat_with_fallback(
+        messages_for_llm,
+        fallback_reply=build_fallback_reply(rag_context),
+    )
+    used_model = safe_res.model
+    raw_reply_text = safe_res.content
+    is_fallback = safe_res.is_fallback
+    fallback_reason = safe_res.fallback_reason
+    latency_ms = int(round(safe_res.latency_ms))
 
     # 5. Hậu kiểm đầu ra LLM (chống cam kết y tế, bịa xác nhận đặt bàn, CJK, PII sót)
     output_check = guardrails.enforce_output(
@@ -476,6 +469,7 @@ async def send_chat_message(
             "knowledge_sources": [s.model_dump() for s in knowledge_sources],
             "suggested_actions": suggested_actions,
             "model": used_model,
+            "fallback_reason": fallback_reason,
             "pii_masked": any_pii_masked,
             "pii_types": list(pii_result.detected_types),
             "guardrail": {
@@ -499,6 +493,7 @@ async def send_chat_message(
         reply=reply_text,
         is_ai_assistant=True,
         is_fallback=is_fallback,
+        fallback_reason=fallback_reason,
         pii_masked=any_pii_masked,
         guardrail_status=guardrail_status,
         guardrail_category=guardrail_category,

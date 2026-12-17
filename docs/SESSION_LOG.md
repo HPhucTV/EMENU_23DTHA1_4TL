@@ -4,21 +4,21 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 16/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 17/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã merge toàn bộ Sprint 3 gồm `MC-30`, `MC-76` & fix flaky CI PR `#56`; **`PM` vừa hoàn tất `MC-80`**: CR/CCB, kiểm soát Staging Free Tier `0đ` & lịch UAT Tuần 8)* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-23..US-28` (`VNPay Sandbox HMAC`, hủy/hoàn cọc, Email xác nhận, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
-| **Tiến độ mã nguồn** | Nhánh `main`/`develop` đã xanh hoàn toàn sau PR `#56` (sửa race condition đồng hồ giữ bàn ở `MenuPage.tsx` & `BookingConfirmPage.tsx`); chưa có PR code mới cho `US-23..US-28` và chưa gắn tag `v0.1` |
-| **Hồ sơ & Tài liệu** | Đã bổ sung [CHANGE_CONTROL_CR_CCB.md](CHANGE_CONTROL_CR_CCB.md) (`CR-01`, `CR-02`), [change_request.md](../.github/ISSUE_TEMPLATE/change_request.md), [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md) (`Free Tier 0đ` + lịch UAT Tuần 8); cập nhật [RISK_REGISTER.md](RISK_REGISTER.md) (`v1.2`), [ROADMAP.md](ROADMAP.md) & [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã đồng bộ trọn vẹn Sprint 3 & `MC-80`; **AI Dev vừa hoàn tất `WBS 1.9.5.1` (`MC-82`)**: đóng gói `docker-compose.ollama.yml` Staging & cơ chế Fallback `is_fallback: true` khi Ollama lỗi/ngắt)* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-23..US-28` (`VNPay Sandbox HMAC`, hủy/hoàn cọc, Email xác nhận, Staging live), `1.9.5.2` (`/api/v1/chat/*` feedback & nối Staging), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
+| **Tiến độ mã nguồn** | Đã hoàn tất đóng gói container Ollama Staging ([docker-compose.ollama.yml](../docker-compose.ollama.yml), [init_ollama.sh](../ollama/scripts/init_ollama.sh), [.env.ollama.example](../ollama/.env.ollama.example), [verify_staging_fallback.py](../ollama/scripts/verify_staging_fallback.py)) và gia cố `OllamaClient` ([ollama_client.py](../backend/app/ai/ollama_client.py): `OllamaCircuitBreaker`, retry lỗi mạng, `warmup()`, `OLLAMA_ENABLED=false`, `chat_with_fallback()` trả sạch `is_fallback: true` + `fallback_reason` tại [chat_router.py](../backend/app/api/v1/chat_router.py)) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt), [ROADMAP.md](ROADMAP.md) (tick `[x]` `1.9.5.1` `MC-82`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), review PR `MC-80` và kiểm tra URL Staging ngay khi `US-28` lên live.
+   - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
    - `[FS]` Triển khai `US-23` (trạng thái bàn 5 màu), `US-24`/`US-25` (**VNPay Sandbox `HMAC-SHA512`** idempotent), `US-26` (hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần) & `US-28` (deploy Staging Free Tier `0đ`).
-   - `[AI]` Đóng gói `docker-compose.ollama.yml` lên Staging (`1.9.5.1`), fallback `is_fallback: true` & hoàn thiện `/api/v1/chat/*` (`1.9.5.2`).
+   - `[AI]` Push & mở PR cho `1.9.5.1` (`docker-compose.ollama.yml` & Fallback `is_fallback: true`), sau đó triển khai **`1.9.5.2`** (hoàn thiện `/api/v1/chat/sessions`, `/messages`, `/feedback` nối Staging).
    - `[BA]` Soạn test case 4 kịch bản callback & 3 mốc hoàn cọc (`1.9.2.1–2`).
 
 ---
@@ -42,6 +42,26 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-17 13:42 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-82-docker-compose-ollama-staging-fallback` | Jira: `MC-82` (`WBS 1.9.5.1`)
+- **Mục tiêu phiên:** Đồng bộ toàn bộ code web mới từ `main`/`develop` (Sprint 3 Dev Fullstack & `MC-80` PM) không đụng code AI cũ, và hoàn tất **`WBS 1.9.5.1`: Đóng gói `docker-compose.ollama.yml` lên Staging & Fallback `is_fallback: true` khi Ollama lỗi**.
+- **Đã hoàn thành:**
+  - Đồng bộ `main` (`2a1fd33`) & `develop` (`526461d`) sạch sẽ (`0` thay đổi ngoài ý muốn ở phân vùng `ollama/`, `backend/app/ai/`, `chat_router.py`).
+  - Tạo [docker-compose.ollama.yml](../docker-compose.ollama.yml) (dịch vụ `ollama` dùng `ollama/ollama`, `TZ=Asia/Ho_Chi_Minh`, volume `emenu_ollama_models`, `mem_limit`, `healthcheck`, nối mạng `emenu_network` chung với `docker-compose.yml`, kèm `ollama-init` chạy script CRLF-safe tự pull `gemma3:4b` & warm-up).
+  - Bổ sung [init_ollama.sh](../ollama/scripts/init_ollama.sh), [.env.ollama.example](../ollama/.env.ollama.example), [verify_staging_fallback.py](../ollama/scripts/verify_staging_fallback.py) và mục Staging + test ngắt Ollama trong [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt).
+  - Nâng cấp [config.py](../backend/app/ai/config.py) (`OLLAMA_ENABLED`, `OLLAMA_CONNECT_TIMEOUT_SECONDS`, `OLLAMA_MAX_RETRIES`, `OLLAMA_CIRCUIT_BREAKER_*`), [ollama_client.py](../backend/app/ai/ollama_client.py) (`OllamaCircuitBreaker`, `OllamaSafeChatResult`, retry lỗi mạng/`502`–`504`, `warmup()`, `chat_with_fallback()`), [schemas.py](../backend/app/ai/schemas.py) (`fallback_reason`), [__init__.py](../backend/app/ai/__init__.py) và [chat_router.py](../backend/app/api/v1/chat_router.py).
+  - Viết bộ test [test_staging_ollama_and_fallback.py](../backend/tests/ai/test_staging_ollama_and_fallback.py) kiểm chứng YAML Compose, `OllamaClient` offline/timeout/retry/empty/`OLLAMA_ENABLED=false`/circuit breaker, và E2E `/api/v1/chat/*` khi ngắt Ollama; tick `[x]` `1.9.5.1` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Giữ `docker-compose.ollama.yml` không khai báo đè service `backend` để chạy độc lập (`-f docker-compose.ollama.yml`) lẫn ghép cùng `docker-compose.yml` (`-f docker-compose.yml -f docker-compose.ollama.yml`) đều hợp lệ, bảo toàn Zero File-Overlap với `Dev Fullstack`.
+  - Kích hoạt Circuit Breaker + Connect Timeout ngắn (`3.0s`) + cờ `OLLAMA_ENABLED` để Staging Free Tier (`0đ`) không bị treo request khi chưa bật hoặc khi ngắt container Ollama, luôn trả `HTTP 200` + `is_fallback: true` + `fallback_reason` rõ ràng.
+- **Vấn đề / Blocker:**
+  - Không có blocker; cần AI Dev push nhánh & gán đúng mã Jira task `1.9.5.1` trước khi mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - `docker compose -f docker-compose.ollama.yml config --quiet` & `docker compose -f docker-compose.yml -f docker-compose.ollama.yml config --quiet`: **đạt (`exit 0`)**.
+  - Back-end `pytest -v`: **`160 passed, 1 skipped`** (`106` test AI + `54` test Core passed, `1` test PG-only skipped trên SQLite).
+- **Bước tiếp theo:**
+  1. AI Dev kiểm tra mã Jira của task `1.9.5.1`, push nhánh lên GitHub & mở PR vào `develop`.
+  2. Triển khai `1.9.5.2`: Hoàn thiện REST API `/api/v1/chat/*` (`sessions`, `messages`, `feedback`) nối Staging.
 
 ### [2026-12-16 08:46 GMT+7] — Antigravity AI + PM/SM (Trần Hoàng Phúc) | Nhánh: `docs/MC-80-quy-trinh-cr-ccb-staging-va-lich-uat` | Jira: `MC-80`
 - **Mục tiêu phiên:** Hoàn thiện task PM Sprint 4 **`MC-80`** (`WBS 1.9.1.1–3, 1.9.3.3, 1.9.4.3`, `EP-09`): Thiết lập quy trình `CR/CCB`, chuẩn bị mẫu phiếu CR trên GitHub, lập checklist kiểm soát Staging (`Free Tier 0đ`) và chốt lịch **UAT Tuần 8** với Nhà hàng Ẩm thực Vườn Phố.
