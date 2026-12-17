@@ -38,9 +38,11 @@ from app.ai.guardrails import (
 )
 from app.ai.ollama_client import (
     OllamaChatResult,
+    OllamaCircuitBreaker,
     OllamaClient,
     OllamaError,
     OllamaHealthStatus,
+    OllamaSafeChatResult,
     OllamaTimeoutError,
     OllamaUnavailableError,
 )
@@ -90,9 +92,11 @@ __all__ = [
     "OUT_OF_SCOPE_TOPIC_REPLY",
     "OUT_OF_SCOPE_VAT_REPLY",
     "OllamaChatResult",
+    "OllamaCircuitBreaker",
     "OllamaClient",
     "OllamaError",
     "OllamaHealthStatus",
+    "OllamaSafeChatResult",
     "OllamaTimeoutError",
     "OllamaUnavailableError",
     "OutputGuardrailResult",

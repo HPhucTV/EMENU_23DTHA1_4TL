@@ -104,6 +104,7 @@ class ChatMessageResponse(BaseModel):
     reply: str
     is_ai_assistant: bool = True
     is_fallback: bool = False
+    fallback_reason: str | None = None
     pii_masked: bool = False
     guardrail_status: Literal["passed", "warned", "blocked"] = "passed"
     guardrail_category: str | None = None

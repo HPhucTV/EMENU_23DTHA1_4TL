@@ -190,7 +190,7 @@
 **Task song song Sprint 4:**
 - [x] `[PM]` Thiết lập CR/CCB, kiểm soát Staging Free Tier `0đ` & chốt lịch UAT Tuần 8 (`05–08/01/2027`) (`1.9.1.1–3`, `1.9.3.3`, `1.9.4.3`, `MC-80`) — *PM/SM* *(tệp [CHANGE_CONTROL_CR_CCB.md](CHANGE_CONTROL_CR_CCB.md), [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md), [change_request.md](../.github/ISSUE_TEMPLATE/change_request.md))*
 - [ ] `[BA]` Test case 4 kịch bản callback & 3 mốc hoàn cọc; rà soát AI trên Staging (`1.9.2.1–2`) — *PO/BA*
-- [ ] `[AI]` Đóng gói `docker-compose.ollama.yml` lên Staging & fallback `is_fallback: true` khi Ollama lỗi (`1.9.5.1`) — *AI Dev*
+- [x] `[AI]` Đóng gói `docker-compose.ollama.yml` lên Staging & fallback `is_fallback: true` khi Ollama lỗi (`1.9.5.1`, `MC-82`) — *AI Dev* *(tệp [docker-compose.ollama.yml](../docker-compose.ollama.yml), [init_ollama.sh](../ollama/scripts/init_ollama.sh), [verify_staging_fallback.py](../ollama/scripts/verify_staging_fallback.py), [ollama_client.py](../backend/app/ai/ollama_client.py), [test_staging_ollama_and_fallback.py](../backend/tests/ai/test_staging_ollama_and_fallback.py))*
 - [ ] `[AI]` Hoàn thiện REST API `/api/v1/chat/*` (`sessions`, `messages`, `feedback`) nối Staging (`1.9.5.2`) — *AI Dev*
 
 ---
