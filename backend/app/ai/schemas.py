@@ -1,7 +1,7 @@
 """Pydantic v2 schemas cho Chatbot AI: Health, Sessions, RAG Preview & Messages (`/api/v1/chat/*`)."""
 
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
@@ -76,8 +76,84 @@ class ChatSessionCreateResponse(BaseModel):
     """Kết quả khởi tạo phiên hội thoại Chatbot (`chat_sessions`)."""
 
     session_id: UUID
+    user_id: int | None = None
     created_at: datetime
     expires_at: datetime
+
+
+class ChatSessionDetailResponse(BaseModel):
+    """Thông tin chi tiết một phiên hội thoại Chatbot AI (`GET /api/v1/chat/sessions/{session_id}`)."""
+
+    session_id: UUID
+    user_id: int | None = None
+    channel: str = "web"
+    locale: str = "vi-VN"
+    booking_slots: dict[str, Any] | None = None
+    message_count: int = Field(ge=0)
+    is_expired: bool = False
+    created_at: datetime
+    updated_at: datetime
+    expires_at: datetime
+
+
+class ChatMessageHistoryItem(BaseModel):
+    """Một tin nhắn đã che PII trong lịch sử hội thoại (`GET /api/v1/chat/sessions/{session_id}/messages`)."""
+
+    id: int
+    sender: Literal["user", "assistant"]
+    content: str
+    feedback: Literal["helpful", "unhelpful"] | None = None
+    feedback_note: str | None = None
+    is_fallback: bool = False
+    fallback_reason: str | None = None
+    pii_masked: bool = False
+    guardrail_status: Literal["passed", "warned", "blocked"] | None = None
+    guardrail_category: str | None = None
+    dish_cards: list[DishCard] = Field(default_factory=list)
+    knowledge_sources: list[KnowledgeSourceItem] = Field(default_factory=list)
+    booking_prefill_url: str | None = None
+    suggested_actions: list[str] = Field(default_factory=list)
+    model: str | None = None
+    latency_ms: int | None = None
+    created_at: datetime
+
+
+class ChatSessionMessagesResponse(BaseModel):
+    """Danh sách lịch sử tin nhắn theo phiên để khôi phục khung chat Web/Mobile."""
+
+    session_id: UUID
+    user_id: int | None = None
+    is_expired: bool = False
+    booking_slots: dict[str, Any] | None = None
+    created_at: datetime
+    expires_at: datetime
+    total_messages: int = Field(ge=0)
+    messages: list[ChatMessageHistoryItem] = Field(default_factory=list)
+
+
+class ChatFeedbackRequest(BaseModel):
+    """Payload đánh giá phản hồi của Trợ lý AI (`POST /api/v1/chat/messages/{message_id}/feedback`)."""
+
+    feedback: Literal["helpful", "unhelpful"]
+    session_id: UUID | None = Field(
+        default=None,
+        description="Tùy chọn: xác thực tin nhắn thuộc phiên chat tương ứng",
+    )
+    note: str | None = Field(
+        default=None,
+        max_length=300,
+        description="Góp ý ngắn tùy chọn (tự động che PII trước khi lưu)",
+    )
+
+
+class ChatFeedbackResponse(BaseModel):
+    """Kết quả lưu đánh giá `helpful` / `unhelpful` vào bảng `chat_messages`."""
+
+    message_id: int
+    session_id: UUID
+    feedback: Literal["helpful", "unhelpful"]
+    note: str | None = None
+    updated_at: datetime
 
 
 class ChatMessageRequest(BaseModel):

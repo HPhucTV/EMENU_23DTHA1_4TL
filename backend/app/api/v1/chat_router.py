@@ -3,14 +3,22 @@
 from __future__ import annotations
 
 from time import perf_counter
+from typing import Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Query, status
+from fastapi import APIRouter, Body, Depends, Path, Query, status
 from fastapi.responses import JSONResponse
-from sqlalchemy import select
+from fastapi.security import HTTPAuthorizationCredentials
+from pydantic import ValidationError
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.booking_assistant import BookingAssistant
-from app.ai.guardrails import ChatGuardrails, OUT_OF_SCOPE_TOPIC_REPLY
+from app.ai.guardrails import (
+    OUT_OF_SCOPE_TOPIC_REPLY,
+    ChatGuardrails,
+    SlidingWindowRateLimiter,
+)
 from app.ai.ollama_client import OllamaClient
 from app.ai.pii_masker import PIIMasker
 from app.ai.prompts import (
@@ -20,23 +28,32 @@ from app.ai.prompts import (
 )
 from app.ai.rag_retriever import RagContext, RagRetriever
 from app.ai.schemas import (
+    ChatFeedbackRequest,
+    ChatFeedbackResponse,
     ChatHealthResponse,
+    ChatMessageHistoryItem,
     ChatMessageRequest,
     ChatMessageResponse,
     ChatSessionCreateRequest,
     ChatSessionCreateResponse,
+    ChatSessionDetailResponse,
+    ChatSessionMessagesResponse,
     DishCard,
     KnowledgeSourceItem,
     LoadedModelMemory,
     RagPreviewResponse,
 )
 from app.core.database import get_db
-from app.core.timezone import now_gmt7
+from app.core.deps import _is_token_revoked, bearer_scheme
+from app.core.security import TokenAuthenticationError, decode_access_token
+from app.core.timezone import VN_TZ, now_gmt7
 from app.models.ai_models import ChatMessage, ChatSession
 from app.models.core_models import User
 
 # router.py tự động gắn prefix="/api/v1" khi router này có prefix="/chat"
 router = APIRouter(prefix="/chat")
+
+_default_rate_limiter = SlidingWindowRateLimiter(max_requests=30, window_seconds=60.0)
 
 
 def get_ollama_client() -> OllamaClient:
@@ -62,6 +79,111 @@ def get_guardrails() -> ChatGuardrails:
 def get_booking_assistant() -> BookingAssistant:
     """Dependency cung cấp BookingAssistant slot-filling & tra cứu bàn trống read-only FR-05."""
     return BookingAssistant()
+
+
+def get_rate_limiter() -> SlidingWindowRateLimiter:
+    """Dependency giới hạn tần suất gửi tin nhắn `/api/v1/chat/messages` theo phiên."""
+    return _default_rate_limiter
+
+
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Xác thực Bearer JWT tùy chọn — lỗi token hoặc chưa đăng nhập vẫn cho phép khách vãng lai chat (không trả 401)."""
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        return None
+    try:
+        decoded = decode_access_token(credentials.credentials)
+    except TokenAuthenticationError:
+        return None
+    if _is_token_revoked(db, decoded.user_id, decoded.jti, decoded.expires_at):
+        return None
+    user = db.get(User, decoded.user_id)
+    if user is None or not user.is_active:
+        return None
+    return user
+
+
+def _is_session_expired(session: ChatSession) -> bool:
+    expires_at = session.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=VN_TZ)
+    else:
+        expires_at = expires_at.astimezone(VN_TZ)
+    return expires_at <= now_gmt7()
+
+
+def _serialize_history_item(row: ChatMessage) -> ChatMessageHistoryItem:
+    meta = row.response_meta_json if isinstance(row.response_meta_json, dict) else {}
+
+    dish_cards: list[DishCard] = []
+    for raw_card in meta.get("dish_cards") or []:
+        if isinstance(raw_card, dict):
+            try:
+                dish_cards.append(DishCard(**raw_card))
+            except (TypeError, ValueError, ValidationError):
+                continue
+
+    knowledge_sources: list[KnowledgeSourceItem] = []
+    for raw_doc in meta.get("knowledge_sources") or []:
+        if isinstance(raw_doc, dict):
+            try:
+                knowledge_sources.append(KnowledgeSourceItem(**raw_doc))
+            except (TypeError, ValueError, ValidationError):
+                continue
+
+    guardrail_meta = meta.get("guardrail") if isinstance(meta.get("guardrail"), dict) else {}
+    action = guardrail_meta.get("action")
+    guardrail_status: Literal["passed", "warned", "blocked"] | None = None
+    if action == "block":
+        guardrail_status = "blocked"
+    elif action == "warn":
+        guardrail_status = "warned"
+    elif action == "allow":
+        guardrail_status = "passed"
+
+    guardrail_category = (
+        guardrail_meta.get("category")
+        if action in ("warn", "block") and isinstance(guardrail_meta.get("category"), str)
+        else None
+    )
+
+    feedback_value: Literal["helpful", "unhelpful"] | None = (
+        row.feedback if row.feedback in ("helpful", "unhelpful") else None
+    )
+
+    return ChatMessageHistoryItem(
+        id=row.id,
+        sender="user" if row.sender == "user" else "assistant",
+        content=row.masked_content,
+        feedback=feedback_value,
+        feedback_note=(
+            meta.get("feedback_note") if isinstance(meta.get("feedback_note"), str) else None
+        ),
+        is_fallback=bool(row.is_fallback),
+        fallback_reason=(
+            meta.get("fallback_reason")
+            if isinstance(meta.get("fallback_reason"), str)
+            else None
+        ),
+        pii_masked=bool(meta.get("pii_masked", False)),
+        guardrail_status=guardrail_status,
+        guardrail_category=guardrail_category,
+        dish_cards=dish_cards,
+        knowledge_sources=knowledge_sources,
+        booking_prefill_url=(
+            meta.get("booking_prefill_url")
+            if isinstance(meta.get("booking_prefill_url"), str)
+            else None
+        ),
+        suggested_actions=[
+            str(item) for item in (meta.get("suggested_actions") or []) if item
+        ],
+        model=meta.get("model") if isinstance(meta.get("model"), str) else None,
+        latency_ms=row.latency_ms,
+        created_at=row.created_at,
+    )
 
 
 def _suggested_actions_for_context(rag_context: RagContext) -> list[str]:
@@ -122,6 +244,7 @@ def create_chat_session(
         default_factory=ChatSessionCreateRequest
     ),
     db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
 ) -> ChatSessionCreateResponse | JSONResponse:
     """Tạo bản ghi `chat_sessions` (hỗ trợ cả khách vãng lai và khách đã đăng nhập)."""
     if payload.user_id is not None and db.get(User, payload.user_id) is None:
@@ -136,8 +259,13 @@ def create_chat_session(
             },
         )
 
+    resolved_user_id = (
+        payload.user_id
+        if payload.user_id is not None
+        else (current_user.id if current_user is not None else None)
+    )
     session = ChatSession(
-        user_id=payload.user_id,
+        user_id=resolved_user_id,
         context_json={"channel": payload.channel, "locale": payload.locale},
     )
     db.add(session)
@@ -145,8 +273,118 @@ def create_chat_session(
     db.refresh(session)
     return ChatSessionCreateResponse(
         session_id=session.id,
+        user_id=session.user_id,
         created_at=session.created_at,
         expires_at=session.expires_at,
+    )
+
+
+@router.get(
+    "/sessions/{session_id}",
+    response_model=ChatSessionDetailResponse,
+    summary="Lấy thông tin chi tiết phiên hội thoại Chatbot AI",
+)
+def get_chat_session_detail(
+    session_id: UUID,
+    db: Session = Depends(get_db),
+) -> ChatSessionDetailResponse | JSONResponse:
+    """Trả về siêu dữ liệu phiên chat (`expires_at`, `booking_slots`, số tin nhắn)."""
+    session = db.get(ChatSession, session_id)
+    if session is None:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={
+                "error": {
+                    "code": "SESSION_NOT_FOUND",
+                    "message": "Phiên hội thoại không tồn tại hoặc đã hết hạn.",
+                    "retryable": False,
+                }
+            },
+        )
+
+    message_count = int(
+        db.scalar(
+            select(func.count(ChatMessage.id)).where(
+                ChatMessage.session_id == session.id
+            )
+        )
+        or 0
+    )
+    ctx = session.context_json if isinstance(session.context_json, dict) else {}
+    return ChatSessionDetailResponse(
+        session_id=session.id,
+        user_id=session.user_id,
+        channel=str(ctx.get("channel") or "web"),
+        locale=str(ctx.get("locale") or "vi-VN"),
+        booking_slots=(
+            ctx.get("booking_slots")
+            if isinstance(ctx.get("booking_slots"), dict)
+            else None
+        ),
+        message_count=message_count,
+        is_expired=_is_session_expired(session),
+        created_at=session.created_at,
+        updated_at=session.updated_at,
+        expires_at=session.expires_at,
+    )
+
+
+@router.get(
+    "/sessions/{session_id}/messages",
+    response_model=ChatSessionMessagesResponse,
+    summary="Lấy lịch sử tin nhắn đã che PII của một phiên hội thoại",
+)
+def get_chat_session_messages(
+    session_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    db: Session = Depends(get_db),
+) -> ChatSessionMessagesResponse | JSONResponse:
+    """Khôi phục lịch sử hội thoại trên Web/Mobile kèm `dish_cards[]`, `booking_prefill_url` & `feedback`."""
+    session = db.get(ChatSession, session_id)
+    if session is None:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={
+                "error": {
+                    "code": "SESSION_NOT_FOUND",
+                    "message": "Phiên hội thoại không tồn tại hoặc đã hết hạn.",
+                    "retryable": False,
+                }
+            },
+        )
+
+    total_messages = int(
+        db.scalar(
+            select(func.count(ChatMessage.id)).where(
+                ChatMessage.session_id == session.id
+            )
+        )
+        or 0
+    )
+    recent_desc = list(
+        db.scalars(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session.id)
+            .order_by(ChatMessage.id.desc())
+            .limit(limit)
+        ).all()
+    )
+    ordered_rows = list(reversed(recent_desc))
+    ctx = session.context_json if isinstance(session.context_json, dict) else {}
+
+    return ChatSessionMessagesResponse(
+        session_id=session.id,
+        user_id=session.user_id,
+        is_expired=_is_session_expired(session),
+        booking_slots=(
+            ctx.get("booking_slots")
+            if isinstance(ctx.get("booking_slots"), dict)
+            else None
+        ),
+        created_at=session.created_at,
+        expires_at=session.expires_at,
+        total_messages=total_messages,
+        messages=[_serialize_history_item(row) for row in ordered_rows],
     )
 
 
@@ -203,6 +441,8 @@ async def send_chat_message(
     pii_masker: PIIMasker = Depends(get_pii_masker),
     guardrails: ChatGuardrails = Depends(get_guardrails),
     booking_assistant: BookingAssistant = Depends(get_booking_assistant),
+    rate_limiter: SlidingWindowRateLimiter = Depends(get_rate_limiter),
+    current_user: User | None = Depends(get_optional_current_user),
 ) -> ChatMessageResponse | JSONResponse:
     """Che PII, lọc Guardrails, điều phối đặt bàn FR-05, truy xuất RAG realtime & gọi Ollama."""
     started = perf_counter()
@@ -220,10 +460,38 @@ async def send_chat_message(
                     }
                 },
             )
+        if _is_session_expired(session):
+            return JSONResponse(
+                status_code=status.HTTP_410_GONE,
+                content={
+                    "error": {
+                        "code": "SESSION_EXPIRED",
+                        "message": "Phiên hội thoại đã hết hạn. Vui lòng tạo phiên trò chuyện mới.",
+                        "retryable": False,
+                    }
+                },
+            )
+        if session.user_id is None and current_user is not None:
+            session.user_id = current_user.id
     else:
-        session = ChatSession(context_json={"channel": "web", "locale": "vi-VN"})
+        session = ChatSession(
+            user_id=(current_user.id if current_user is not None else None),
+            context_json={"channel": "web", "locale": "vi-VN"},
+        )
         db.add(session)
         db.flush()
+
+    if not rate_limiter.allow(f"session:{session.id}"):
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            content={
+                "error": {
+                    "code": "RATE_LIMITED",
+                    "message": "Bạn gửi tin nhắn quá nhanh. Vui lòng chờ một lát rồi thử lại nhé.",
+                    "retryable": True,
+                }
+            },
+        )
 
     known_names: list[str] | None = None
     if session.user_id is not None:
@@ -504,4 +772,81 @@ async def send_chat_message(
         model=used_model,
         latency_ms=latency_ms,
         timestamp=now_gmt7(),
+    )
+
+
+@router.post(
+    "/messages/{message_id}/feedback",
+    response_model=ChatFeedbackResponse,
+    summary="Gửi đánh giá Hữu ích / Không hữu ích cho phản hồi của Trợ lý AI",
+)
+def submit_chat_message_feedback(
+    message_id: int = Path(..., ge=1),
+    payload: ChatFeedbackRequest = Body(...),
+    db: Session = Depends(get_db),
+    pii_masker: PIIMasker = Depends(get_pii_masker),
+) -> ChatFeedbackResponse | JSONResponse:
+    """Lưu đánh giá `helpful` hoặc `unhelpful` vào bảng `chat_messages` (tự che PII nếu có `note`)."""
+    msg = db.get(ChatMessage, message_id)
+    if msg is None:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={
+                "error": {
+                    "code": "MESSAGE_NOT_FOUND",
+                    "message": "Không tìm thấy tin nhắn cần đánh giá.",
+                    "retryable": False,
+                }
+            },
+        )
+
+    if payload.session_id is not None and msg.session_id != payload.session_id:
+        return JSONResponse(
+            status_code=status.HTTP_404_NOT_FOUND,
+            content={
+                "error": {
+                    "code": "MESSAGE_SESSION_MISMATCH",
+                    "message": "Tin nhắn không thuộc phiên hội thoại đã cung cấp.",
+                    "retryable": False,
+                }
+            },
+        )
+
+    if msg.sender != "assistant":
+        return JSONResponse(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            content={
+                "error": {
+                    "code": "INVALID_FEEDBACK_TARGET",
+                    "message": "Chỉ có thể đánh giá tin nhắn phản hồi từ trợ lý AI.",
+                    "retryable": False,
+                }
+            },
+        )
+
+    masked_note: str | None = None
+    if payload.note is not None:
+        cleaned_note = payload.note.strip()
+        if cleaned_note:
+            masked_note = pii_masker.mask_text(cleaned_note).masked_text
+
+    updated_at = now_gmt7()
+    msg.feedback = payload.feedback
+    meta = dict(msg.response_meta_json or {}) if isinstance(msg.response_meta_json, dict) else {}
+    if masked_note is not None:
+        meta["feedback_note"] = masked_note
+    else:
+        meta.pop("feedback_note", None)
+    meta["feedback_updated_at"] = updated_at.isoformat()
+    msg.response_meta_json = meta
+
+    db.commit()
+    db.refresh(msg)
+
+    return ChatFeedbackResponse(
+        message_id=msg.id,
+        session_id=msg.session_id,
+        feedback=payload.feedback,
+        note=masked_note,
+        updated_at=updated_at,
     )
