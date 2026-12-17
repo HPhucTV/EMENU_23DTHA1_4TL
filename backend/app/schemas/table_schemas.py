@@ -1,6 +1,6 @@
 """Pydantic schemas cho phân hệ Quản lý Khu vực và Bàn (FR-04 — US-13)."""
 
-from datetime import datetime
+from datetime import date, datetime
 import re
 from typing import Literal
 
@@ -274,3 +274,86 @@ class AreaLayoutUpdateResponse(BaseModel):
     area_name: str
     updated_count: int
     items: list[TableItem]
+
+
+# =========================================
+# Xem trạng thái bàn 5 mức theo ngày/giờ — FR-04 (US-23)
+# =========================================
+
+TableOperationalStatus = Literal[
+    "available",
+    "holding",
+    "booked",
+    "occupied",
+    "inactive",
+]
+
+
+class StatusMapTimeSlotOption(BaseModel):
+    """Một khung giờ phục vụ (bước 30p, lượt 90p) dùng cho bộ lọc sơ đồ bàn."""
+
+    start_time: str
+    end_time: str
+    label: str
+
+
+class TableReservationBrief(BaseModel):
+    """Thông tin tóm tắt đơn đặt chỗ đang gắn với bàn tại khung giờ được chọn."""
+
+    id: int
+    code: str
+    status: str
+    status_label: str
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    guest_count: int
+    start_time: str
+    end_time: str
+    start_at: datetime
+    end_at: datetime
+    hold_expires_at: datetime | None = None
+    remaining_hold_seconds: int = 0
+    deposit_required: int = 0
+    deposit_paid: int = 0
+    deposit_status_label: str = ""
+    note: str | None = None
+
+
+class TableStatusCounts(BaseModel):
+    """Tổng số bàn theo từng trạng thái vận hành 5 mức."""
+
+    available: int = 0
+    holding: int = 0
+    booked: int = 0
+    occupied: int = 0
+    inactive: int = 0
+
+
+class TableStatusItem(TableItem):
+    """Thông tin bàn trên sơ đồ kèm trạng thái vận hành thực tế theo ngày/giờ."""
+
+    operational_status: TableOperationalStatus
+    operational_status_label: str
+    current_reservation: TableReservationBrief | None = None
+    day_reservation_count: int = 0
+
+
+class TableStatusMapResponse(BaseModel):
+    """Phản hồi bản đồ trạng thái 5 mức của bàn theo ngày & khung giờ (FR-04 — US-23)."""
+
+    date: date
+    start_time: str
+    end_time: str
+    start_at: datetime
+    end_at: datetime
+    serving_duration_minutes: int
+    slot_step_minutes: int
+    timezone: str = "Asia/Ho_Chi_Minh"
+    checked_at: datetime
+    area_id: int | None = None
+    area_name: str | None = None
+    area_code: str | None = None
+    total_tables: int
+    counts: TableStatusCounts
+    time_slots: list[StatusMapTimeSlotOption] = Field(default_factory=list)
+    items: list[TableStatusItem] = Field(default_factory=list)

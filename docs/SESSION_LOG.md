@@ -8,18 +8,18 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(**AI Dev vừa hoàn tất `WBS 1.9.5.2` (`MC-83`)**: hoàn thiện đầy đủ REST API `/api/v1/chat/*` kèm `GET /sessions/{id}`, `GET /sessions/{id}/messages`, `POST /messages/{id}/feedback`, kiểm tra hết hạn phiên, JWT tùy chọn, rate-limit, script E2E Staging và gắn **Web Chatbox (`ChatWidget`)** để PO/BA test trực tiếp trên web)* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-23..US-28` (`VNPay Sandbox HMAC`, hủy/hoàn cọc, Email xác nhận, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
-| **Tiến độ mã nguồn** | Hoàn tất API `/api/v1/chat/*` ([chat_router.py](../backend/app/api/v1/chat_router.py), [schemas.py](../backend/app/ai/schemas.py)), script E2E Staging ([verify_chat_api_staging.py](../ollama/scripts/verify_chat_api_staging.py)) và **Web Chatbox** ([ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx), [chatApi.ts](../frontend/src/services/chatApi.ts), [chat.ts](../frontend/src/types/chat.ts), gắn trong [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx) — hiển thị `dish_cards[]` + nút `+ Thêm vào đơn`, link `/booking?...`, nút `Hữu ích`/`Không hữu ích`, banner fallback khi Ollama bận) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [HUONG_DAN_CHAY_OLLAMA.txt](../ollama/HUONG_DAN_CHAY_OLLAMA.txt) (mục test Web Chatbox & E2E Staging), [ROADMAP.md](ROADMAP.md) (tick `[x]` `1.9.5.2` `MC-83`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, và **`US-23`** (`MC-33` — Xem trạng thái bàn 5 mức theo ngày, giờ trên sơ đồ trực quan))* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-24..US-28` (`VNPay Sandbox HMAC`, hủy/hoàn cọc, Email xác nhận, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`) và **`US-23` (`MC-33`, `FR-04`)**: API `GET /api/v1/tables/status-map` ([table_schemas.py](../backend/app/schemas/table_schemas.py), [table_service.py](../backend/app/services/table_service.py), [tables_router.py](../backend/app/api/v1/tables_router.py)) và sơ đồ 5 trạng thái [TableFloorMap.tsx](../frontend/src/components/TableFloorMap.tsx) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-23` `MC-33`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
    - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
-   - `[FS]` Triển khai `US-23` (trạng thái bàn 5 màu), `US-24`/`US-25` (**VNPay Sandbox `HMAC-SHA512`** idempotent), `US-26` (hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần) & `US-28` (deploy Staging Free Tier `0đ`).
-   - `[AI]` Push & mở PR nhánh `1.9.5.2` (đã xong API `/api/v1/chat/*` + Web `ChatWidget` cho BA test), phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
-   - `[BA]` Test trực tiếp Web Chatbox trên trình duyệt (`Hữu ích`/`Không hữu ích`, thẻ món, đặt bàn, chế độ fallback) và chạy `verify_chat_api_staging.py`.
+   - `[FS]` Commit, push nhánh `MC-33-us-23-xem-trạng-thai-ban-theo-ngay-giờ` mở PR vào `develop`; tiếp tục `US-24`/`US-25` (**VNPay Sandbox `HMAC-SHA512`** idempotent), `US-26` (hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần) & `US-28` (deploy Staging Free Tier `0đ`).
+   - `[AI]` Phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
+   - `[BA]` Test trực tiếp Web Chatbox trên trình duyệt & sơ đồ trạng thái bàn 5 màu (`US-23`).
 
 ---
 
@@ -42,6 +42,31 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-17 19:45 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-33-us-23-xem-trạng-thai-ban-theo-ngay-giờ` | Jira: `MC-33`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-33` lên `origin/develop` (`c7d4765` gồm `US-20`, `MC-80`, `MC-82`, `MC-83`) và triển khai trọn vẹn **`[US-23]` Xem trạng thái bàn theo ngày, giờ** (`FR-04`, `WBS 1.9.4.1`, Sprint 4, `3 SP`: hiển thị 5 trạng thái `Trống`, `Đang giữ`, `Đã đặt`, `Đang phục vụ`, `Ngưng sử dụng`, cập nhật theo đơn đặt chỗ, Nhân viên và Quản lý xem được).
+- **Đã hoàn thành:**
+  - Mở rộng Back-end [table_schemas.py](../backend/app/schemas/table_schemas.py), [table_service.py](../backend/app/services/table_service.py) và [tables_router.py](../backend/app/api/v1/tables_router.py):
+    - Bổ sung endpoint **`GET /api/v1/tables/status-map?date=YYYY-MM-DD&time=HH:MM&area_id=`** bảo vệ bằng `require_staff_or_manager` (`401` nếu chưa đăng nhập, `403` + audit log `rbac_access_denied` nếu là `customer`).
+    - Tính trạng thái 5 mức theo khung giờ `[start_at, end_at)` (`GMT+7`, đọc động `serving_duration_minutes`, `slot_step_minutes`, `opening_hour`, `closing_hour` từ `business_configs`), ưu tiên `inactive` → `occupied` (`checked_in`) → `booked` (`confirmed`) → `holding` (`pending_deposit` còn hạn) → `available`; tự bỏ qua đơn `pending_deposit` đã quá hạn giữ chỗ và đơn `cancelled`/`completed`/`no_show`/`expired`.
+    - Trả kèm bộ đếm 5 trạng thái (`counts`), danh sách 22 khung giờ trong ngày (`time_slots`), số đơn trong ngày của từng bàn (`day_reservation_count`) và tóm tắt đơn hiện tại (`current_reservation`: mã đơn, khách, SĐT, số người, khung giờ, trạng thái/số tiền cọc, thời gian giữ chỗ còn lại, ghi chú).
+  - Nâng cấp Front-end [tables.ts](../frontend/src/types/tables.ts), [tablesApi.ts](../frontend/src/services/tablesApi.ts) và [TableFloorMap.tsx](../frontend/src/components/TableFloorMap.tsx) bám sát Figma `07_so_do_ban.png`:
+    - Bổ sung bộ lọc **Ngày**, **Khung giờ**, **Khu vực**, nút **`Làm mới`** (kèm `keepPreviousData` chống nháy dropdown và `refetchInterval: 30_000` khi không kéo thả).
+    - Tô màu phân biệt 5 trạng thái cho từng bàn & ghế, hiển thị thanh chú giải + bộ đếm bấm để lọc nhanh (`Trống · N`, `Đang giữ · N`, `Đã đặt · N`, `Đang phục vụ · N`, `Ngưng sử dụng · N`).
+    - Nâng cấp panel chi tiết bên phải hiển thị mã đơn, tên khách, SĐT, khung giờ, tiền cọc (`Đã nhận ...` / `Chờ cọc ...` + `MM:SS`), ghi chú và liên kết nhanh sang `/ops/reservations` hoặc `/booking?...`; giữ nguyên toàn bộ chức năng kéo thả bố trí cho Quản lý và chế độ chỉ xem cho Nhân viên (`US-14`).
+  - Viết kiểm thử tự động tại [test_table_status_map.py](../backend/tests/core/test_table_status_map.py) (`3` bộ test: 5 trạng thái + cập nhật realtime, chồng lấn half-open/validation, RBAC NV/QL/KH) và mở rộng [TableManagementPage.test.tsx](../frontend/src/test/TableManagementPage.test.tsx); tick `[x]` `US-23` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Không áp dụng giới hạn cửa sổ đặt trước `2h–30 ngày` cho `GET /api/v1/tables/status-map` để Nhân viên/Quản lý có thể tra cứu linh hoạt cả bàn đang phục vụ ngay lúc này lẫn lịch sử quá khứ / lịch đặt xa.
+  - Giữ nguyên màu trạng thái 5 mức khi chọn bàn (chỉ nhấn mạnh viền + `ring`) thay vì đổi nền sang xanh đậm để tránh nhầm lẫn bàn `Trống` đang chọn với bàn `Đang phục vụ`.
+- **Vấn đề / Blocker:**
+  - Không có blocker trong phân vùng Core; khi chạy `pytest` trên Windows local có `1` test AI có sẵn (`tests/ai/test_staging_ollama_and_fallback.py`) báo CRLF trên `ollama/scripts/init_ollama.sh` do `git core.autocrlf` Windows (không sửa vì thuộc phân vùng AI Dev; trên Ubuntu CI file giữ LF).
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`167 passed, 1 skipped, 1 failed (Windows CRLF ở file AI)`** — toàn bộ **`57/57` test Core** (gồm `3/3` test mới `US-23`) đạt 100%; `1` test PG16 skipped trên SQLite.
+  - Front-end `npm.cmd run test` (`vitest run`): **`42/42 passed`** (`12/12` file test gồm `4/4` test `TableManagementPage.test.tsx`).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-33-us-23-xem-trạng-thai-ban-theo-ngay-giờ` và mở PR `[MC-33] [US-23] Xem trạng thái bàn 5 mức theo ngày, giờ trên sơ đồ trực quan (FR-04)` vào `develop`.
+  2. Triển khai **`US-24` & `US-25` (Đặt cọc VNPay Sandbox & xử lý callback HMAC-SHA512 idempotent)**.
 
 ### [2026-12-17 14:06 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-83-chat-api-staging-and-web-chatbox` | Jira: `MC-83` (`WBS 1.9.5.2`)
 - **Mục tiêu phiên:** Hoàn tất **`WBS 1.9.5.2`: Hoàn thiện REST API `/api/v1/chat/*` (`sessions`, `messages`, `feedback`) & nối với Staging**, đồng thời xây dựng **Web Chatbox (`ChatWidget`)** gắn lên giao diện khách để PO/BA test trực tiếp.

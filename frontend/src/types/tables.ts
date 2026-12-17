@@ -103,3 +103,70 @@ export interface AreaLayoutUpdateResponse {
   updated_count: number;
   items: TableItem[];
 }
+
+export type TableOperationalStatus =
+  | 'available'
+  | 'holding'
+  | 'booked'
+  | 'occupied'
+  | 'inactive';
+
+export interface StatusMapTimeSlotOption {
+  start_time: string;
+  end_time: string;
+  label: string;
+}
+
+export interface TableReservationBrief {
+  id: number;
+  code: string;
+  status: string;
+  status_label: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  guest_count: number;
+  start_time: string;
+  end_time: string;
+  start_at: string;
+  end_at: string;
+  hold_expires_at: string | null;
+  remaining_hold_seconds: number;
+  deposit_required: number;
+  deposit_paid: number;
+  deposit_status_label: string;
+  note: string | null;
+}
+
+export interface TableStatusCounts {
+  available: number;
+  holding: number;
+  booked: number;
+  occupied: number;
+  inactive: number;
+}
+
+export interface TableStatusItem extends TableItem {
+  operational_status: TableOperationalStatus;
+  operational_status_label: string;
+  current_reservation: TableReservationBrief | null;
+  day_reservation_count: number;
+}
+
+export interface TableStatusMapResponse {
+  date: string;
+  start_time: string;
+  end_time: string;
+  start_at: string;
+  end_at: string;
+  serving_duration_minutes: number;
+  slot_step_minutes: number;
+  timezone: string;
+  checked_at: string;
+  area_id: number | null;
+  area_name: string | null;
+  area_code: string | null;
+  total_tables: number;
+  counts: TableStatusCounts;
+  time_slots: StatusMapTimeSlotOption[];
+  items: TableStatusItem[];
+}

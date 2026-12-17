@@ -1,5 +1,7 @@
 """REST API Quản lý Khu vực và Bàn ăn (FR-04 — US-13)."""
 
+from datetime import date
+
 from fastapi import APIRouter, Depends, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -19,6 +21,7 @@ from app.schemas.table_schemas import (
     TableBookableCheckResponse,
     TableCreateRequest,
     TableListResponse,
+    TableStatusMapResponse,
     TableUpdateRequest,
 )
 from app.services.table_service import (
@@ -30,6 +33,7 @@ from app.services.table_service import (
     create_table,
     deactivate_area,
     get_area_layout,
+    get_table_status_map,
     list_areas,
     list_tables,
     restore_table,
@@ -160,6 +164,58 @@ def deactivate_area_endpoint(
     except TableConflictError as exc:
         return _error_response(
             status.HTTP_409_CONFLICT, code=exc.code, message=exc.message
+        )
+
+
+@router.get(
+    "/status-map",
+    response_model=TableStatusMapResponse,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {
+            "description": "Định dạng giờ không hợp lệ (phải là HH:MM)",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Không tìm thấy khu vực lọc",
+        },
+    },
+    summary="Nhân viên & Quản lý xem trạng thái 5 mức của bàn theo ngày và khung giờ (US-23)",
+)
+def get_table_status_map_endpoint(
+    target_date: date | None = Query(
+        default=None,
+        alias="date",
+        description="Ngày cần xem trạng thái YYYY-MM-DD (GMT+7). Mặc định hôm nay.",
+    ),
+    time_slot: str | None = Query(
+        default=None,
+        alias="time",
+        description="Giờ bắt đầu khung phục vụ HH:MM (VD: 19:00). Mặc định khung giờ gần hiện tại.",
+    ),
+    area_id: int | None = Query(
+        default=None,
+        ge=1,
+        description="Lọc theo mã khu vực (tùy chọn).",
+    ),
+    _actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> TableStatusMapResponse | JSONResponse:
+    try:
+        return get_table_status_map(
+            db,
+            target_date=target_date,
+            time_slot=time_slot,
+            area_id=area_id,
+        )
+    except TableResourceNotFoundError as exc:
+        return _error_response(
+            status.HTTP_404_NOT_FOUND, code=exc.code, message=exc.message
+        )
+    except TableValidationError as exc:
+        return _error_response(
+            status.HTTP_400_BAD_REQUEST,
+            code=exc.code,
+            message=exc.message,
+            field_errors=exc.field_errors,
         )
 
 
