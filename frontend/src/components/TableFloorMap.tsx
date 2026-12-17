@@ -6,10 +6,25 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { extractApiError } from '../services/authApi';
-import { fetchAreaLayout, updateAreaLayout } from '../services/tablesApi';
-import type { AreaItem, TableItem } from '../types/tables';
+import {
+  fetchTableStatusMap,
+  updateAreaLayout,
+} from '../services/tablesApi';
+import type {
+  AreaItem,
+  TableItem,
+  TableOperationalStatus,
+  TableStatusItem,
+} from '../types/tables';
+import { formatCountdownMMSS } from './HoldCountdownBanner';
 
 const CANVAS_WIDTH = 800;
 const CANVAS_HEIGHT = 520;
@@ -31,6 +46,104 @@ interface TableFloorMapProps {
   isManager: boolean;
   onEditTableInfo?: (table: TableItem) => void;
   onFeedback?: (feedback: { type: 'success' | 'error'; text: string }) => void;
+}
+
+interface StatusStyleSpec {
+  label: string;
+  shortLabel: string;
+  cardClass: string;
+  selectedClass: string;
+  chairClass: string;
+  capacityClass: string;
+  combineBadgeClass: string;
+  dotClass: string;
+  subtitleClass: string;
+}
+
+const STATUS_STYLE_MAP: Record<TableOperationalStatus, StatusStyleSpec> = {
+  available: {
+    label: 'Trống',
+    shortLabel: 'Trống',
+    cardClass: 'border-brand/20 bg-brand-soft text-brand hover:border-brand/50',
+    selectedClass: 'border-brand ring-2 ring-brand/30 shadow-md',
+    chairClass: 'bg-brand-muted',
+    capacityClass: 'text-stone-600',
+    combineBadgeClass: 'bg-white/80 text-brand',
+    dotClass: 'border border-brand/35 bg-brand-soft',
+    subtitleClass: 'text-brand',
+  },
+  holding: {
+    label: 'Đang giữ',
+    shortLabel: 'Đang giữ',
+    cardClass:
+      'border-amber-300 bg-hold-bg text-hold-text hover:border-amber-500',
+    selectedClass: 'border-amber-600 ring-2 ring-amber-300/70 shadow-md',
+    chairClass: 'bg-amber-200',
+    capacityClass: 'text-amber-800/80',
+    combineBadgeClass: 'bg-white/80 text-amber-800',
+    dotClass: 'border border-amber-400 bg-hold-bg',
+    subtitleClass: 'text-amber-700',
+  },
+  booked: {
+    label: 'Đã đặt',
+    shortLabel: 'Đã đặt',
+    cardClass: 'border-sky-300 bg-sky-50 text-sky-900 hover:border-sky-500',
+    selectedClass: 'border-sky-700 ring-2 ring-sky-300/75 shadow-md',
+    chairClass: 'bg-sky-200',
+    capacityClass: 'text-sky-800/80',
+    combineBadgeClass: 'bg-white/80 text-sky-800',
+    dotClass: 'border border-sky-400 bg-sky-100',
+    subtitleClass: 'text-sky-800',
+  },
+  occupied: {
+    label: 'Đang phục vụ',
+    shortLabel: 'Đang phục vụ',
+    cardClass: 'border-brand bg-brand text-white hover:bg-brand-dark',
+    selectedClass: 'border-brand-dark ring-2 ring-brand/40 shadow-md',
+    chairClass: 'bg-brand',
+    capacityClass: 'text-emerald-100',
+    combineBadgeClass: 'bg-white/20 text-white',
+    dotClass: 'bg-brand',
+    subtitleClass: 'text-emerald-900',
+  },
+  inactive: {
+    label: 'Ngưng sử dụng',
+    shortLabel: 'Ngưng sử dụng',
+    cardClass: 'border-stone-300 bg-stone-200/90 text-stone-600',
+    selectedClass: 'border-stone-500 ring-2 ring-stone-300 shadow-md',
+    chairClass: 'bg-stone-300',
+    capacityClass: 'text-stone-500',
+    combineBadgeClass: 'bg-stone-100 text-stone-600',
+    dotClass: 'border border-stone-400 bg-stone-200',
+    subtitleClass: 'text-stone-500',
+  },
+};
+
+const STATUS_ORDER: TableOperationalStatus[] = [
+  'available',
+  'holding',
+  'booked',
+  'occupied',
+  'inactive',
+];
+
+function getTodayYmdGMT7(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '12';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '17';
+  return `${y}-${m}-${d}`;
+}
+
+function formatYmdToVi(ymd: string): string {
+  const parts = ymd.split('-');
+  if (parts.length !== 3) return ymd;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
 }
 
 function clampAndSnap(value: number, min: number, max: number): number {
@@ -57,6 +170,14 @@ export function TableFloorMap({
   const [selectedAreaId, setSelectedAreaId] = useState<number | null>(
     areas[0]?.id ?? null,
   );
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    getTodayYmdGMT7(),
+  );
+  const [selectedTime, setSelectedTime] = useState<string>('');
+  const [statusFilter, setStatusFilter] = useState<
+    TableOperationalStatus | 'all'
+  >('all');
+
   const [isEditingLayout, setIsEditingLayout] = useState(false);
   const [draftPositions, setDraftPositions] = useState<Record<number, Point>>(
     {},
@@ -82,39 +203,52 @@ export function TableFloorMap({
     }
   }, [areas, selectedAreaId]);
 
-  const layoutQuery = useQuery({
-    queryKey: ['ops-area-layout', selectedAreaId],
-    queryFn: () => fetchAreaLayout(selectedAreaId!),
+  const statusMapQuery = useQuery({
+    queryKey: [
+      'ops-table-status-map',
+      selectedAreaId,
+      selectedDate,
+      selectedTime || 'default',
+    ],
+    queryFn: () =>
+      fetchTableStatusMap({
+        area_id: selectedAreaId!,
+        date: selectedDate,
+        ...(selectedTime ? { time: selectedTime } : {}),
+      }),
     enabled: selectedAreaId !== null,
+    placeholderData: keepPreviousData,
+    refetchInterval: isEditingLayout ? false : 30_000,
+    retry: 1,
   });
 
-  const tables = useMemo(
-    () => layoutQuery.data?.items ?? [],
-    [layoutQuery.data],
+  const statusMap = statusMapQuery.data;
+  const tables: TableStatusItem[] = useMemo(
+    () => statusMap?.items ?? [],
+    [statusMap],
   );
 
-  // Khi đổi khu vực hoặc nhận dữ liệu mới từ server (lúc không có thay đổi nháp)
+  // Đồng bộ tọa độ khi đổi khu vực hoặc nhận dữ liệu mới từ server (khi không có thay đổi nháp)
   useEffect(() => {
-    if (!layoutQuery.data) {
+    if (!statusMap || hasUnsavedChanges) {
       return;
     }
     const initial: Record<number, Point> = {};
-    for (const tbl of layoutQuery.data.items) {
+    for (const tbl of statusMap.items) {
       initial[tbl.id] = {
         x: Math.max(MIN_X, Math.min(MAX_X, tbl.pos_x)),
         y: Math.max(MIN_Y, Math.min(MAX_Y, tbl.pos_y)),
       };
     }
     setDraftPositions(initial);
-    setHasUnsavedChanges(false);
 
     setSelectedTableId((prev) => {
-      if (prev && layoutQuery.data.items.some((t) => t.id === prev)) {
+      if (prev && statusMap.items.some((t) => t.id === prev)) {
         return prev;
       }
-      return layoutQuery.data.items[0]?.id ?? null;
+      return statusMap.items[0]?.id ?? null;
     });
-  }, [layoutQuery.data]);
+  }, [statusMap, hasUnsavedChanges]);
 
   const saveLayoutMutation = useMutation({
     mutationFn: async () => {
@@ -137,6 +271,9 @@ export function TableFloorMap({
       onFeedback?.({ type: 'success', text: res.message });
       await Promise.all([
         queryClient.invalidateQueries({
+          queryKey: ['ops-table-status-map', selectedAreaId],
+        }),
+        queryClient.invalidateQueries({
           queryKey: ['ops-area-layout', selectedAreaId],
         }),
         queryClient.invalidateQueries({ queryKey: ['ops-tables'] }),
@@ -155,6 +292,7 @@ export function TableFloorMap({
     setIsEditingLayout(false);
     setHasUnsavedChanges(false);
     setDraggingState(null);
+    setStatusFilter('all');
   };
 
   const handleCancelEdit = () => {
@@ -204,7 +342,7 @@ export function TableFloorMap({
 
   const handlePointerDown = (
     event: ReactPointerEvent<HTMLDivElement>,
-    table: TableItem,
+    table: TableStatusItem,
   ) => {
     setSelectedTableId(table.id);
     if (!isManager || !isEditingLayout) {
@@ -266,7 +404,7 @@ export function TableFloorMap({
 
   const handleTableKeyDown = (
     event: KeyboardEvent<HTMLDivElement>,
-    table: TableItem,
+    table: TableStatusItem,
   ) => {
     if (!isManager || !isEditingLayout) {
       return;
@@ -300,9 +438,36 @@ export function TableFloorMap({
       }
     : null;
 
-  const activeCount = tables.filter((t) => t.status === 'active').length;
-  const inactiveCount = tables.filter((t) => t.status === 'inactive').length;
-  const combinableCount = tables.filter((t) => t.can_combine).length;
+  const activeTimeValue = selectedTime || statusMap?.start_time || '';
+  const activeSlotLabel = statusMap
+    ? `${statusMap.start_time}–${statusMap.end_time}`
+    : '';
+  const timeSlotOptions = useMemo(() => {
+    const base = statusMap?.time_slots ?? [];
+    if (
+      activeTimeValue &&
+      statusMap &&
+      !base.some((s) => s.start_time === activeTimeValue)
+    ) {
+      return [
+        {
+          start_time: activeTimeValue,
+          end_time: statusMap.end_time,
+          label: `${activeTimeValue}–${statusMap.end_time}`,
+        },
+        ...base,
+      ];
+    }
+    return base;
+  }, [statusMap, activeTimeValue]);
+
+  const counts = statusMap?.counts ?? {
+    available: 0,
+    holding: 0,
+    booked: 0,
+    occupied: 0,
+    inactive: 0,
+  };
 
   if (areas.length === 0) {
     return (
@@ -321,16 +486,48 @@ export function TableFloorMap({
 
   return (
     <div className="space-y-4">
-      {/* Thanh điều khiển sơ đồ theo khu vực giống Figma 07_so_do_ban.png */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-stone-200/80 bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="flex items-center gap-2">
-            <label
-              htmlFor="floor-area-select"
-              className="text-xs font-semibold uppercase tracking-wider text-stone-500"
-            >
-              Khu vực:
+      {/* Thanh điều khiển: Ngày · Khung giờ · Khu vực + Nút Chỉnh sửa (Figma 07_so_do_ban.png) */}
+      <div className="flex flex-col gap-3 rounded-2xl border border-stone-200/80 bg-white p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-center">
+            <label className="flex items-center gap-2 rounded-xl border border-stone-200 bg-cream px-3 py-1.5 text-sm">
+              <span className="sr-only">Chọn ngày xem trạng thái bàn</span>
+              <input
+                type="date"
+                aria-label="Chọn ngày xem trạng thái bàn"
+                data-testid="floor-date-input"
+                value={selectedDate}
+                onChange={(e) => {
+                  if (e.target.value) {
+                    setSelectedDate(e.target.value);
+                  }
+                }}
+                className="w-full bg-transparent text-sm font-semibold text-stone-800 focus:outline-none"
+              />
             </label>
+
+            <label className="flex items-center gap-2 rounded-xl border border-stone-200 bg-cream px-3 py-1.5 text-sm">
+              <span className="sr-only">Chọn khung giờ xem trạng thái bàn</span>
+              <select
+                aria-label="Chọn khung giờ xem trạng thái bàn"
+                data-testid="floor-time-select"
+                value={activeTimeValue}
+                onChange={(e) => setSelectedTime(e.target.value)}
+                disabled={timeSlotOptions.length === 0}
+                className="w-full bg-transparent text-sm font-semibold text-stone-800 focus:outline-none disabled:opacity-60"
+              >
+                {timeSlotOptions.length === 0 ? (
+                  <option value="">Đang tải giờ...</option>
+                ) : (
+                  timeSlotOptions.map((slot) => (
+                    <option key={slot.start_time} value={slot.start_time}>
+                      {slot.label}
+                    </option>
+                  ))
+                )}
+              </select>
+            </label>
+
             <select
               id="floor-area-select"
               aria-label="Chọn khu vực sơ đồ bàn"
@@ -344,90 +541,150 @@ export function TableFloorMap({
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={() => void statusMapQuery.refetch()}
+              disabled={statusMapQuery.isFetching}
+              className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 transition-colors hover:bg-stone-100 disabled:opacity-50"
+            >
+              {statusMapQuery.isFetching ? 'Đang tải...' : 'Làm mới'}
+            </button>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 text-xs text-stone-600">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-brand-soft border border-brand/30" />
-              Hoạt động · {activeCount}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-stone-200 border border-stone-300" />
-              Ngưng · {inactiveCount}
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="h-2.5 w-2.5 rounded-sm bg-hold-bg border border-amber-300" />
-              Có thể ghép · {combinableCount}
-            </span>
+          {/* Nút chỉnh sửa sơ đồ — CHỈ QUẢN LÝ; Nhân viên chỉ xem */}
+          <div className="flex flex-wrap items-center gap-2">
+            {!isManager ? (
+              <span
+                data-testid="floor-readonly-badge"
+                className="inline-flex items-center rounded-xl border border-stone-200 bg-cream px-3.5 py-2 text-xs font-semibold text-stone-600"
+              >
+                Chế độ chỉ xem (Nhân viên)
+              </span>
+            ) : !isEditingLayout ? (
+              <button
+                type="button"
+                onClick={() => setIsEditingLayout(true)}
+                className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+              >
+                Chỉnh sửa sơ đồ
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={handleAutoArrangeGrid}
+                  className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
+                >
+                  Xếp lưới gọn
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  disabled={saveLayoutMutation.isPending}
+                  className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100"
+                >
+                  Hủy thay đổi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveLayoutMutation.mutate()}
+                  disabled={
+                    saveLayoutMutation.isPending || tables.length === 0
+                  }
+                  className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60"
+                >
+                  {saveLayoutMutation.isPending
+                    ? 'Đang lưu...'
+                    : hasUnsavedChanges
+                      ? 'Lưu vị trí *'
+                      : 'Lưu vị trí'}
+                </button>
+              </>
+            )}
           </div>
         </div>
 
-        {/* Nút chỉnh sửa sơ đồ — CHỈ QUẢN LÝ; Nhân viên chỉ xem */}
-        <div className="flex flex-wrap items-center gap-2">
-          {!isManager ? (
-            <span
-              data-testid="floor-readonly-badge"
-              className="inline-flex items-center rounded-xl border border-stone-200 bg-cream px-3.5 py-2 text-xs font-semibold text-stone-600"
-            >
-              Chế độ chỉ xem (Nhân viên)
+        {/* Chú giải & bộ đếm 5 trạng thái (bấm để lọc nhanh bàn trên sơ đồ) */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-3 text-xs"
+          aria-label="Bộ đếm 5 trạng thái bàn"
+        >
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+            {STATUS_ORDER.map((statusKey) => {
+              const spec = STATUS_STYLE_MAP[statusKey];
+              const isActiveFilter = statusFilter === statusKey;
+              return (
+                <button
+                  key={statusKey}
+                  type="button"
+                  data-testid={`status-legend-${statusKey}`}
+                  aria-pressed={isActiveFilter}
+                  onClick={() =>
+                    setStatusFilter((prev) =>
+                      prev === statusKey ? 'all' : statusKey,
+                    )
+                  }
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-2 py-1 font-medium transition-colors ${
+                    isActiveFilter
+                      ? 'bg-brand/10 font-semibold text-brand ring-1 ring-brand/30'
+                      : 'text-stone-600 hover:bg-stone-100'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`h-2.5 w-2.5 rounded-sm ${spec.dotClass}`}
+                  />
+                  <span>
+                    {spec.label} · {counts[statusKey]}
+                  </span>
+                </button>
+              );
+            })}
+            {statusFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setStatusFilter('all')}
+                className="text-xs font-semibold text-brand hover:underline"
+              >
+                Hiện tất cả
+              </button>
+            )}
+          </div>
+
+          {statusMap && (
+            <span className="text-[11px] text-stone-400">
+              {formatYmdToVi(statusMap.date)} · {activeSlotLabel} (lượt{' '}
+              {statusMap.serving_duration_minutes}p · GMT+7)
             </span>
-          ) : !isEditingLayout ? (
-            <button
-              type="button"
-              onClick={() => setIsEditingLayout(true)}
-              className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
-            >
-              Chỉnh sửa sơ đồ
-            </button>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={handleAutoArrangeGrid}
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-100"
-              >
-                Xếp lưới gọn
-              </button>
-              <button
-                type="button"
-                onClick={handleCancelEdit}
-                disabled={saveLayoutMutation.isPending}
-                className="rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-semibold text-stone-600 hover:bg-stone-100"
-              >
-                Hủy thay đổi
-              </button>
-              <button
-                type="button"
-                onClick={() => saveLayoutMutation.mutate()}
-                disabled={
-                  saveLayoutMutation.isPending || tables.length === 0
-                }
-                className="rounded-xl bg-brand px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-brand-dark disabled:opacity-60"
-              >
-                {saveLayoutMutation.isPending
-                  ? 'Đang lưu...'
-                  : hasUnsavedChanges
-                    ? 'Lưu vị trí *'
-                    : 'Lưu vị trí'}
-              </button>
-            </>
           )}
         </div>
       </div>
+
+      {statusMapQuery.isError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-cancel-text/25 bg-cancel-bg/70 px-4 py-3 text-xs font-medium text-cancel-text"
+        >
+          {extractApiError(statusMapQuery.error).message}
+        </div>
+      )}
 
       {isManager && isEditingLayout && (
         <div
           role="status"
           className="rounded-xl border border-brand/25 bg-brand-soft/60 px-4 py-2.5 text-xs text-brand"
         >
-          <strong>Đang ở chế độ kéo thả:</strong> Nhấn giữ và kéo từng bàn đến vị trí thực tế trên sơ đồ (hoặc dùng phím mũi tên / nhập tọa độ bên phải), sau đó bấm{' '}
-          <strong>Lưu vị trí</strong> để cập nhật cho toàn bộ nhân viên.
+          <strong>Đang ở chế độ kéo thả:</strong> Nhấn giữ và kéo từng bàn đến
+          vị trí thực tế trên sơ đồ (hoặc dùng phím mũi tên / nhập tọa độ bên
+          phải), sau đó bấm <strong>Lưu vị trí</strong> để cập nhật cho toàn bộ
+          nhân viên.
         </div>
       )}
 
       {/* Bố cục 2 cột giống Figma 07_so_do_ban.png */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 xl:items-start">
-        {/* Cột trái: Canvas sơ đồ bàn trực quan */}
+        {/* Cột trái: Canvas sơ đồ bàn trực quan 5 màu */}
         <div className="overflow-x-auto rounded-2xl border border-stone-200/80 bg-white p-4 shadow-sm xl:col-span-8">
           <div
             ref={canvasRef}
@@ -446,7 +703,7 @@ export function TableFloorMap({
           >
             {/* Tên khu vực góc trên trái giống Figma */}
             <div className="pointer-events-none absolute left-4 top-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-stone-400">
-              Khu vực {layoutQuery.data?.area_name ?? ''}
+              Khu vực {statusMap?.area_name ?? ''}
             </div>
 
             {/* Lối đi minh họa ở giữa giống Figma */}
@@ -456,9 +713,9 @@ export function TableFloorMap({
               </span>
             </div>
 
-            {layoutQuery.isLoading ? (
+            {statusMapQuery.isLoading ? (
               <div className="flex h-full items-center justify-center text-sm text-stone-500">
-                Đang tải sơ đồ khu vực...
+                Đang tải trạng thái bàn theo khung giờ...
               </div>
             ) : tables.length === 0 ? (
               <div className="flex h-full flex-col items-center justify-center text-center text-sm text-stone-500">
@@ -477,7 +734,12 @@ export function TableFloorMap({
                 };
                 const isSelected = tbl.id === selectedTableId;
                 const isDragging = draggingState?.tableId === tbl.id;
-                const isInactive = tbl.status === 'inactive';
+                const style =
+                  STATUS_STYLE_MAP[tbl.operational_status] ??
+                  STATUS_STYLE_MAP.available;
+                const isDimmed =
+                  statusFilter !== 'all' &&
+                  tbl.operational_status !== statusFilter;
                 const chairs = getChairCounts(tbl.capacity);
 
                 return (
@@ -486,7 +748,8 @@ export function TableFloorMap({
                     role="button"
                     tabIndex={0}
                     data-testid={`floor-table-${tbl.id}`}
-                    aria-label={`Bàn ${tbl.code}, ${tbl.capacity} chỗ, ${tbl.status_label}`}
+                    data-operational-status={tbl.operational_status}
+                    aria-label={`Bàn ${tbl.code}, ${tbl.capacity} chỗ, ${tbl.operational_status_label}`}
                     onPointerDown={(e) => handlePointerDown(e, tbl)}
                     onKeyDown={(e) => handleTableKeyDown(e, tbl)}
                     onClick={() => setSelectedTableId(tbl.id)}
@@ -496,12 +759,16 @@ export function TableFloorMap({
                       width: `${TABLE_CARD_WIDTH}px`,
                       touchAction: isEditingLayout ? 'none' : 'auto',
                     }}
-                    className={`absolute flex flex-col items-center transition-shadow ${
+                    className={`absolute flex flex-col items-center transition-all ${
+                      isDimmed ? 'opacity-35' : 'opacity-100'
+                    } ${
                       isManager && isEditingLayout
                         ? isDragging
                           ? 'z-30 cursor-grabbing scale-[1.03]'
                           : 'z-10 cursor-grab hover:z-20'
-                        : 'z-10 cursor-pointer'
+                        : isSelected
+                          ? 'z-20 cursor-pointer'
+                          : 'z-10 cursor-pointer'
                     }`}
                   >
                     {/* Ghế phía trên bàn */}
@@ -509,25 +776,15 @@ export function TableFloorMap({
                       {Array.from({ length: chairs.top }).map((_, idx) => (
                         <span
                           key={`top-${idx}`}
-                          className={`h-2 w-7 rounded-full ${
-                            isInactive
-                              ? 'bg-stone-300'
-                              : isSelected
-                                ? 'bg-brand'
-                                : 'bg-brand-muted'
-                          }`}
+                          className={`h-2 w-7 rounded-full ${style.chairClass}`}
                         />
                       ))}
                     </div>
 
                     {/* Mặt bàn */}
                     <div
-                      className={`w-full rounded-xl border px-3 py-3 text-center transition-all ${
-                        isInactive
-                          ? 'border-stone-300 bg-stone-200/90 text-stone-600'
-                          : isSelected
-                            ? 'border-brand bg-brand text-white shadow-md ring-2 ring-brand/25'
-                            : 'border-brand/20 bg-brand-soft text-brand hover:border-brand/50'
+                      className={`w-full rounded-xl border px-3 py-3 text-center transition-all ${style.cardClass} ${
+                        isSelected ? style.selectedClass : ''
                       }`}
                     >
                       <div className="flex items-center justify-center gap-1.5">
@@ -536,23 +793,13 @@ export function TableFloorMap({
                         </span>
                         {tbl.can_combine && (
                           <span
-                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
-                              isSelected && !isInactive
-                                ? 'bg-white/20 text-white'
-                                : 'bg-hold-bg text-hold-text'
-                            }`}
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${style.combineBadgeClass}`}
                           >
                             Ghép
                           </span>
                         )}
                       </div>
-                      <p
-                        className={`mt-0.5 text-xs ${
-                          isSelected && !isInactive
-                            ? 'text-emerald-100'
-                            : 'text-stone-600'
-                        }`}
-                      >
+                      <p className={`mt-0.5 text-xs ${style.capacityClass}`}>
                         {tbl.capacity} chỗ
                       </p>
                     </div>
@@ -562,19 +809,13 @@ export function TableFloorMap({
                       {Array.from({ length: chairs.bottom }).map((_, idx) => (
                         <span
                           key={`bot-${idx}`}
-                          className={`h-2 w-7 rounded-full ${
-                            isInactive
-                              ? 'bg-stone-300'
-                              : isSelected
-                                ? 'bg-brand'
-                                : 'bg-brand-muted'
-                          }`}
+                          className={`h-2 w-7 rounded-full ${style.chairClass}`}
                         />
                       ))}
                     </div>
 
-                    <span className="mt-1 text-[11px] font-medium text-stone-500">
-                      {isInactive ? 'Ngưng' : 'Hoạt động'}
+                    <span className="mt-1 text-[11px] font-medium text-stone-600">
+                      {tbl.operational_status_label}
                     </span>
                   </div>
                 );
@@ -583,14 +824,19 @@ export function TableFloorMap({
           </div>
 
           <p className="mt-3 text-xs text-stone-500">
+            Trạng thái cập nhật theo đơn đặt chỗ thực tế (tự động làm mới mỗi 30
+            giây).{' '}
             {isManager
-              ? 'Chế độ Quản lý: có thể bấm "Chỉnh sửa sơ đồ" để kéo thả vị trí bàn và lưu bố trí theo từng khu vực.'
-              : 'Chế độ Nhân viên: chỉ xem sơ đồ bố trí bàn thực tế, không chỉnh sửa vị trí.'}
+              ? 'Chế độ Quản lý: có thể bấm "Chỉnh sửa sơ đồ" để kéo thả vị trí bàn.'
+              : 'Chế độ Nhân viên: chỉ xem sơ đồ và trạng thái bàn, không chỉnh sửa bố trí.'}
           </p>
         </div>
 
-        {/* Cột phải: Panel chi tiết bàn đang chọn giống Figma 07_so_do_ban.png */}
-        <aside className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm xl:col-span-4">
+        {/* Cột phải: Panel chi tiết bàn & đơn đặt chỗ hiện tại giống Figma 07_so_do_ban.png */}
+        <aside
+          data-testid="floor-table-detail-panel"
+          className="rounded-2xl border border-stone-200/80 bg-white p-6 shadow-sm xl:col-span-4"
+        >
           {!selectedTable ? (
             <div className="py-8 text-center text-sm text-stone-500">
               Chọn một bàn trên sơ đồ để xem thông tin chi tiết.
@@ -601,8 +847,15 @@ export function TableFloorMap({
                 <h2 className="font-serif text-3xl font-semibold text-brand">
                   Bàn {selectedTable.code}
                 </h2>
-                <p className="mt-1 text-xs font-semibold uppercase tracking-[0.14em] text-stone-500">
-                  {selectedTable.status_label} · {selectedTable.capacity} chỗ
+                <p
+                  data-testid="detail-operational-status"
+                  className={`mt-1 text-xs font-semibold uppercase tracking-[0.14em] ${
+                    STATUS_STYLE_MAP[selectedTable.operational_status]
+                      .subtitleClass
+                  }`}
+                >
+                  {selectedTable.operational_status_label} ·{' '}
+                  {selectedTable.capacity} chỗ
                 </p>
               </div>
 
@@ -613,34 +866,95 @@ export function TableFloorMap({
                     {selectedTable.area_name}
                   </dd>
                 </div>
-                <div>
-                  <dt className="text-xs text-stone-500">Khả năng ghép bàn</dt>
-                  <dd className="font-semibold text-stone-900">
-                    {selectedTable.can_combine
-                      ? 'Có thể ghép cho đoàn đông'
-                      : 'Bàn đơn cố định'}
-                  </dd>
+
+                {selectedTable.current_reservation ? (
+                  <>
+                    <div>
+                      <dt className="text-xs text-stone-500">
+                        Đặt chỗ hiện tại
+                      </dt>
+                      <dd className="font-mono font-semibold text-stone-900">
+                        {selectedTable.current_reservation.code}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-stone-500">Khách</dt>
+                      <dd className="font-semibold text-stone-900">
+                        {selectedTable.current_reservation.customer_name ||
+                          'Khách hàng'}{' '}
+                        · {selectedTable.current_reservation.guest_count} người
+                      </dd>
+                      {selectedTable.current_reservation.customer_phone && (
+                        <p className="text-xs text-stone-500">
+                          SĐT:{' '}
+                          {selectedTable.current_reservation.customer_phone}
+                        </p>
+                      )}
+                    </div>
+                    <div>
+                      <dt className="text-xs text-stone-500">Khung giờ</dt>
+                      <dd className="font-semibold text-stone-900">
+                        {selectedTable.current_reservation.start_time}–
+                        {selectedTable.current_reservation.end_time}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-stone-500">Tiền cọc</dt>
+                      <dd className="font-semibold text-stone-900">
+                        {selectedTable.current_reservation.deposit_status_label}
+                      </dd>
+                      {selectedTable.current_reservation.status ===
+                        'pending_deposit' &&
+                        selectedTable.current_reservation
+                          .remaining_hold_seconds > 0 && (
+                          <p className="mt-0.5 text-xs font-semibold text-amber-700">
+                            Còn giữ chỗ:{' '}
+                            <span className="font-mono">
+                              {formatCountdownMMSS(
+                                selectedTable.current_reservation
+                                  .remaining_hold_seconds,
+                              )}
+                            </span>
+                          </p>
+                        )}
+                    </div>
+                    {selectedTable.current_reservation.note && (
+                      <div>
+                        <dt className="text-xs text-stone-500">Ghi chú</dt>
+                        <dd className="rounded-lg bg-cream px-3 py-2 text-xs italic text-stone-700">
+                          {selectedTable.current_reservation.note}
+                        </dd>
+                      </div>
+                    )}
+                  </>
+                ) : selectedTable.operational_status === 'inactive' ? (
+                  <div className="rounded-xl border border-stone-200 bg-stone-100/80 px-3.5 py-3 text-xs text-stone-600">
+                    Bàn hiện đang <strong>Ngưng sử dụng</strong>, không nhận đơn
+                    đặt chỗ mới.
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-brand/15 bg-brand-soft/60 px-3.5 py-3 text-xs text-brand">
+                    Bàn đang <strong>Trống</strong> trong khung giờ{' '}
+                    <strong>{activeSlotLabel || 'đang xem'}</strong>. Sẵn sàng
+                    nhận đặt chỗ hoặc xếp khách.
+                  </div>
+                )}
+
+                <div className="grid grid-cols-2 gap-3 border-t border-stone-100 pt-3">
+                  <div>
+                    <dt className="text-xs text-stone-500">Đơn trong ngày</dt>
+                    <dd className="font-semibold text-stone-900">
+                      {selectedTable.day_reservation_count} đơn
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs text-stone-500">Ghép bàn</dt>
+                    <dd className="font-semibold text-stone-900">
+                      {selectedTable.can_combine ? 'Có thể ghép' : 'Bàn đơn'}
+                    </dd>
+                  </div>
                 </div>
-                <div>
-                  <dt className="text-xs text-stone-500">Nhận đặt chỗ mới</dt>
-                  <dd
-                    className={`font-semibold ${
-                      selectedTable.can_accept_new_orders
-                        ? 'text-emerald-700'
-                        : 'text-cancel-text'
-                    }`}
-                  >
-                    {selectedTable.can_accept_new_orders
-                      ? 'Sẵn sàng nhận đơn'
-                      : 'Ngưng nhận đơn mới'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-xs text-stone-500">Đơn đặt chỗ tương lai</dt>
-                  <dd className="font-semibold text-stone-900">
-                    {selectedTable.future_reservation_count} đơn
-                  </dd>
-                </div>
+
                 <div>
                   <dt className="text-xs text-stone-500">Vị trí trên sơ đồ</dt>
                   <dd className="font-mono text-xs font-semibold text-stone-700">
@@ -709,15 +1023,33 @@ export function TableFloorMap({
                 </div>
               )}
 
-              {isManager && onEditTableInfo && (
-                <button
-                  type="button"
-                  onClick={() => onEditTableInfo(selectedTable)}
-                  className="w-full rounded-xl border border-brand/30 bg-brand-soft px-4 py-2.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-muted"
-                >
-                  Sửa thông tin bàn {selectedTable.code}
-                </button>
-              )}
+              <div className="space-y-2 pt-1">
+                {selectedTable.current_reservation ? (
+                  <Link
+                    to="/ops/reservations"
+                    className="flex w-full items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+                  >
+                    Xem danh sách đặt chỗ →
+                  </Link>
+                ) : selectedTable.operational_status === 'available' ? (
+                  <Link
+                    to={`/booking?date=${encodeURIComponent(selectedDate)}${activeTimeValue ? `&time=${encodeURIComponent(activeTimeValue)}` : ''}&area_id=${selectedTable.area_id}`}
+                    className="flex w-full items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-dark"
+                  >
+                    Tạo đặt bàn khung này →
+                  </Link>
+                ) : null}
+
+                {isManager && onEditTableInfo && (
+                  <button
+                    type="button"
+                    onClick={() => onEditTableInfo(selectedTable)}
+                    className="w-full rounded-xl border border-brand/30 bg-brand-soft px-4 py-2.5 text-sm font-semibold text-brand transition-colors hover:bg-brand-muted"
+                  >
+                    Sửa thông tin bàn {selectedTable.code}
+                  </button>
+                )}
+              </div>
             </div>
           )}
         </aside>

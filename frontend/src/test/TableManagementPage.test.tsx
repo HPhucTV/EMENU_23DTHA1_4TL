@@ -10,6 +10,7 @@ import type {
   AreaLayoutResponse,
   AreaListResponse,
   TableListResponse,
+  TableStatusMapResponse,
 } from '../types/tables';
 
 const AUTH_STORAGE_KEY = 'emenu_auth_session';
@@ -111,6 +112,50 @@ const MOCK_AREA_LAYOUT: AreaLayoutResponse = {
   items: MOCK_TABLES.items,
 };
 
+const MOCK_STATUS_MAP: TableStatusMapResponse = {
+  date: '2026-12-17',
+  start_time: '19:00',
+  end_time: '20:30',
+  start_at: '2026-12-17T19:00:00+07:00',
+  end_at: '2026-12-17T20:30:00+07:00',
+  serving_duration_minutes: 90,
+  slot_step_minutes: 30,
+  timezone: 'Asia/Ho_Chi_Minh',
+  checked_at: '2026-12-17T18:50:00+07:00',
+  area_id: 1,
+  area_name: 'Sân vườn',
+  area_code: 'SV',
+  total_tables: 2,
+  counts: {
+    available: 1,
+    holding: 0,
+    booked: 0,
+    occupied: 0,
+    inactive: 1,
+  },
+  time_slots: [
+    { start_time: '18:00', end_time: '19:30', label: '18:00–19:30' },
+    { start_time: '19:00', end_time: '20:30', label: '19:00–20:30' },
+    { start_time: '20:30', end_time: '22:00', label: '20:30–22:00' },
+  ],
+  items: [
+    {
+      ...MOCK_TABLES.items[0],
+      operational_status: 'available',
+      operational_status_label: 'Trống',
+      current_reservation: null,
+      day_reservation_count: 1,
+    },
+    {
+      ...MOCK_TABLES.items[1],
+      operational_status: 'inactive',
+      operational_status_label: 'Ngưng sử dụng',
+      current_reservation: null,
+      day_reservation_count: 0,
+    },
+  ],
+};
+
 function renderPage(role: UserRole = 'manager') {
   window.localStorage.setItem(
     AUTH_STORAGE_KEY,
@@ -154,6 +199,7 @@ describe('US-13 & US-14 TableManagementPage & Visual Floor Map (FR-04)', () => {
     vi.spyOn(tablesApi, 'fetchAreas').mockResolvedValue(MOCK_AREAS);
     vi.spyOn(tablesApi, 'fetchTables').mockResolvedValue(MOCK_TABLES);
     vi.spyOn(tablesApi, 'fetchAreaLayout').mockResolvedValue(MOCK_AREA_LAYOUT);
+    vi.spyOn(tablesApi, 'fetchTableStatusMap').mockResolvedValue(MOCK_STATUS_MAP);
   });
 
   it('validates table form, blocks deactivate/delete on table with future reservations, and creates table & area', async () => {
@@ -279,5 +325,170 @@ describe('US-13 & US-14 TableManagementPage & Visual Floor Map (FR-04)', () => {
     expect(
       screen.queryByRole('button', { name: /\+ Thêm bàn mới/i }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('US-23 Table Status Map by Date & Time (FR-04)', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+    vi.restoreAllMocks();
+    vi.spyOn(tablesApi, 'fetchAreas').mockResolvedValue(MOCK_AREAS);
+    vi.spyOn(tablesApi, 'fetchTables').mockResolvedValue(MOCK_TABLES);
+  });
+
+  it('displays all 5 operational statuses, reservation details on click, and refetches when changing date/time', async () => {
+    const fiveStatusMap: TableStatusMapResponse = {
+      ...MOCK_STATUS_MAP,
+      total_tables: 5,
+      counts: {
+        available: 1,
+        holding: 1,
+        booked: 1,
+        occupied: 1,
+        inactive: 1,
+      },
+      items: [
+        {
+          ...MOCK_TABLES.items[0],
+          id: 201,
+          code: 'SV-01',
+          operational_status: 'available',
+          operational_status_label: 'Trống',
+          current_reservation: null,
+          day_reservation_count: 0,
+        },
+        {
+          ...MOCK_TABLES.items[0],
+          id: 202,
+          code: 'SV-02',
+          operational_status: 'holding',
+          operational_status_label: 'Đang giữ',
+          current_reservation: {
+            id: 1,
+            code: 'VP-261217-HOLD',
+            status: 'pending_deposit',
+            status_label: 'Chờ cọc',
+            customer_name: 'Trần Minh Anh',
+            customer_phone: '0901112222',
+            guest_count: 4,
+            start_time: '19:00',
+            end_time: '20:30',
+            start_at: '2026-12-17T19:00:00+07:00',
+            end_at: '2026-12-17T20:30:00+07:00',
+            hold_expires_at: '2026-12-17T19:00:00+07:00',
+            remaining_hold_seconds: 420,
+            deposit_required: 200000,
+            deposit_paid: 0,
+            deposit_status_label: 'Chờ cọc 200.000 VNĐ',
+            note: null,
+          },
+          day_reservation_count: 1,
+        },
+        {
+          ...MOCK_TABLES.items[0],
+          id: 203,
+          code: 'SV-03',
+          operational_status: 'booked',
+          operational_status_label: 'Đã đặt',
+          current_reservation: {
+            id: 2,
+            code: 'VP-261217-BOOK',
+            status: 'confirmed',
+            status_label: 'Đã xác nhận',
+            customer_name: 'Nguyễn Hoàng Nam',
+            customer_phone: '0903334444',
+            guest_count: 4,
+            start_time: '19:00',
+            end_time: '20:30',
+            start_at: '2026-12-17T19:00:00+07:00',
+            end_at: '2026-12-17T20:30:00+07:00',
+            hold_expires_at: null,
+            remaining_hold_seconds: 0,
+            deposit_required: 165000,
+            deposit_paid: 165000,
+            deposit_status_label: 'Đã nhận 165.000 VNĐ',
+            note: 'Sinh nhật bé',
+          },
+          day_reservation_count: 1,
+        },
+        {
+          ...MOCK_TABLES.items[0],
+          id: 204,
+          code: 'SV-04',
+          operational_status: 'occupied',
+          operational_status_label: 'Đang phục vụ',
+          current_reservation: {
+            id: 3,
+            code: 'VP-261217-OCC',
+            status: 'checked_in',
+            status_label: 'Đã đến',
+            customer_name: 'Lê Thu Trang',
+            customer_phone: '0905556666',
+            guest_count: 2,
+            start_time: '19:00',
+            end_time: '20:30',
+            start_at: '2026-12-17T19:00:00+07:00',
+            end_at: '2026-12-17T20:30:00+07:00',
+            hold_expires_at: null,
+            remaining_hold_seconds: 0,
+            deposit_required: 100000,
+            deposit_paid: 100000,
+            deposit_status_label: 'Đã nhận 100.000 VNĐ',
+            note: null,
+          },
+          day_reservation_count: 1,
+        },
+        {
+          ...MOCK_TABLES.items[1],
+          id: 205,
+          code: 'SV-05',
+          operational_status: 'inactive',
+          operational_status_label: 'Ngưng sử dụng',
+          current_reservation: null,
+          day_reservation_count: 0,
+        },
+      ],
+    };
+
+    const statusSpy = vi
+      .spyOn(tablesApi, 'fetchTableStatusMap')
+      .mockResolvedValue(fiveStatusMap);
+
+    renderPage('staff');
+
+    // Chờ dữ liệu 5 trạng thái bàn tải xong rồi kiểm tra chú giải
+    expect(await screen.findByTestId('floor-table-201')).toBeInTheDocument();
+    expect(screen.getByTestId('status-legend-available')).toHaveTextContent('Trống · 1');
+    expect(screen.getByTestId('status-legend-holding')).toHaveTextContent('Đang giữ · 1');
+    expect(screen.getByTestId('status-legend-booked')).toHaveTextContent('Đã đặt · 1');
+    expect(screen.getByTestId('status-legend-occupied')).toHaveTextContent('Đang phục vụ · 1');
+    expect(screen.getByTestId('status-legend-inactive')).toHaveTextContent('Ngưng sử dụng · 1');
+
+    // Nhấn vào bàn SV-03 (Đã đặt) -> hiện chi tiết đơn đặt chỗ ở cột phải
+    fireEvent.click(screen.getByTestId('floor-table-203'));
+    const detailPanel = screen.getByTestId('floor-table-detail-panel');
+    expect(detailPanel).toHaveTextContent('VP-261217-BOOK');
+    expect(detailPanel).toHaveTextContent('Nguyễn Hoàng Nam');
+    expect(detailPanel).toHaveTextContent('Đã nhận 165.000 VNĐ');
+    expect(detailPanel).toHaveTextContent('Sinh nhật bé');
+
+    // Đổi ngày và khung giờ -> gọi lại API fetchTableStatusMap tương ứng
+    fireEvent.change(screen.getByTestId('floor-date-input'), {
+      target: { value: '2026-12-20' },
+    });
+    fireEvent.change(screen.getByTestId('floor-time-select'), {
+      target: { value: '20:30' },
+    });
+
+    await waitFor(() => {
+      expect(statusSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          area_id: 1,
+          date: '2026-12-20',
+          time: '20:30',
+        }),
+      );
+    });
   });
 });
