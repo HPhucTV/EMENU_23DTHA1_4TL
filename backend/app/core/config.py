@@ -36,6 +36,19 @@ class Settings(BaseSettings):
     email_from_name: str = "Nhà hàng Ẩm thực Vườn Phố"
     email_from_address: str = "no-reply@vuonpho.vn"
 
+    # Cổng thanh toán đặt cọc Sandbox (FR-07 — US-24, US-25; không lưu số thẻ)
+    payment_provider: str = "vnpay"
+    vnpay_tmn_code: str = ""
+    vnpay_hash_secret: str = ""
+    vnpay_payment_url: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html"
+    vnpay_api_url: str = (
+        "https://sandbox.vnpayment.vn/merchant_webapi/api/transaction"
+    )
+    vnpay_return_url: str = ""
+    vnpay_ipn_url: str = ""
+    vnpay_version: str = "2.1.0"
+    vnpay_order_type: str = "other"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
@@ -60,6 +73,14 @@ class Settings(BaseSettings):
             for origin in self.cors_origins.split(",")
             if origin.strip()
         ]
+
+    @property
+    def effective_vnpay_return_url(self) -> str:
+        """URL trình duyệt quay về sau khi thao tác trên cổng VNPay Sandbox."""
+        configured = self.vnpay_return_url.strip()
+        if configured:
+            return configured
+        return f"{self.frontend_base_url.rstrip('/')}/payment/vnpay-return"
 
 
 @lru_cache
