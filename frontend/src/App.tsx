@@ -12,6 +12,7 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { MenuManagementPage } from './pages/MenuManagementPage';
 import { MenuPage } from './pages/MenuPage';
+import { PaymentReturnPage } from './pages/PaymentReturnPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -48,6 +49,7 @@ export function App() {
                   </RoleProtectedRoute>
                 }
               />
+              <Route path="/payment/vnpay-return" element={<PaymentReturnPage />} />
               <Route
                 path="/my-bookings"
                 element={

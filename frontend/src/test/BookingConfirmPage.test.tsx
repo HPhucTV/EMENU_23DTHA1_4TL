@@ -4,7 +4,13 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthProvider } from '../context/AuthContext';
 import { BookingConfirmPage } from '../pages/BookingConfirmPage';
+import { PaymentReturnPage } from '../pages/PaymentReturnPage';
+import * as paymentsApi from '../services/paymentsApi';
 import * as reservationsApi from '../services/reservationsApi';
+import type {
+  DepositCreateResponse,
+  DepositTransactionDetail,
+} from '../types/payments';
 import type { ReservationPreDepositSummaryResponse } from '../types/reservations';
 
 const MOCK_SUMMARY_WITH_FOOD: ReservationPreDepositSummaryResponse = {
@@ -150,6 +156,8 @@ const MOCK_SUMMARY_NO_FOOD: ReservationPreDepositSummaryResponse = {
   ...MOCK_SUMMARY_WITH_FOOD,
   reservation_id: 51,
   reservation_code: 'VP-261215-NOFOOD',
+  preorder_confirmed: true,
+  preorder_confirmed_at: '2026-12-18T11:40:00+07:00',
   items: [],
   has_preorder_food: false,
   total_item_lines: 0,
@@ -164,7 +172,42 @@ const MOCK_SUMMARY_NO_FOOD: ReservationPreDepositSummaryResponse = {
   deposit_difference: 200000,
 };
 
-function renderConfirmPage(path: string) {
+const MOCK_TXN: DepositTransactionDetail = {
+  id: 9,
+  reservation_id: 50,
+  reservation_code: 'VP-261215-FOOD01',
+  provider: 'vnpay',
+  provider_label: 'VNPay Sandbox',
+  txn_ref: 'DEP5020261218115000A1B2C3',
+  provider_txn_id: null,
+  amount: 165000,
+  amount_formatted: '165.000 ₫',
+  txn_type: 'deposit',
+  status: 'pending',
+  status_label: 'Chờ thanh toán',
+  hmac_verified: false,
+  response_code: null,
+  created_at: '2026-12-18T11:50:00+07:00',
+  processed_at: null,
+};
+
+const MOCK_SANDBOX_URL =
+  'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=16500000&vnp_TxnRef=DEP5020261218115000A1B2C3&vnp_SecureHash=abcd';
+
+const MOCK_PAYMENT_RESPONSE: DepositCreateResponse = {
+  message: 'Đã tạo giao dịch đặt cọc DEP5020261218115000A1B2C3.',
+  transaction: MOCK_TXN,
+  payment_url: MOCK_SANDBOX_URL,
+  provider: 'vnpay',
+  provider_label: 'VNPay Sandbox',
+  is_sandbox: true,
+  expires_at: new Date(Date.now() + 8 * 60 * 1000).toISOString(),
+  remaining_seconds: 480,
+  reservation_status: 'pending_deposit',
+  reservation_status_label: 'Chờ cọc',
+};
+
+function renderPage(path: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -180,6 +223,10 @@ function renderConfirmPage(path: string) {
               path="/booking/:reservationId/confirm"
               element={<BookingConfirmPage />}
             />
+            <Route
+              path="/payment/vnpay-return"
+              element={<PaymentReturnPage />}
+            />
           </Routes>
         </AuthProvider>
       </MemoryRouter>
@@ -187,26 +234,41 @@ function renderConfirmPage(path: string) {
   );
 }
 
-describe('US-22 BookingConfirmPage Pre-Deposit Summary, Locked Price & Policy (FR-06)', () => {
+describe('US-22 & US-24 BookingConfirmPage + VNPay Sandbox Redirect (FR-06, FR-07)', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    window.sessionStorage.clear();
     vi.restoreAllMocks();
   });
 
-  it('displays 4 locked dishes (550.000 ₫), 30% deposit (165.000 ₫), 3-tier cancellation policy, and requires checkbox before confirming (TC-S3-30 & TC-S3-32)', async () => {
+  it('displays summary, 3-tier policy, no card inputs, enforces consent, creates deposit transaction and redirects to VNPay Sandbox', async () => {
     vi.spyOn(
       reservationsApi,
       'fetchReservationPreDepositSummary',
     ).mockResolvedValue(MOCK_SUMMARY_WITH_FOOD);
+    vi.spyOn(
+      paymentsApi,
+      'fetchReservationDepositTransactions',
+    ).mockResolvedValue({
+      reservation_id: 50,
+      reservation_code: 'VP-261215-FOOD01',
+      total: 0,
+      items: [],
+    });
     const confirmSpy = vi
       .spyOn(reservationsApi, 'confirmReservationPreorder')
       .mockResolvedValue({
         ...MOCK_SUMMARY_WITH_FOOD,
         preorder_confirmed: true,
-        message: 'Đã chốt 4 món đặt trước với giá khóa 550.000 VNĐ.',
       });
+    const createDepositSpy = vi
+      .spyOn(paymentsApi, 'createDepositPayment')
+      .mockResolvedValue(MOCK_PAYMENT_RESPONSE);
+    const redirectSpy = vi
+      .spyOn(paymentsApi, 'redirectToPaymentGateway')
+      .mockImplementation(() => undefined);
 
-    renderConfirmPage('/booking/50/confirm');
+    const { container } = renderPage('/booking/50/confirm');
 
     expect(
       await screen.findByTestId('confirm-food-total'),
@@ -215,20 +277,27 @@ describe('US-22 BookingConfirmPage Pre-Deposit Summary, Locked Price & Policy (F
       /165\.000\s*₫/,
     );
 
-    // Hiển thị đầy đủ 3 mốc hoàn cọc theo cấu hình (TC-S3-32)
+    // Hiển thị đủ 3 mốc hoàn cọc
     const policySection = screen.getByTestId('cancellation-policy-section');
     expect(policySection).toHaveTextContent('Hoàn 100%');
     expect(policySection).toHaveTextContent('Hoàn 50%');
     expect(policySection).toHaveTextContent('Không hoàn cọc');
 
-    // Nhấn Đặt cọc khi chưa tích đồng ý -> hiện lỗi validation rõ ràng
+    // Không có bất kỳ ô nhập số thẻ / CVV nào trên website (AC #3)
+    const textInputs = container.querySelectorAll(
+      'input:not([type="checkbox"])',
+    );
+    expect(textInputs.length).toBe(0);
+
+    // Chưa tích đồng ý chính sách -> chặn và hiện lỗi
     fireEvent.click(screen.getByTestId('confirm-deposit-cta'));
     expect(
       await screen.findByTestId('policy-validation-error'),
     ).toHaveTextContent(/đồng ý chính sách đặt cọc/i);
     expect(confirmSpy).not.toHaveBeenCalled();
+    expect(createDepositSpy).not.toHaveBeenCalled();
 
-    // Tích đồng ý chính sách và xác nhận chốt đơn
+    // Tích đồng ý -> chốt món -> tạo giao dịch -> chuyển hướng VNPay Sandbox
     fireEvent.click(screen.getByTestId('policy-agree-checkbox'));
     fireEvent.click(screen.getByTestId('confirm-deposit-cta'));
 
@@ -236,19 +305,56 @@ describe('US-22 BookingConfirmPage Pre-Deposit Summary, Locked Price & Policy (F
       expect(confirmSpy).toHaveBeenCalledWith(50, {
         accepted_cancellation_policy: true,
       });
+      expect(createDepositSpy).toHaveBeenCalledWith({
+        reservation_id: 50,
+        accepted_cancellation_policy: true,
+        provider: 'vnpay',
+        locale: 'vn',
+      });
+      expect(redirectSpy).toHaveBeenCalledWith(MOCK_SANDBOX_URL);
     });
+
+    const banner = await screen.findByTestId('payment-redirect-banner');
+    expect(banner).toHaveTextContent('DEP5020261218115000A1B2C3');
+    expect(banner).toHaveTextContent(/165\.000\s*₫/);
+    expect(banner).toHaveTextContent('Chờ thanh toán');
     expect(
-      await screen.findByTestId('preorder-confirmed-banner'),
-    ).toHaveTextContent('Đã chốt 4 món đặt trước');
+      screen.getByTestId('payment-redirect-fallback-link'),
+    ).toHaveAttribute('href', MOCK_SANDBOX_URL);
   });
 
-  it('supports booking without pre-order food and displays min-per-guest deposit (200.000 ₫) (TC-S3-31)', async () => {
+  it('supports booking without pre-order food (200.000 ₫) and skips re-confirming when already confirmed', async () => {
     vi.spyOn(
       reservationsApi,
       'fetchReservationPreDepositSummary',
     ).mockResolvedValue(MOCK_SUMMARY_NO_FOOD);
+    vi.spyOn(
+      paymentsApi,
+      'fetchReservationDepositTransactions',
+    ).mockResolvedValue({
+      reservation_id: 51,
+      reservation_code: 'VP-261215-NOFOOD',
+      total: 0,
+      items: [],
+    });
+    const confirmSpy = vi.spyOn(reservationsApi, 'confirmReservationPreorder');
+    const createDepositSpy = vi
+      .spyOn(paymentsApi, 'createDepositPayment')
+      .mockResolvedValue({
+        ...MOCK_PAYMENT_RESPONSE,
+        transaction: {
+          ...MOCK_TXN,
+          reservation_id: 51,
+          reservation_code: 'VP-261215-NOFOOD',
+          amount: 200000,
+          amount_formatted: '200.000 ₫',
+        },
+      });
+    vi.spyOn(paymentsApi, 'redirectToPaymentGateway').mockImplementation(
+      () => undefined,
+    );
 
-    renderConfirmPage('/booking/51/confirm');
+    renderPage('/booking/51/confirm');
 
     expect(
       await screen.findByTestId('no-preorder-food-notice'),
@@ -259,6 +365,81 @@ describe('US-22 BookingConfirmPage Pre-Deposit Summary, Locked Price & Policy (F
     );
     expect(screen.getByTestId('confirm-deposit-box')).toHaveTextContent(
       /Đặt cọc tối thiểu · 4 khách/i,
+    );
+
+    fireEvent.click(screen.getByTestId('policy-agree-checkbox'));
+    fireEvent.click(screen.getByTestId('confirm-deposit-cta'));
+
+    await waitFor(() => {
+      expect(createDepositSpy).toHaveBeenCalledTimes(1);
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+  });
+
+  it('displays previous deposit transactions and handles gateway failure without redirecting', async () => {
+    vi.spyOn(
+      reservationsApi,
+      'fetchReservationPreDepositSummary',
+    ).mockResolvedValue({
+      ...MOCK_SUMMARY_WITH_FOOD,
+      preorder_confirmed: true,
+    });
+    vi.spyOn(
+      paymentsApi,
+      'fetchReservationDepositTransactions',
+    ).mockResolvedValue({
+      reservation_id: 50,
+      reservation_code: 'VP-261215-FOOD01',
+      total: 1,
+      items: [MOCK_TXN],
+    });
+    vi.spyOn(paymentsApi, 'createDepositPayment').mockRejectedValue(
+      new Error('Gateway unavailable'),
+    );
+    const redirectSpy = vi
+      .spyOn(paymentsApi, 'redirectToPaymentGateway')
+      .mockImplementation(() => undefined);
+
+    renderPage('/booking/50/confirm');
+
+    const history = await screen.findByTestId('deposit-transactions-history');
+    expect(history).toHaveTextContent('DEP5020261218115000A1B2C3');
+    expect(history).toHaveTextContent(/165\.000\s*₫/);
+    expect(history).toHaveTextContent('Chờ thanh toán');
+
+    fireEvent.click(screen.getByTestId('policy-agree-checkbox'));
+    fireEvent.click(screen.getByTestId('confirm-deposit-cta'));
+
+    expect(await screen.findByTestId('deposit-error-banner')).toBeVisible();
+    expect(redirectSpy).not.toHaveBeenCalled();
+    expect(screen.getByTestId('confirm-deposit-cta')).not.toBeDisabled();
+  });
+
+  it('PaymentReturnPage does not mark reservation confirmed from raw query params and guards sandbox URLs', async () => {
+    expect(paymentsApi.isSafeSandboxRedirectUrl(MOCK_SANDBOX_URL)).toBe(true);
+    expect(
+      paymentsApi.isSafeSandboxRedirectUrl('https://pay.vnpay.vn/vpcpay.html'),
+    ).toBe(false);
+    expect(
+      paymentsApi.isSafeSandboxRedirectUrl(
+        'http://sandbox.vnpayment.vn/paymentv2/vpcpay.html',
+      ),
+    ).toBe(false);
+    expect(paymentsApi.isSafeSandboxRedirectUrl('javascript:alert(1)')).toBe(
+      false,
+    );
+
+    renderPage(
+      '/payment/vnpay-return?vnp_TxnRef=DEP5020261218115000A1B2C3&vnp_ResponseCode=00',
+    );
+    expect(await screen.findByTestId('payment-return-badge')).toHaveTextContent(
+      'Chờ xác thực',
+    );
+    expect(screen.getByTestId('payment-return-card')).toHaveTextContent(
+      /HMAC-SHA512/i,
+    );
+    expect(screen.getByTestId('payment-return-card')).toHaveTextContent(
+      'DEP5020261218115000A1B2C3',
     );
   });
 });
