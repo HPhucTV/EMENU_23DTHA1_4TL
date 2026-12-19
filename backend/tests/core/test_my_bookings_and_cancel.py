@@ -511,8 +511,8 @@ def test_cancel_confirmed_releases_table_and_creates_refund_request(
             by_event = {n.event_type: n.status for n in notifs_full}
             assert by_event["reminder_24h"] == "skipped"
             assert by_event["reminder_2h"] == "skipped"
-            assert by_event["reservation_cancelled"] == "pending"
-            assert by_event["refund_notice"] == "pending"
+            assert by_event["reservation_cancelled"] == "sent"
+            assert by_event["refund_notice"] == "sent"
 
             audit_actions = set(
                 db.scalars(

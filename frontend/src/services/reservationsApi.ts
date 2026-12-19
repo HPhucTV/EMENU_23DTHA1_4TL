@@ -17,6 +17,7 @@ import type {
   ReservationItemAddPayload,
   ReservationItemUpdatePayload,
   ReservationListResponse,
+  ReservationNotificationListResponse,
   ReservationPreDepositSummaryResponse,
   ReservationStatus,
 } from '../types/reservations';
@@ -130,6 +131,15 @@ export async function cancelReservation(
   const response = await httpClient.post<ReservationCancelResponse>(
     `/api/v1/reservations/${reservationId}/cancel`,
     payload,
+  );
+  return response.data;
+}
+
+export async function fetchReservationNotifications(
+  reservationId: number,
+): Promise<ReservationNotificationListResponse> {
+  const response = await httpClient.get<ReservationNotificationListResponse>(
+    `/api/v1/reservations/${reservationId}/notifications`,
   );
   return response.data;
 }

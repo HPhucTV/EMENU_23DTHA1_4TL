@@ -212,6 +212,34 @@ describe('US-26 MyBookingsPage (FR-09)', () => {
         },
       ],
     });
+    vi.spyOn(
+      reservationsApi,
+      'fetchReservationNotifications',
+    ).mockResolvedValue({
+      reservation_id: 101,
+      reservation_code: 'VP-261224-018',
+      total: 1,
+      items: [
+        {
+          id: 88,
+          reservation_id: 101,
+          reservation_code: 'VP-261224-018',
+          channel: 'email',
+          recipient: 'khang@vuonpho.vn',
+          event_type: 'deposit_confirmed',
+          event_label: 'Email xác nhận đặt cọc',
+          status: 'sent',
+          status_label: 'Đã gửi',
+          retry_count: 0,
+          max_retries: 3,
+          provider_message_id: 'console-abc123',
+          scheduled_at: '2026-12-19T10:04:00+07:00',
+          sent_at: '2026-12-19T10:04:01+07:00',
+          error_message: null,
+          created_at: '2026-12-19T10:04:00+07:00',
+        },
+      ],
+    });
   });
 
   it('renders upcoming reservation details, preorder items, transactions and switches tabs', async () => {
@@ -238,6 +266,12 @@ describe('US-26 MyBookingsPage (FR-09)', () => {
     expect(
       await screen.findByTestId('booking-detail-transactions'),
     ).toHaveTextContent('DEP10120261219100300ABC123');
+    expect(
+      await screen.findByTestId('booking-detail-notifications'),
+    ).toHaveTextContent('Email xác nhận đặt cọc');
+    expect(
+      screen.getByTestId('booking-detail-notifications'),
+    ).toHaveTextContent('Đã gửi');
 
     fireEvent.click(screen.getByTestId('tab-completed'));
     expect(await screen.findByTestId('booking-detail-code')).toHaveTextContent(
