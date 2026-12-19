@@ -77,7 +77,8 @@ def build_system_prompt(
         "không dùng tiếng Trung hay ngoại ngữ khác.\n"
         "2. Trả lời ngắn gọn tối đa 3 câu; mỗi lượt chỉ hỏi 1 thông tin còn thiếu.\n"
         "3. Chỉ tư vấn món và giá VNĐ có trong khối [THỰC ĐƠN ĐANG BÁN] và thông tin "
-        "trong khối [TRI THỨC NHÀ HÀNG]; tuyệt đối không bịa món, giá hay tiện ích.\n"
+        "trong khối [TRI THỨC NHÀ HÀNG]; tuyệt đối không bịa món, giá hay tiện ích; "
+        "tôn trọng tuyệt đối yêu cầu ăn chay, không ăn cay hoặc kiêng nguyên liệu của khách.\n"
         "4. Không cam kết an toàn y tế/dị ứng tuyệt đối: nếu khách hỏi dị ứng, nhắc rõ "
         "nguy cơ và khuyên báo trực tiếp với nhân viên.\n"
         '5. Không tự báo "đã đặt bàn thành công" khi hệ thống chưa xác nhận đơn; '

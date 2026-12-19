@@ -136,6 +136,81 @@ _SEAFOOD_KEYWORDS = (
     "mam nem",
 )
 
+_NON_SPICY_PHRASES = (
+    "khong cay",
+    "ko cay",
+    "k cay",
+    "khong an cay",
+    "ko an cay",
+    "k an cay",
+    "an khong cay",
+    "khong an duoc cay",
+    "khong an cay duoc",
+    "khong chiu duoc cay",
+    "khong thich cay",
+    "kieng cay",
+    "tranh cay",
+    "dung cay",
+    "mien cay",
+    "so cay",
+    "ngai cay",
+    "khong ot",
+    "khong an ot",
+    "di ung ot",
+    "cho be",
+    "tre em",
+    "be 5 tuoi",
+    "nho tuoi",
+    "em be",
+)
+
+_NON_SPICY_REGEX = re.compile(
+    r"(?<![a-z0-9])(?:khong|ko|k|chua|tranh|kieng|dung|mien|so|ngai)"
+    r"(?:\s+(?:the|thich|muon|an|uong|chiu|dung|bo|them|duoc|dc|noi|do|mon|vi|qua|nhieu|bi)){0,4}"
+    r"\s+(?:cay|ot)(?![a-z0-9])"
+)
+
+_NEGATED_SEAFOOD_REGEX = re.compile(
+    r"(?<![a-z0-9])(?:khong|ko|k|tranh|kieng|dung|mien)"
+    r"(?:\s+(?:the|thich|muon|an|dung|duoc|dc|do|mon)){0,3}"
+    r"\s+(?:hai san|tom|cua|muc|ca)(?![a-z0-9])"
+)
+
+_SPICY_TAGS_STRICT = frozenset(
+    {
+        "cay",
+        "cay nhe",
+        "cay nong",
+        "chua cay",
+        "sot cay",
+        "sa te",
+        "muoi ot",
+        "ot hiem",
+    }
+)
+
+_SPICY_TEXT_TERMS = (
+    "cay",
+    "cay nhe",
+    "cay nong",
+    "cay thom",
+    "sot cay",
+    "chua cay",
+    "sa te",
+    "muoi ot",
+    "ot xiem",
+    "ot hiem",
+    "ot tuoi",
+    "tuong ot",
+)
+
+_STRONG_SPICY_NAME_TERMS = (
+    "sot cay",
+    "chua cay",
+    "sa te",
+    "muoi ot",
+)
+
 
 def normalize_vi_text(value: str) -> str:
     """Chuẩn hóa chuỗi tiếng Việt về chữ thường không dấu để đối chiếu từ khóa."""
@@ -272,13 +347,15 @@ def _contains_phrase(norm_text: str, phrase: str) -> bool:
 class RagRetriever:
     """Truy xuất thực đơn Đang bán và kho tri thức `knowledge_docs` trực tiếp từ CSDL."""
 
-    @staticmethod
-    def detect_menu_intent(query: str, db: Session | None = None) -> bool:
+    @classmethod
+    def detect_menu_intent(cls, query: str, db: Session | None = None) -> bool:
         """Nhận diện câu hỏi có nhu cầu tư vấn/tra cứu thực đơn hay không."""
         raw_lower = query.strip().lower()
         norm = normalize_vi_text(query)
         if any(_contains_phrase(norm, phrase) for phrase in _OUT_OF_SCOPE_PHRASES):
             return False
+        if cls._is_non_spicy_query(norm) or cls._is_mild_spicy_query(norm):
+            return True
         if any(_contains_phrase(norm, keyword) for keyword in _MENU_INTENT_KEYWORDS):
             return True
         if _contains_phrase(raw_lower, "chay") or _contains_phrase(norm, "an chay"):
@@ -313,10 +390,52 @@ class RagRetriever:
         return False
 
     @staticmethod
+    def _is_non_spicy_query(norm_query: str) -> bool:
+        return any(
+            _contains_phrase(norm_query, phrase) for phrase in _NON_SPICY_PHRASES
+        ) or bool(_NON_SPICY_REGEX.search(norm_query))
+
+    @classmethod
+    def _is_mild_spicy_query(cls, norm_query: str) -> bool:
+        return _contains_phrase(norm_query, "it cay") and not cls._is_non_spicy_query(
+            norm_query
+        )
+
+    @staticmethod
+    def _is_spicy_dish(dish: Dish, *, include_mild: bool = True) -> bool:
+        tags = [str(t).strip() for t in (dish.tags or []) if str(t).strip()]
+        tags_norm_list = [normalize_vi_text(t) for t in tags]
+
+        spicy_tags = (
+            (_SPICY_TAGS_STRICT | {"it cay"}) if include_mild else _SPICY_TAGS_STRICT
+        )
+        if any(tag in spicy_tags for tag in tags_norm_list):
+            return True
+
+        name_norm = normalize_vi_text(dish.name)
+        desc_norm = normalize_vi_text(dish.description or "")
+        cleaned_name = (
+            name_norm.replace("khong cay", " ").replace("ot chuong", " ")
+        )
+        cleaned_desc = (
+            desc_norm.replace("khong cay", " ").replace("ot chuong", " ")
+        )
+        cleaned_name_desc = f"{cleaned_name} {cleaned_desc}"
+
+        if "khong cay" not in tags_norm_list:
+            if any(_contains_phrase(cleaned_name_desc, term) for term in _SPICY_TEXT_TERMS):
+                return True
+        elif any(_contains_phrase(name_norm, term) for term in _STRONG_SPICY_NAME_TERMS):
+            return True
+
+        return False
+
+    @staticmethod
     def _is_seafood_allergy_query(norm_query: str) -> bool:
-        return "di ung" in norm_query and any(
+        has_allergy = "di ung" in norm_query and any(
             kw in norm_query for kw in ("hai san", "tom", "cua", "muc", "ca")
         )
+        return has_allergy or bool(_NEGATED_SEAFOOD_REGEX.search(norm_query))
 
     @staticmethod
     def _contains_seafood(dish: Dish) -> bool:
@@ -356,21 +475,31 @@ class RagRetriever:
         query_tokens = _tokenize_vi(query)
         min_budget, max_budget = extract_budget_vnd(query)
         avoid_seafood = self._is_seafood_allergy_query(norm_query)
-        want_non_spicy = any(
-            _contains_phrase(norm_query, kw)
-            for kw in ("khong cay", "cho be", "tre em", "be 5 tuoi", "nho tuoi")
-        )
+        want_non_spicy = self._is_non_spicy_query(norm_query)
+        want_mild_spicy = self._is_mild_spicy_query(norm_query)
         want_vegetarian = (
             _contains_phrase(norm_query, "mon chay")
             or _contains_phrase(norm_query, "an chay")
             or _contains_phrase(raw_lower_query, "chay")
         )
 
+        # Loại bỏ các token đã bị phủ định để chúng không cộng điểm ngược cho món bị kiêng
+        negated_tokens: set[str] = set()
+        if want_non_spicy or want_mild_spicy:
+            negated_tokens.update({"cay", "ot"})
+        if avoid_seafood:
+            negated_tokens.update(
+                {"hai", "san", "tom", "cua", "muc", "ca", "ngheu", "di", "ung"}
+            )
+        if negated_tokens:
+            query_tokens = [tok for tok in query_tokens if tok not in negated_tokens]
+
         scored: list[RetrievedDish] = []
         for dish in available_dishes:
             tags = [str(t).strip() for t in (dish.tags or []) if str(t).strip()]
             tags_lower = [t.lower() for t in tags]
-            tags_norm = normalize_vi_text(" ".join(tags))
+            tags_norm_list = [normalize_vi_text(t) for t in tags]
+            tags_norm = " ".join(tags_norm_list)
             cat_name = dish.category.name if dish.category else ""
             cat_norm = normalize_vi_text(cat_name)
             name_norm = normalize_vi_text(dish.name)
@@ -379,12 +508,8 @@ class RagRetriever:
             is_vegetarian_dish = (
                 "chay" in tags_lower or "món chay" in cat_name.lower()
             )
-            is_spicy_dish = (
-                "cay" in tags_lower
-                or "cay nhẹ" in tags_lower
-                or "sot cay" in name_norm
-                or "chua cay" in name_norm
-            )
+            is_spicy_strict = self._is_spicy_dish(dish, include_mild=True)
+            is_spicy_strong = self._is_spicy_dish(dish, include_mild=False)
 
             if min_budget is not None and dish.price < min_budget:
                 continue
@@ -394,9 +519,10 @@ class RagRetriever:
                 continue
             if want_vegetarian and not is_vegetarian_dish:
                 continue
-            if want_non_spicy and is_spicy_dish:
-                if "không cay" not in tags_lower and "ít cay" not in tags_lower:
-                    continue
+            if want_non_spicy and is_spicy_strict:
+                continue
+            if want_mild_spicy and is_spicy_strong:
+                continue
 
             score = 0.0
             for tok in query_tokens:
@@ -410,12 +536,20 @@ class RagRetriever:
                     score += 1.2
 
             # Bonus ngữ nghĩa theo nhãn chuẩn của nhà hàng
-            if want_non_spicy and not is_spicy_dish:
+            if want_non_spicy:
                 score += 1.5
-            if want_non_spicy and (
-                "không cay" in tags_lower or "trẻ em thích" in tags_lower
+                if "khong cay" in tags_norm_list:
+                    score += 5.0
+                elif "tre em thich" in tags_norm_list:
+                    score += 3.5
+                if cat_norm == "trang mieng & do uong" and not any(
+                    kw in norm_query for kw in ("nuoc", "do uong", "uong", "tra", "che", "trang mieng", "ep")
+                ):
+                    score -= 1.5
+            if want_mild_spicy and (
+                "it cay" in tags_norm_list or "khong cay" in tags_norm_list
             ):
-                score += 4.0
+                score += 3.0
             if want_vegetarian and is_vegetarian_dish:
                 score += 4.0
             if any(kw in norm_query for kw in ("nhom", "gia dinh", "4 nguoi")) and (
@@ -425,10 +559,16 @@ class RagRetriever:
             if "dac san" in tags_norm or "ban chay" in tags_norm:
                 score += 0.5
 
-            # Nếu người dùng hỏi chung ("gợi ý món ăn", "hôm nay có món gì") -> giữ món nổi bật
-            if score > 0 or not query_tokens or any(
-                kw in norm_query
-                for kw in ("thuc don", "menu", "mon gi", "goi y", "tu van")
+            # Nếu người dùng hỏi chung ("gợi ý món ăn", "hôm nay có món gì") hoặc lọc không cay -> giữ món phù hợp
+            if (
+                score > 0
+                or not query_tokens
+                or want_non_spicy
+                or want_mild_spicy
+                or any(
+                    kw in norm_query
+                    for kw in ("thuc don", "menu", "mon gi", "goi y", "tu van")
+                )
             ):
                 scored.append(
                     RetrievedDish(
