@@ -22,6 +22,7 @@ from app.core.timezone import VN_TZ, now_gmt7
 from app.main import app
 from app.models.core_models import (
     Area,
+    BusinessConfig,
     Category,
     DepositTransaction,
     DiningTable,
@@ -622,5 +623,83 @@ def test_notification_endpoints_rbac_scheduler_and_openapi(
                 if isinstance(method_obj, dict) and "operationId" in method_obj:
                     op_ids.append(method_obj["operationId"])
         assert len(op_ids) == len(set(op_ids))
+    finally:
+        _teardown_env()
+
+
+def test_emails_reflect_dynamic_cancellation_policy_from_business_configs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Email xác nhận, hủy và hoàn cọc đọc động refund_full_hours & refund_half_hours từ business_configs (US-20)."""
+    _, session_factory = _setup_env(tmp_path, monkeypatch)
+    try:
+        now_vn = now_gmt7()
+        start_at = now_vn + timedelta(hours=60)
+
+        with session_factory() as db:
+            ids = _seed_world(db)
+            db.add_all(
+                [
+                    BusinessConfig(key="refund_full_hours", value=48),
+                    BusinessConfig(key="refund_half_hours", value=6),
+                ]
+            )
+            res = Reservation(
+                code="VP-261227-CFG1",
+                user_id=ids["c1"],
+                customer_name="Nguyễn Minh Khang",
+                customer_phone="0907770001",
+                customer_email="khang.us27@vuonpho.vn",
+                table_id=ids["table"],
+                start_at=start_at,
+                end_at=start_at + timedelta(minutes=90),
+                guest_count=4,
+                status="cancelled",
+                cancelled_at=now_vn,
+                cancel_reason="Thay đổi lịch",
+                deposit_required=200000,
+                deposit_paid=200000,
+                refund_amount=200000,
+            )
+            db.add(res)
+            db.flush()
+
+            notifs = [
+                Notification(
+                    reservation_id=res.id,
+                    channel="email",
+                    recipient="khang.us27@vuonpho.vn",
+                    event_type=ev,
+                    status="pending",
+                    retry_count=0,
+                    scheduled_at=now_vn,
+                )
+                for ev in (
+                    "deposit_confirmed",
+                    "reservation_cancelled",
+                    "refund_notice",
+                )
+            ]
+            db.add_all(notifs)
+            db.commit()
+            notif_ids = [n.id for n in notifs]
+
+        with session_factory() as db:
+            for nid in notif_ids:
+                item = dispatch_single_notification(db, nid)
+                assert item.status == "sent"
+
+        outbox = email_service.get_dev_outbox()
+        assert len(outbox) == 3
+        for mail in outbox:
+            for expected in (
+                "Trước giờ hẹn từ 48 giờ",
+                "Từ 6 đến dưới 48 giờ trước giờ hẹn",
+                "Dưới 6 giờ hoặc không đến",
+            ):
+                assert expected in mail.text_body
+                assert expected in mail.html_body
+            assert "Trước giờ hẹn từ 24 giờ" not in mail.text_body
+            assert "Dưới 2 giờ" not in mail.text_body
     finally:
         _teardown_env()

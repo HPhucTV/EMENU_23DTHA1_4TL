@@ -19,13 +19,27 @@ from app.core.timezone import format_vnd
 logger = logging.getLogger(__name__)
 
 MAX_EMAIL_RETRY_ATTEMPTS = 3
+DEFAULT_REFUND_FULL_HOURS = 24
+DEFAULT_REFUND_HALF_HOURS = 2
 
-# Nội dung chính sách hủy & hoàn cọc hiển thị trên email xác nhận và hủy đặt chỗ
-DEFAULT_CANCELLATION_POLICY_LINES: tuple[tuple[str, str], ...] = (
-    ("Trước giờ hẹn từ 24 giờ", "Hoàn 100% tiền cọc"),
-    ("Từ 2 đến dưới 24 giờ trước giờ hẹn", "Hoàn 50% tiền cọc"),
-    ("Dưới 2 giờ hoặc không đến (No-show)", "Không hoàn cọc (0%)"),
-)
+
+def _build_cancellation_policy_lines(
+    *,
+    refund_full_hours: int = DEFAULT_REFUND_FULL_HOURS,
+    refund_half_hours: int = DEFAULT_REFUND_HALF_HOURS,
+) -> tuple[tuple[str, str], ...]:
+    """Sinh 3 mốc chính sách hủy & hoàn cọc từ tham số cấu hình động (business_configs — US-20)."""
+    return (
+        (f"Trước giờ hẹn từ {refund_full_hours} giờ", "Hoàn 100% tiền cọc"),
+        (
+            f"Từ {refund_half_hours} đến dưới {refund_full_hours} giờ trước giờ hẹn",
+            "Hoàn 50% tiền cọc",
+        ),
+        (
+            f"Dưới {refund_half_hours} giờ hoặc không đến (No-show)",
+            "Không hoàn cọc (0%)",
+        ),
+    )
 
 
 @dataclass
@@ -255,8 +269,16 @@ def _build_action_email_html(
     """.strip()
 
 
-def _render_policy_html_and_text() -> tuple[str, str]:
-    """Tạo khối HTML và văn bản thuần cho chính sách hủy & hoàn cọc trong email."""
+def _render_policy_html_and_text(
+    *,
+    refund_full_hours: int = DEFAULT_REFUND_FULL_HOURS,
+    refund_half_hours: int = DEFAULT_REFUND_HALF_HOURS,
+) -> tuple[str, str]:
+    """Tạo khối HTML và văn bản thuần cho chính sách hủy & hoàn cọc theo cấu hình động."""
+    policy_lines = _build_cancellation_policy_lines(
+        refund_full_hours=refund_full_hours,
+        refund_half_hours=refund_half_hours,
+    )
     html_rows = "".join(
         (
             "<tr>"
@@ -264,7 +286,7 @@ def _render_policy_html_and_text() -> tuple[str, str]:
             f'<td style="padding:6px 0; text-align:right; font-weight:600; color:#1E4332; font-size:13px;">{html.escape(label)}</td>'
             "</tr>"
         )
-        for cond, label in DEFAULT_CANCELLATION_POLICY_LINES
+        for cond, label in policy_lines
     )
     policy_html = (
         '<div style="margin-top:20px; padding:16px; background:#F8F7F3; border-radius:12px; border:1px solid #E5E2DC;">'
@@ -281,7 +303,7 @@ def _render_policy_html_and_text() -> tuple[str, str]:
     policy_text = "\n".join(
         [
             "Chính sách hủy đặt chỗ & hoàn cọc:",
-            *[f"- {cond}: {label}" for cond, label in DEFAULT_CANCELLATION_POLICY_LINES],
+            *[f"- {cond}: {label}" for cond, label in policy_lines],
             "- Khoản cọc được trừ trực tiếp vào hóa đơn khi dùng bữa.",
         ]
     )
@@ -343,13 +365,18 @@ def build_reservation_confirmed_email(
     total_food_amount: int,
     items: list[ReservationEmailItem],
     note: str | None = None,
+    refund_full_hours: int = DEFAULT_REFUND_FULL_HOURS,
+    refund_half_hours: int = DEFAULT_REFUND_HALF_HOURS,
     my_bookings_url: str | None = None,
 ) -> OutboxEmail:
     """Soạn email xác nhận đặt bàn sau khi đặt cọc thành công (FR-10 — US-27)."""
     settings = get_settings()
     base_url = settings.frontend_base_url.rstrip("/")
     manage_url = my_bookings_url or f"{base_url}/my-bookings"
-    policy_html, policy_text = _render_policy_html_and_text()
+    policy_html, policy_text = _render_policy_html_and_text(
+        refund_full_hours=refund_full_hours,
+        refund_half_hours=refund_half_hours,
+    )
     items_html, items_text = _render_preorder_items_html_and_text(
         items, total_food_amount
     )
@@ -434,13 +461,18 @@ def build_reservation_cancelled_email(
     refund_amount: int,
     refund_txn_ref: str | None = None,
     cancel_reason: str | None = None,
+    refund_full_hours: int = DEFAULT_REFUND_FULL_HOURS,
+    refund_half_hours: int = DEFAULT_REFUND_HALF_HOURS,
     my_bookings_url: str | None = None,
 ) -> OutboxEmail:
     """Soạn email thông báo hủy đặt chỗ kèm thông tin giải phóng bàn, hoàn cọc & chính sách hủy (FR-10 — US-27)."""
     settings = get_settings()
     base_url = settings.frontend_base_url.rstrip("/")
     manage_url = my_bookings_url or f"{base_url}/my-bookings"
-    policy_html, policy_text = _render_policy_html_and_text()
+    policy_html, policy_text = _render_policy_html_and_text(
+        refund_full_hours=refund_full_hours,
+        refund_half_hours=refund_half_hours,
+    )
 
     subject = f"[Vườn Phố] Xác nhận hủy đặt chỗ {reservation_code}"
     safe_name = html.escape(customer_name)
@@ -533,13 +565,18 @@ def build_refund_notice_email(
     table_code: str,
     refund_amount: int,
     refund_txn_ref: str | None = None,
+    refund_full_hours: int = DEFAULT_REFUND_FULL_HOURS,
+    refund_half_hours: int = DEFAULT_REFUND_HALF_HOURS,
     my_bookings_url: str | None = None,
 ) -> OutboxEmail:
     """Soạn email thông báo đã tiếp nhận yêu cầu hoàn cọc để Quản lý xử lý (FR-09, FR-10)."""
     settings = get_settings()
     base_url = settings.frontend_base_url.rstrip("/")
     manage_url = my_bookings_url or f"{base_url}/my-bookings"
-    policy_html, policy_text = _render_policy_html_and_text()
+    policy_html, policy_text = _render_policy_html_and_text(
+        refund_full_hours=refund_full_hours,
+        refund_half_hours=refund_half_hours,
+    )
 
     subject = f"[Vườn Phố] Thông báo yêu cầu hoàn cọc cho đơn {reservation_code}"
     safe_name = html.escape(customer_name)

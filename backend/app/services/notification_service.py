@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.core.timezone import now_gmt7
 from app.models.core_models import (
     Area,
+    BusinessConfig,
     DepositTransaction,
     DiningTable,
     Dish,
@@ -29,6 +30,8 @@ from app.schemas.notification_schemas import (
 )
 from app.services.availability_service import _as_gmt7
 from app.services.email_service import (
+    DEFAULT_REFUND_FULL_HOURS,
+    DEFAULT_REFUND_HALF_HOURS,
     MAX_EMAIL_RETRY_ATTEMPTS,
     OutboxEmail,
     ReservationEmailItem,
@@ -146,6 +149,38 @@ def _find_latest_refund_txn_ref(db: Session, reservation_id: int) -> str | None:
     return fallback_txn.txn_ref if fallback_txn is not None else None
 
 
+def _load_cancellation_policy_hours(db: Session) -> tuple[int, int]:
+    """Đọc mốc hoàn cọc 100% và 50% từ bảng `business_configs` (đồng bộ US-20)."""
+    rows = db.scalars(
+        select(BusinessConfig).where(
+            BusinessConfig.key.in_(("refund_full_hours", "refund_half_hours"))
+        )
+    ).all()
+    cfg = {row.key: row.value for row in rows}
+
+    def _parse_int(raw: object, default: int, min_val: int, max_val: int) -> int:
+        if isinstance(raw, bool):
+            return default
+        try:
+            parsed = int(raw)  # type: ignore[arg-type]
+        except (TypeError, ValueError):
+            return default
+        if parsed < min_val:
+            return default
+        return min(parsed, max_val)
+
+    full_h = _parse_int(
+        cfg.get("refund_full_hours"), DEFAULT_REFUND_FULL_HOURS, 2, 720
+    )
+    half_h = _parse_int(
+        cfg.get("refund_half_hours"),
+        DEFAULT_REFUND_HALF_HOURS,
+        0,
+        max(0, full_h - 1),
+    )
+    return full_h, half_h
+
+
 def _compose_email_for_notification(
     db: Session,
     *,
@@ -162,6 +197,7 @@ def _compose_email_for_notification(
     table_code = table.code if table is not None else f"Bàn #{reservation.table_id}"
     area_name = area.name if area is not None else "Nhà hàng Vườn Phố"
     customer_name = (reservation.customer_name or "Quý khách").strip() or "Quý khách"
+    refund_full_hours, refund_half_hours = _load_cancellation_policy_hours(db)
 
     start_at = _as_gmt7(reservation.start_at)
     end_at = _as_gmt7(reservation.end_at)
@@ -185,6 +221,8 @@ def _compose_email_for_notification(
             total_food_amount=reservation.total_food_amount,
             items=email_items,
             note=reservation.note,
+            refund_full_hours=refund_full_hours,
+            refund_half_hours=refund_half_hours,
         )
 
     if notif.event_type == "reservation_cancelled":
@@ -213,6 +251,8 @@ def _compose_email_for_notification(
             refund_amount=reservation.refund_amount,
             refund_txn_ref=refund_ref,
             cancel_reason=reservation.cancel_reason,
+            refund_full_hours=refund_full_hours,
+            refund_half_hours=refund_half_hours,
         )
 
     if notif.event_type == "refund_notice":
@@ -228,6 +268,8 @@ def _compose_email_for_notification(
             table_code=table_code,
             refund_amount=reservation.refund_amount,
             refund_txn_ref=refund_ref,
+            refund_full_hours=refund_full_hours,
+            refund_half_hours=refund_half_hours,
         )
 
     return None
