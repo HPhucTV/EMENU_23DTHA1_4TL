@@ -1,70 +1,222 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { formatDateTimeGMT7, formatVND } from '../lib/formatters';
 import { extractApiError } from '../services/authApi';
-import { fetchDepositTransactionByRef } from '../services/paymentsApi';
+import {
+  fetchDepositTransactionByRef,
+  verifyVnpayReturnCallback,
+} from '../services/paymentsApi';
+import type {
+  DepositTransactionDetail,
+  PaymentReturnResponse,
+} from '../types/payments';
 
 /**
- * Trang tiếp nhận khi khách quay về từ cổng VNPay Sandbox (`VNPAY_RETURN_URL`).
+ * Trang tiếp nhận khi khách quay về từ cổng VNPay Sandbox (`VNPAY_RETURN_URL` — US-24 & US-25).
  *
  * Bảo mật (FR-07):
  * - KHÔNG bao giờ chốt đơn hoặc báo "đã đặt thành công" chỉ dựa vào tham số query
- *   `vnp_ResponseCode` trên trình duyệt (vì người dùng có thể sửa URL).
- * - Trạng thái chính thức luôn đọc từ CSDL server (được xác thực HMAC-SHA512 ở US-25).
+ *   `vnp_ResponseCode` trên trình duyệt.
+ * - Khi URL có `vnp_SecureHash`, chuyển nguyên query string về `GET /api/v1/payments/vnpay/return`
+ *   để Back-end xác thực chữ ký HMAC-SHA512 và xử lý idempotent chung với `/vnpay/ipn`.
+ * - Khi thiếu chữ ký, chỉ hiển thị trạng thái thực tế từ CSDL (nếu đã đăng nhập) hoặc cảnh báo.
  */
 export function PaymentReturnPage() {
   const { isAuthenticated } = useAuth();
   const location = useLocation();
+  const queryClient = useQueryClient();
   const [searchParams] = useSearchParams();
 
+  const rawSearch = location.search;
   const txnRef = (searchParams.get('vnp_TxnRef') ?? '').trim();
-  const responseCode = (searchParams.get('vnp_ResponseCode') ?? '').trim();
   const hasTxnRef = txnRef.length > 0 && txnRef.length <= 64;
+  const hasSecureHash =
+    (searchParams.get('vnp_SecureHash') ?? '').trim().length > 0;
 
-  const txnQuery = useQuery({
+  const verifyQuery = useQuery({
+    queryKey: ['vnpay-return-verify', rawSearch],
+    queryFn: () => verifyVnpayReturnCallback(rawSearch),
+    enabled: hasSecureHash,
+    staleTime: Number.POSITIVE_INFINITY,
+    retry: 0,
+    refetchOnWindowFocus: false,
+  });
+
+  const fallbackTxnQuery = useQuery({
     queryKey: ['deposit-transaction-ref', txnRef],
     queryFn: () => fetchDepositTransactionByRef(txnRef),
-    enabled: isAuthenticated && hasTxnRef,
+    enabled: !hasSecureHash && isAuthenticated && hasTxnRef,
     retry: 0,
   });
 
-  const txn = txnQuery.data ?? null;
+  const verified: PaymentReturnResponse | null = verifyQuery.data ?? null;
+  const fallbackTxn: DepositTransactionDetail | null =
+    fallbackTxnQuery.data ?? null;
+
+  useEffect(() => {
+    const resId = verified?.reservation_id;
+    if (!resId) return;
+    void queryClient.invalidateQueries({
+      queryKey: ['reservation-predeposit-summary', resId],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ['reservation-deposit-transactions', resId],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ['my-reservations'],
+    });
+  }, [verified?.reservation_id, verified?.outcome, queryClient]);
+
+  if (hasSecureHash && verifyQuery.isLoading) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
+        <div
+          role="status"
+          data-testid="payment-return-loading"
+          className="space-y-4 rounded-2xl border border-stone-200/80 bg-white p-8 text-center shadow-sm"
+        >
+          <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-brand-soft border-t-brand" />
+          <h1 className="font-serif text-2xl font-semibold text-stone-900">
+            Đang xác thực kết quả thanh toán...
+          </h1>
+          <p className="text-sm text-stone-600">
+            Hệ thống đang kiểm tra chữ ký HMAC-SHA512 từ cổng VNPay Sandbox. Vui
+            lòng giữ nguyên trang trong giây lát.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   let heading = 'Đã quay về từ cổng VNPay Sandbox';
   let description =
-    'Hệ thống chưa xác nhận đơn chỉ từ liên kết quay về của trình duyệt. Trạng thái chính thức sẽ được cập nhật sau khi cổng thanh toán gửi callback và xác thực chữ ký HMAC-SHA512 (US-25).';
+    'Liên kết quay về thiếu chữ ký xác thực HMAC-SHA512. Hệ thống không tự xác nhận đơn chỉ từ tham số trình duyệt.';
   let badgeText = 'Chờ xác thực';
   let badgeClass = 'bg-hold-bg text-hold-text';
+  let isConfirmed = false;
+  let isLate = false;
+  let needsRefund = false;
+  let canRetry = false;
+  let isExpiredOrCancelled = false;
 
-  if (txn?.status === 'success') {
-    heading = 'Đã ghi nhận tiền cọc thành công';
-    description = `Giao dịch ${txn.txn_ref} cho đơn ${txn.reservation_code} đã được hệ thống xác nhận.`;
-    badgeText = txn.status_label;
-    badgeClass = 'bg-emerald-100 text-emerald-900';
-  } else if (txn?.status === 'failed') {
-    heading = 'Thanh toán cọc chưa thành công';
-    description =
-      'Đơn đặt chỗ của bạn vẫn được giữ tạm thời ở trạng thái Chờ cọc nếu còn trong thời hạn giữ bàn. Bạn có thể quay lại để thử thanh toán lại.';
-    badgeText = txn.status_label;
+  const displayTxnRef =
+    verified?.txn_ref ?? fallbackTxn?.txn_ref ?? (hasTxnRef ? txnRef : null);
+  const displayProviderTxnId =
+    verified?.provider_txn_id ?? fallbackTxn?.provider_txn_id ?? null;
+  const displayReservationId =
+    verified?.reservation_id ?? fallbackTxn?.reservation_id ?? null;
+  const displayReservationCode =
+    verified?.reservation_code ?? fallbackTxn?.reservation_code ?? null;
+  const displayAmount = verified?.amount ?? fallbackTxn?.amount ?? null;
+  const displayTimestamp =
+    verified?.processed_at ??
+    verified?.created_at ??
+    fallbackTxn?.processed_at ??
+    fallbackTxn?.created_at ??
+    null;
+  const displayTimestampLabel =
+    verified?.processed_at || fallbackTxn?.processed_at
+      ? 'Thời điểm xác nhận (GMT+7)'
+      : 'Thời điểm tạo (GMT+7)';
+  const displayTxnStatusLabel =
+    verified?.transaction_status_label ?? fallbackTxn?.status_label ?? null;
+  const displayResponseCode =
+    verified?.response_code ?? fallbackTxn?.response_code ?? null;
+
+  if (verifyQuery.isError) {
+    heading = 'Chưa thể xác thực kết quả thanh toán';
+    description = extractApiError(verifyQuery.error).message;
+    badgeText = 'Lỗi kết nối';
     badgeClass = 'bg-cancel-bg text-cancel-text';
-  } else if (responseCode === '24') {
-    heading = 'Bạn đã hủy thao tác thanh toán';
-    description =
-      'Chưa có khoản cọc nào được ghi nhận. Nếu vẫn còn thời gian giữ bàn, bạn có thể quay lại trang đặt cọc để tiếp tục.';
-    badgeText = 'Đã hủy trên cổng';
-    badgeClass = 'bg-stone-100 text-stone-700';
-  } else if (responseCode && responseCode !== '00') {
-    heading = 'Giao dịch chưa hoàn tất trên cổng Sandbox';
-    description = `Cổng VNPay Sandbox trả về mã phản hồi ${responseCode}. Đơn đặt chỗ vẫn giữ trạng thái Chờ cọc nếu còn hạn giữ bàn.`;
-    badgeText = 'Chưa hoàn tất';
-    badgeClass = 'bg-cancel-bg text-cancel-text';
-  } else if (responseCode === '00') {
-    heading = 'Đã quay về từ cổng VNPay Sandbox';
-    description =
-      'Cổng thanh toán đã chuyển bạn quay lại. Giao dịch đang chờ hệ thống xác thực chữ ký HMAC-SHA512 để cập nhật trạng thái đơn (không tự xác nhận từ URL trình duyệt).';
-    badgeText = txn?.status_label ?? 'Chờ xác thực';
-    badgeClass = 'bg-hold-bg text-hold-text';
+  } else if (verified) {
+    isLate = verified.is_late_callback;
+    needsRefund = verified.needs_refund;
+    canRetry = verified.can_retry;
+    isExpiredOrCancelled =
+      verified.reservation_status === 'expired' ||
+      verified.reservation_status === 'cancelled';
+
+    switch (verified.outcome) {
+      case 'confirmed':
+      case 'confirmed_late':
+        isConfirmed = true;
+        heading = 'Đặt bàn đã được xác nhận';
+        description = verified.message;
+        badgeText = 'Đã xác nhận';
+        badgeClass = 'bg-emerald-100 text-emerald-900';
+        break;
+      case 'need_refund':
+        heading = 'Đã nhận thanh toán — cần hoàn cọc';
+        description = verified.message;
+        badgeText = 'Cần hoàn cọc';
+        badgeClass = 'bg-amber-100 text-amber-900';
+        break;
+      case 'failed':
+        heading =
+          verified.response_code === '24'
+            ? 'Bạn đã hủy thao tác thanh toán'
+            : 'Thanh toán cọc chưa thành công';
+        description = canRetry
+          ? `${verified.message} Đơn đặt chỗ vẫn đang được giữ ở trạng thái Chờ cọc — bạn có thể thử thanh toán lại ngay.`
+          : `${verified.message} Thời gian giữ bàn tạm thời đã hết, mời bạn đặt lại khung giờ mới.`;
+        badgeText =
+          verified.response_code === '24' ? 'Đã hủy trên cổng' : 'Thất bại';
+        badgeClass =
+          verified.response_code === '24'
+            ? 'bg-stone-100 text-stone-700'
+            : 'bg-cancel-bg text-cancel-text';
+        break;
+      case 'invalid_signature':
+        heading = 'Không thể xác thực kết quả thanh toán';
+        description = verified.message;
+        badgeText = 'Sai chữ ký';
+        badgeClass = 'bg-cancel-bg text-cancel-text';
+        break;
+      case 'amount_mismatch':
+        heading = 'Số tiền thanh toán không khớp';
+        description = verified.message;
+        badgeText = 'Sai số tiền';
+        badgeClass = 'bg-cancel-bg text-cancel-text';
+        break;
+      case 'not_found':
+        heading = 'Không tìm thấy giao dịch đặt cọc';
+        description = verified.message;
+        badgeText = 'Không tìm thấy';
+        badgeClass = 'bg-stone-100 text-stone-700';
+        break;
+      default:
+        heading = 'Không thể xác thực kết quả thanh toán';
+        description = verified.message;
+        badgeText = 'Không hợp lệ';
+        badgeClass = 'bg-cancel-bg text-cancel-text';
+        break;
+    }
+  } else if (fallbackTxn) {
+    if (fallbackTxn.status === 'success') {
+      isConfirmed = true;
+      heading = 'Đặt bàn đã được xác nhận';
+      description = `Giao dịch ${fallbackTxn.txn_ref} cho đơn ${fallbackTxn.reservation_code} đã được hệ thống ghi nhận thành công.`;
+      badgeText = 'Đã xác nhận';
+      badgeClass = 'bg-emerald-100 text-emerald-900';
+    } else if (
+      fallbackTxn.status === 'need_refund' ||
+      fallbackTxn.status === 'manual_refund'
+    ) {
+      needsRefund = true;
+      heading = 'Đã nhận thanh toán — cần hoàn cọc';
+      description = `Giao dịch ${fallbackTxn.txn_ref} đang được đánh dấu ${fallbackTxn.status_label.toLowerCase()} để xử lý hoàn tiền.`;
+      badgeText = fallbackTxn.status_label;
+      badgeClass = 'bg-amber-100 text-amber-900';
+    } else if (fallbackTxn.status === 'failed') {
+      canRetry = true;
+      heading = 'Thanh toán cọc chưa thành công';
+      description =
+        'Giao dịch trước đó chưa thành công. Bạn có thể quay lại trang đặt cọc để thử lại nếu đơn vẫn còn hạn giữ bàn.';
+      badgeText = fallbackTxn.status_label;
+      badgeClass = 'bg-cancel-bg text-cancel-text';
+    }
   }
 
   const loginNext = encodeURIComponent(`${location.pathname}${location.search}`);
@@ -94,61 +246,126 @@ export function PaymentReturnPage() {
 
         <p className="text-sm leading-relaxed text-stone-600">{description}</p>
 
-        {hasTxnRef && (
+        {/* Hộp mã đặt chỗ nổi bật khi xác nhận thành công (AC #1) */}
+        {isConfirmed && displayReservationCode && (
+          <div
+            data-testid="confirmed-reservation-code-box"
+            className="rounded-xl border border-emerald-200 bg-emerald-50/80 p-5 text-center"
+          >
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-800">
+              Mã đặt chỗ của bạn
+            </p>
+            <p
+              data-testid="confirmed-reservation-code"
+              className="mt-1 font-mono text-2xl font-bold tracking-wider text-brand sm:text-3xl"
+            >
+              {displayReservationCode}
+            </p>
+            <p className="mt-2 text-xs text-emerald-900">
+              Vui lòng lưu mã này để xuất trình khi đến nhà hàng. Khoản cọc sẽ
+              được trừ trực tiếp vào hóa đơn khi dùng bữa.
+            </p>
+            {isLate && (
+              <p className="mt-1.5 text-[11px] font-medium text-emerald-800">
+                ✓ Xác nhận từ callback đến muộn (bàn vẫn còn trống tại thời điểm
+                kiểm tra).
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Thông báo hoàn cọc khi callback trễ mất bàn / thanh toán trùng (AC #3) */}
+        {needsRefund && (
+          <div
+            role="status"
+            data-testid="payment-need-refund-notice"
+            className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-relaxed text-amber-950"
+          >
+            Hệ thống đã tự động ghi nhận yêu cầu hoàn cọc và xếp hàng thông báo
+            qua email cho bạn. Vui lòng giữ lại mã giao dịch bên dưới để đối
+            soát với Nhà hàng Ẩm thực Vườn Phố.
+          </div>
+        )}
+
+        {(displayTxnRef || displayReservationCode || displayAmount !== null) && (
           <dl className="divide-y divide-stone-100 rounded-xl border border-stone-200/80 bg-cream/40 px-4 text-sm">
-            <div className="flex items-center justify-between gap-4 py-3">
-              <dt className="text-stone-500">Mã giao dịch</dt>
-              <dd className="font-mono font-semibold text-stone-900">
-                {txnRef}
-              </dd>
-            </div>
-            {txn && (
-              <>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-stone-500">Mã đơn đặt chỗ</dt>
-                  <dd className="font-mono font-semibold text-stone-900">
-                    {txn.reservation_code}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-stone-500">Số tiền cọc</dt>
-                  <dd className="font-semibold text-brand">
-                    {formatVND(txn.amount)}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-stone-500">Thời điểm tạo (GMT+7)</dt>
-                  <dd className="text-stone-800">
-                    {formatDateTimeGMT7(txn.created_at)}
-                  </dd>
-                </div>
-                <div className="flex items-center justify-between gap-4 py-3">
-                  <dt className="text-stone-500">Trạng thái trên hệ thống</dt>
-                  <dd className="font-semibold text-stone-900">
-                    {txn.status_label}
-                  </dd>
-                </div>
-              </>
+            {displayTxnRef && (
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-stone-500">Mã giao dịch</dt>
+                <dd className="font-mono font-semibold text-stone-900">
+                  {displayTxnRef}
+                </dd>
+              </div>
+            )}
+            {displayProviderTxnId && (
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-stone-500">Mã tham chiếu VNPay</dt>
+                <dd className="font-mono text-stone-800">
+                  {displayProviderTxnId}
+                </dd>
+              </div>
+            )}
+            {displayReservationCode && (
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-stone-500">Mã đơn đặt chỗ</dt>
+                <dd className="font-mono font-semibold text-stone-900">
+                  {displayReservationCode}
+                </dd>
+              </div>
+            )}
+            {displayAmount !== null && (
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-stone-500">
+                  {needsRefund ? 'Số tiền cần hoàn' : 'Số tiền cọc'}
+                </dt>
+                <dd className="font-semibold text-brand">
+                  {formatVND(displayAmount)}
+                </dd>
+              </div>
+            )}
+            {displayTimestamp && (
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-stone-500">{displayTimestampLabel}</dt>
+                <dd className="text-stone-800">
+                  {formatDateTimeGMT7(displayTimestamp)}
+                </dd>
+              </div>
+            )}
+            {displayTxnStatusLabel && (
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-stone-500">Trạng thái giao dịch</dt>
+                <dd className="font-semibold text-stone-900">
+                  {displayTxnStatusLabel}
+                </dd>
+              </div>
+            )}
+            {displayResponseCode && !isConfirmed && (
+              <div className="flex items-center justify-between gap-4 py-3">
+                <dt className="text-stone-500">Mã phản hồi VNPay</dt>
+                <dd className="font-mono text-stone-700">
+                  {displayResponseCode}
+                </dd>
+              </div>
             )}
           </dl>
         )}
 
-        {isAuthenticated && hasTxnRef && txnQuery.isLoading && (
+        {!hasSecureHash && isAuthenticated && hasTxnRef && fallbackTxnQuery.isLoading && (
           <p className="text-xs text-stone-500">
             Đang tải trạng thái giao dịch từ hệ thống...
           </p>
         )}
 
-        {isAuthenticated && hasTxnRef && txnQuery.isError && (
+        {!hasSecureHash && isAuthenticated && hasTxnRef && fallbackTxnQuery.isError && (
           <div
             role="alert"
             className="rounded-xl border border-cancel-text/25 bg-cancel-bg/70 px-4 py-3 text-xs text-cancel-text"
           >
-            {extractApiError(txnQuery.error).message}
+            {extractApiError(fallbackTxnQuery.error).message}
           </div>
         )}
 
-        {!isAuthenticated && (
+        {!hasSecureHash && !isAuthenticated && (
           <div className="rounded-xl border border-brand/20 bg-brand-soft/60 px-4 py-3 text-xs text-stone-700">
             Vui lòng đăng nhập lại tài khoản đặt bàn để kiểm tra chi tiết trạng
             thái giao dịch trên hệ thống.
@@ -156,28 +373,63 @@ export function PaymentReturnPage() {
         )}
 
         <div className="flex flex-wrap gap-3 pt-1">
-          {txn ? (
-            <Link
-              to={`/booking/${txn.reservation_id}/confirm`}
+          {verifyQuery.isError && (
+            <button
+              type="button"
+              onClick={() => void verifyQuery.refetch()}
               className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
             >
-              Quay lại trang đặt cọc
+              Thử xác thực lại
+            </button>
+          )}
+
+          {canRetry && displayReservationId && (
+            <Link
+              to={`/booking/${displayReservationId}/confirm`}
+              data-testid="payment-retry-link"
+              className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+            >
+              Thử thanh toán lại →
             </Link>
-          ) : !isAuthenticated ? (
+          )}
+
+          {!canRetry && (needsRefund || isExpiredOrCancelled) && !isConfirmed && (
+            <Link
+              to="/booking"
+              data-testid="payment-rebook-link"
+              className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+            >
+              Đặt bàn mới →
+            </Link>
+          )}
+
+          {isConfirmed && (
+            <Link
+              to="/my-bookings"
+              className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
+            >
+              Xem đặt chỗ của tôi
+            </Link>
+          )}
+
+          {!hasSecureHash && !isAuthenticated && (
             <Link
               to={`/login?next=${loginNext}`}
               className="inline-flex min-h-[42px] items-center justify-center rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
             >
               Đăng nhập để xem trạng thái
             </Link>
-          ) : null}
+          )}
 
-          <Link
-            to="/my-bookings"
-            className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-50"
-          >
-            Đặt chỗ của tôi
-          </Link>
+          {!isConfirmed && (
+            <Link
+              to="/my-bookings"
+              className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-semibold text-stone-800 hover:bg-stone-50"
+            >
+              Đặt chỗ của tôi
+            </Link>
+          )}
+
           <Link
             to="/"
             className="inline-flex min-h-[42px] items-center justify-center rounded-xl border border-transparent px-4 py-2.5 text-sm font-medium text-stone-600 hover:text-brand"

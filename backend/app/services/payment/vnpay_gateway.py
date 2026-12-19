@@ -198,22 +198,40 @@ class VNPayGateway(PaymentGatewayBase):
                 reason="Chữ ký HMAC-SHA512 không khớp.",
             )
 
+        raw_tmn_code = str(params.get("vnp_TmnCode", "") or "").strip()
+        if raw_tmn_code and raw_tmn_code != self.tmn_code:
+            return CallbackVerificationResult(
+                is_valid=False,
+                txn_ref=params.get("vnp_TxnRef"),
+                reason="Mã website vnp_TmnCode không khớp cấu hình hệ thống.",
+            )
+
         amount_vnd: int | None = None
-        raw_amount = params.get("vnp_Amount")
-        if raw_amount is not None and str(raw_amount).isdigit():
+        raw_amount = str(params.get("vnp_Amount", "") or "").strip()
+        if raw_amount.isdigit():
             raw_int = int(raw_amount)
             if raw_int % 100 == 0:
                 amount_vnd = raw_int // 100
 
-        response_code = params.get("vnp_ResponseCode")
-        txn_status = params.get("vnp_TransactionStatus")
+        raw_provider_txn = str(params.get("vnp_TransactionNo", "") or "").strip()
+        # VNPay trả "0" khi giao dịch thất bại/khách hủy -> chuẩn hóa về None để tránh trùng UNIQUE
+        provider_txn_id = (
+            raw_provider_txn if raw_provider_txn and raw_provider_txn != "0" else None
+        )
+
+        raw_response_code = str(params.get("vnp_ResponseCode", "") or "").strip()
+        response_code = raw_response_code or None
+
+        raw_txn_status = str(params.get("vnp_TransactionStatus", "") or "").strip()
+        txn_status = raw_txn_status or None
+
         is_success = response_code == "00" and (
             txn_status is None or txn_status == "00"
         )
         return CallbackVerificationResult(
             is_valid=True,
-            txn_ref=params.get("vnp_TxnRef"),
-            provider_txn_id=params.get("vnp_TransactionNo"),
+            txn_ref=str(params.get("vnp_TxnRef", "") or "").strip() or None,
+            provider_txn_id=provider_txn_id,
             amount_vnd=amount_vnd,
             response_code=response_code,
             transaction_status=txn_status,

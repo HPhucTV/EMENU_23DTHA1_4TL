@@ -1,6 +1,8 @@
-"""REST API Đặt cọc trực tuyến qua cổng thanh toán Sandbox (FR-07 — US-24)."""
+"""REST API Đặt cọc trực tuyến & Callback/IPN VNPay Sandbox (FR-07 — US-24, US-25)."""
 
 from __future__ import annotations
+
+import logging
 
 from fastapi import APIRouter, Depends, Request, status
 from fastapi.responses import JSONResponse
@@ -14,14 +16,18 @@ from app.schemas.payment_schemas import (
     DepositCreateResponse,
     DepositTransactionDetail,
     DepositTransactionListResponse,
+    PaymentReturnResponse,
+    VNPayIpnResponse,
 )
 from app.services.payment_service import (
     PaymentServiceError,
     create_deposit_payment,
     get_deposit_transaction_by_ref,
     list_reservation_deposit_transactions,
+    process_vnpay_callback,
 )
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/payments", tags=["Payments"])
 
 
@@ -92,6 +98,59 @@ def create_deposit_payment_endpoint(
         )
     except PaymentServiceError as exc:
         return _error_response(exc)
+
+
+@router.get(
+    "/vnpay/ipn",
+    response_model=VNPayIpnResponse,
+    summary="Webhook/IPN VNPay Sandbox (xác thực HMAC-SHA512, idempotent — trả RspCode chuẩn VNPay)",
+)
+def vnpay_ipn_callback_endpoint(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> VNPayIpnResponse:
+    """Endpoint server-to-server do VNPay Sandbox gọi ngầm để chốt trạng thái giao dịch.
+
+    Luôn trả HTTP 200 kèm JSON `{"RspCode", "Message"}` theo hợp đồng VNPay v2.1.0:
+    - `00`: Confirm Success (xác nhận, ghi nhận thất bại, hoặc đánh dấu `need_refund`)
+    - `01`: Order not found
+    - `02`: Order already confirmed (idempotent — gửi trùng không ghi nhận cọc 2 lần)
+    - `04`: Invalid amount
+    - `97`: Invalid signature (sai chữ ký HMAC-SHA512 hoặc `vnp_TmnCode`)
+    - `99`: Unknown / gateway config error
+    """
+    try:
+        result = process_vnpay_callback(
+            db,
+            raw_params=request.query_params,
+            source="ipn",
+        )
+        return VNPayIpnResponse(RspCode=result.rsp_code, Message=result.rsp_message)
+    except Exception:  # noqa: BLE001
+        db.rollback()
+        logger.exception("Lỗi không mong đợi khi xử lý VNPay IPN callback.")
+        return VNPayIpnResponse(RspCode="99", Message="Unknown error")
+
+
+@router.get(
+    "/vnpay/return",
+    response_model=PaymentReturnResponse,
+    summary="Xác thực chữ ký HMAC-SHA512 cho ReturnURL VNPay Sandbox và trả kết quả hiển thị (không lộ PII)",
+)
+def vnpay_return_callback_endpoint(
+    request: Request,
+    db: Session = Depends(get_db),
+) -> PaymentReturnResponse:
+    """Tiếp nhận tham số `vnp_*` từ trình duyệt sau khi rời cổng VNPay Sandbox.
+
+    Không bao giờ tin `vnp_ResponseCode` thô từ trình duyệt: server bắt buộc kiểm chứng
+    `vnp_SecureHash` (`HMAC-SHA512`) và chạy chung bộ xử lý idempotent với `/vnpay/ipn`.
+    """
+    return process_vnpay_callback(
+        db,
+        raw_params=request.query_params,
+        source="return",
+    )
 
 
 @router.get(

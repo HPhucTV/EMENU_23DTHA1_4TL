@@ -54,6 +54,9 @@ function getTxnStatusBadgeClass(status: DepositTransactionStatus): string {
       return 'bg-cancel-bg text-cancel-text';
     case 'pending':
       return 'bg-hold-bg text-hold-text';
+    case 'need_refund':
+    case 'manual_refund':
+      return 'bg-amber-100 text-amber-900';
     default:
       return 'bg-stone-100 text-stone-700';
   }
