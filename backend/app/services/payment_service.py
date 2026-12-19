@@ -53,6 +53,7 @@ from app.schemas.reservation_schemas import (
     PreorderConfirmRequest,
 )
 from app.services.availability_service import _as_gmt7
+from app.services.notification_service import dispatch_pending_email_notifications
 from app.services.payment import (
     PaymentGatewayError,
     PaymentUrlRequest,
@@ -1542,7 +1543,12 @@ def process_vnpay_callback(
             locked_txn.status,
             locked_res.status,
         )
-        return _build_return_response(
+        dispatch_res_id = (
+            locked_res.id
+            if outcome in ("confirmed", "confirmed_late", "need_refund")
+            else None
+        )
+        result_response = _build_return_response(
             rsp_code="00",
             rsp_message="Confirm Success",
             is_valid=True,
@@ -1554,3 +1560,19 @@ def process_vnpay_callback(
             reservation=locked_res,
             now_vn=now_vn,
         )
+
+    # Gửi email thông báo ngoài khóa giao dịch để lỗi SMTP/Brevo không bao giờ chặn IPN
+    if dispatch_res_id is not None:
+        try:
+            dispatch_pending_email_notifications(
+                db,
+                reservation_id=dispatch_res_id,
+                now_override=now_vn,
+            )
+        except Exception:  # noqa: BLE001
+            logger.exception(
+                "Lỗi khi gửi email thông báo sau callback VNPay cho đơn #%s",
+                dispatch_res_id,
+            )
+
+    return result_response

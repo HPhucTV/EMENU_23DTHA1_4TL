@@ -10,11 +10,13 @@ import {
   cancelReservation,
   fetchMyReservations,
   fetchReservationCancelPreview,
+  fetchReservationNotifications,
   fetchReservationPreDepositSummary,
 } from '../services/reservationsApi';
 import type { DepositTransactionDetail } from '../types/payments';
 import type {
   CancellationPolicyTier,
+  NotificationStatus,
   ReservationCancelResponse,
   ReservationDetail,
   ReservationStatus,
@@ -149,6 +151,20 @@ function getTxnBadgeClass(status: DepositTransactionDetail['status']): string {
   }
 }
 
+function getNotificationBadgeClass(status: NotificationStatus): string {
+  switch (status) {
+    case 'sent':
+      return 'bg-emerald-100 text-emerald-900';
+    case 'pending':
+      return 'bg-hold-bg text-hold-text';
+    case 'failed':
+      return 'bg-cancel-bg text-cancel-text';
+    case 'skipped':
+    default:
+      return 'bg-stone-100 text-stone-600';
+  }
+}
+
 function computeHoldRemainingSeconds(
   holdExpiresAt: string | null,
   fallbackSeconds: number,
@@ -261,6 +277,14 @@ export function MyBookingsPage() {
     retry: 0,
   });
 
+  const notificationsQuery = useQuery({
+    queryKey: ['reservation-notifications', selectedReservation?.id],
+    queryFn: () => fetchReservationNotifications(selectedReservation!.id),
+    enabled: selectedReservation !== null,
+    staleTime: 15_000,
+    retry: 0,
+  });
+
   const cancelPreviewQuery = useQuery({
     queryKey: ['reservation-cancel-preview', selectedReservation?.id],
     queryFn: () => fetchReservationCancelPreview(selectedReservation!.id),
@@ -294,6 +318,9 @@ export function MyBookingsPage() {
       void queryClient.invalidateQueries({
         queryKey: ['reservation-deposit-transactions', data.reservation.id],
       });
+      void queryClient.invalidateQueries({
+        queryKey: ['reservation-notifications', data.reservation.id],
+      });
       void queryClient.invalidateQueries({ queryKey: ['ops-table-status-map'] });
       void queryClient.invalidateQueries({ queryKey: ['table-availability'] });
     },
@@ -322,6 +349,7 @@ export function MyBookingsPage() {
 
   const summary = summaryQuery.data ?? null;
   const transactions = transactionsQuery.data?.items ?? [];
+  const notifications = notificationsQuery.data?.items ?? [];
   const policyTiers =
     summary?.cancellation_policy.tiers ?? DEFAULT_POLICY_TIERS;
 
@@ -959,6 +987,55 @@ export function MyBookingsPage() {
                                     {txn.status_label}
                                   </span>
                                 </div>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {/* Nhật ký gửi Email xác nhận & hủy đặt chỗ (FR-10 — US-27) */}
+                      {notifications.length > 0 && (
+                        <div className="mt-7 border-t border-stone-100 pt-6">
+                          <h3 className="text-xs font-semibold uppercase tracking-[0.14em] text-stone-500">
+                            Lịch sử thông báo Email
+                          </h3>
+                          <ul
+                            data-testid="booking-detail-notifications"
+                            className="mt-3 space-y-2.5"
+                          >
+                            {notifications.map((notif) => (
+                              <li
+                                key={notif.id}
+                                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-stone-100 bg-cream/50 px-4 py-3 text-xs"
+                              >
+                                <div>
+                                  <p className="font-semibold text-stone-900">
+                                    {notif.event_label}
+                                  </p>
+                                  <p className="mt-0.5 text-stone-500">
+                                    {notif.recipient || 'Email tài khoản'} ·{' '}
+                                    {formatDateTimeGMT7(
+                                      notif.sent_at ?? notif.created_at,
+                                    )}{' '}
+                                    (GMT+7)
+                                    {notif.retry_count > 0
+                                      ? ` · Thử lại ${notif.retry_count}/${notif.max_retries}`
+                                      : ''}
+                                  </p>
+                                  {notif.status === 'failed' &&
+                                    notif.error_message && (
+                                      <p className="mt-1 text-[11px] text-cancel-text">
+                                        Lỗi: {notif.error_message}
+                                      </p>
+                                    )}
+                                </div>
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${getNotificationBadgeClass(
+                                    notif.status,
+                                  )}`}
+                                >
+                                  {notif.status_label}
+                                </span>
                               </li>
                             ))}
                           </ul>

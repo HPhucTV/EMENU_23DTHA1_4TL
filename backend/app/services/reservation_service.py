@@ -11,6 +11,7 @@ Cơ chế chống trùng bàn 2 lớp:
 
 from contextlib import nullcontext
 from datetime import date, datetime, timedelta
+import logging
 import secrets
 import threading
 from typing import ContextManager
@@ -73,6 +74,9 @@ from app.services.availability_service import (
     check_table_availability,
     load_booking_rules,
 )
+from app.services.notification_service import dispatch_pending_email_notifications
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_DEPOSIT_MIN_PER_GUEST_VND = 50_000
 DEFAULT_DEPOSIT_PERCENT_WITH_FOOD = 30
@@ -2680,7 +2684,8 @@ def cancel_reservation(
                 "Đơn chưa thanh toán cọc nên không phát sinh yêu cầu hoàn tiền."
             )
 
-        return ReservationCancelResponse(
+        dispatch_res_id = locked_res.id
+        cancel_response = ReservationCancelResponse(
             message=msg,
             reservation=detail,
             table_released=True,
@@ -2691,6 +2696,21 @@ def cancel_reservation(
             retained_amount_formatted=format_vnd(retained_amount),
             refund_request=refund_brief,
         )
+
+    # Gửi email hủy & thông báo hoàn cọc ngoài khóa giao dịch để không chặn giải phóng bàn
+    try:
+        dispatch_pending_email_notifications(
+            db,
+            reservation_id=dispatch_res_id,
+            now_override=now_vn,
+        )
+    except Exception:  # noqa: BLE001
+        logger.exception(
+            "Lỗi khi gửi email hủy đặt chỗ cho đơn #%s",
+            dispatch_res_id,
+        )
+
+    return cancel_response
 
 
 def list_refund_requests(

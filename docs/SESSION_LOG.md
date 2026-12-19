@@ -8,16 +8,16 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, **`US-23`** (`MC-33`), **`US-24`** (`MC-34`), **`US-25`** (`MC-35`) và **`US-26`** (`MC-36` — Đặt chỗ của tôi, hủy đơn & yêu cầu hoàn cọc `FR-09`))* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-27..US-28` (Email xác nhận & hủy retry `3` lần, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`), **`US-23` (`MC-33`)**, **`US-24` (`MC-34`)**, **`US-25` (`MC-35`)** và **`US-26` (`MC-36`, `FR-09`)**: `get_reservation_cancel_preview`, `cancel_reservation`, `list_refund_requests` ([reservation_service.py](../backend/app/services/reservation_service.py)), endpoint `/cancel-preview`, `/cancel`, `/refund-requests` ([reservations_router.py](../backend/app/api/v1/reservations_router.py)), trang [MyBookingsPage.tsx](../frontend/src/pages/MyBookingsPage.tsx) (`/my-bookings`) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-26` `MC-36`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, **`US-23`** (`MC-33`), **`US-24`** (`MC-34`), **`US-25`** (`MC-35`), **`US-26`** (`MC-36`) và **`US-27`** (`MC-37` — Email xác nhận & hủy đặt chỗ retry `<= 3` lần `FR-10`))* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện **`US-28`** (triển khai Staging live Free Tier `0đ`), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`), **`US-23..US-26`** (`MC-33..MC-36`) và **`US-27` (`MC-37`, `FR-10`)**: [email_service.py](../backend/app/services/email_service.py), [notification_service.py](../backend/app/services/notification_service.py), [notifications_router.py](../backend/app/api/v1/notifications_router.py), job nền [scheduler.py](../backend/app/core/scheduler.py) & log Email trên [MyBookingsPage.tsx](../frontend/src/pages/MyBookingsPage.tsx) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-27` `MC-37`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
    - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
-   - `[FS]` Commit, push nhánh `MC-36-us-26-dặt-chỗ-của-toi-hủy-va-yeu-cầu-hoan-cọc` mở PR vào `develop`; tiếp tục `US-27` (Email Brevo/Mailpit retry `3` lần — đã xếp hàng sẵn `deposit_confirmed`, `reservation_cancelled`, `refund_notice`) & `US-28` (deploy Staging Free Tier `0đ`).
+   - `[FS]` Commit, push nhánh `MC-37-us-27-email-xac-nhận-va-hủy-dặt-chỗ` mở PR vào `develop`; tiếp tục **`US-28`** (deploy Staging Free Tier `0đ`).
    - `[AI]` Phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
    - `[BA]` Test trực tiếp 4 kịch bản callback VNPay Sandbox (`97`/`02`/`04`/trễ/thất bại), Web Chatbox & sơ đồ trạng thái bàn 5 màu.
 
@@ -42,6 +42,30 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-19 13:29 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-37-us-27-email-xac-nhận-va-hủy-dặt-chỗ` | Jira: `MC-37`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-37` lên `origin/develop` (`37480b7`) và triển khai **`[US-27]` Email xác nhận và hủy đặt chỗ** (`FR-10`, `WBS 1.9.4.2`, Sprint 4, `3 SP`: gửi email khi cọc thành công và khi hủy; nội dung đủ mã đặt chỗ, giờ, bàn, chính sách hủy; gửi lỗi tự động thử lại tối đa `3 lần` và ghi trạng thái gửi).
+- **Đã hoàn thành:**
+  - **Dịch vụ Email & Mẫu nội dung ([email_service.py](../backend/app/services/email_service.py)):**
+    - Bổ sung `EmailSendResult`, `ReservationEmailItem`, `send_email_with_result()` (hỗ trợ `console`, `smtp`/Mailpit có `Message-ID`, `brevo` trả `messageId`; retry tối đa `3` lần kèm ghi nhận số lần thử và thông điệp lỗi chi tiết).
+    - Xây dựng 3 mẫu HTML/Text (có `html.escape` chống chèn mã HTML) mang nhận diện Vườn Phố: `build_reservation_confirmed_email`, `build_reservation_cancelled_email`, và `build_refund_notice_email` — đủ mã đặt chỗ, ngày/giờ (`GMT+7`), khu vực/bàn/số khách, món đặt trước (giá chốt), tiền cọc/hoàn cọc và chính sách hủy đọc động từ `business_configs` (`refund_full_hours` / `refund_half_hours` — `US-20`).
+  - **Xử lý hàng đợi, API & Tác vụ nền:**
+    - Tạo [notification_schemas.py](../backend/app/schemas/notification_schemas.py), [notification_service.py](../backend/app/services/notification_service.py) (`dispatch_single_notification`, `dispatch_pending_email_notifications`, `resend_notification`, `list_reservation_notifications`) và [notifications_router.py](../backend/app/api/v1/notifications_router.py) gắn vào [router.py](../backend/app/api/v1/router.py): `GET /api/v1/reservations/{id}/notifications` (chủ đơn / NV / QL; `403` + audit `rbac_access_denied` nếu trái quyền), `POST /api/v1/notifications/dispatch` & `POST /api/v1/notifications/{id}/resend` (`require_staff_or_manager`).
+    - Nối tự động gửi email (ngoài khóa giao dịch, sau `db.commit()`) vào `process_vnpay_callback()` ([payment_service.py](../backend/app/services/payment_service.py)), `cancel_reservation()` ([reservation_service.py](../backend/app/services/reservation_service.py)), và thêm job nền `run_notification_dispatch_job` trong [scheduler.py](../backend/app/core/scheduler.py).
+  - **Front-end & Kiểm thử:**
+    - Mở rộng [reservations.ts](../frontend/src/types/reservations.ts), [reservationsApi.ts](../frontend/src/services/reservationsApi.ts) và [MyBookingsPage.tsx](../frontend/src/pages/MyBookingsPage.tsx) hiển thị mục **Lịch sử thông báo Email** (loại email, người nhận, thời điểm `GMT+7`, trạng thái `Đã gửi`/`Đang chờ gửi`/`Gửi thất bại`/`Đã bỏ qua`, số lần thử lại và lỗi nếu có).
+    - Tạo [test_email_notifications.py](../backend/tests/core/test_email_notifications.py) (`5` bộ test, gồm kiểm chứng đọc động `refund_full_hours=48` / `refund_half_hours=6` từ `business_configs`), cập nhật assertion trạng thái `sent` trong [test_payment_callback_vnpay.py](../backend/tests/core/test_payment_callback_vnpay.py), [test_my_bookings_and_cancel.py](../backend/tests/core/test_my_bookings_and_cancel.py) và [MyBookingsPage.test.tsx](../frontend/src/test/MyBookingsPage.test.tsx); tick `[x]` `US-27` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Tách bước gửi email ra **ngoài khóa giao dịch** (`_sqlite_transaction_guard` / `FOR UPDATE`) sau `db.commit()` để độ trễ hoặc lỗi SMTP/Brevo không bao giờ làm chậm hay rollback kết quả VNPay IPN (`RspCode=00`) hoặc thao tác giải phóng bàn khi hủy đơn.
+  - Lưu đầy đủ `status` (`sent`/`failed`), `retry_count` (`<= 3`), `sent_at`, `provider_message_id`, `error_message` vào bảng `notifications` kèm `ReservationAuditLog` (`notification_email_sent` / `notification_email_failed`) mà không cần migration mới.
+- **Vấn đề / Blocker:** Không có blocker; sẵn sàng mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v`: **`78 passed, 1 skipped`** (`1` test PG16 bỏ qua trên SQLite; gồm `5/5` test `US-27` đã phủ đồng bộ chính sách hủy động từ `business_configs`). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
+  - Front-end `npm.cmd run test` (`vitest run`): **`14/14` file, `51/51` passed** (gồm `MyBookingsPage.test.tsx` kiểm tra log Email).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi, `2.44s`)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-37-us-27-email-xac-nhận-va-hủy-dặt-chỗ` và mở PR vào `develop`.
+  2. Triển khai **`US-28` (Triển khai Staging Free Tier `0đ`)**.
 
 ### [2026-12-19 12:56 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-36-us-26-dặt-chỗ-của-toi-hủy-va-yeu-cầu-hoan-cọc` | Jira: `MC-36`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-36` lên `origin/develop` (`443dac1`) và triển khai **`[US-26]` Đặt chỗ của tôi, hủy và yêu cầu hoàn cọc** (`FR-09`, `WBS 1.9.4.1`, Sprint 4, `5 SP`: xem danh sách & chi tiết đơn của mình, hiển thị mức hoàn cọc theo chính sách trước khi xác nhận hủy, đơn chuyển `Đã hủy` & giải phóng bàn, tạo yêu cầu hoàn cọc để Quản lý xử lý).

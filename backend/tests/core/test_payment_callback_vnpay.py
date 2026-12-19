@@ -286,7 +286,8 @@ def test_ipn_success_confirms_reservation_sanitizes_meta_and_is_idempotent(
                 )
             ).all()
             assert len(notifs) == 1
-            assert notifs[0].status == "pending"
+            assert notifs[0].status == "sent"
+            assert notifs[0].sent_at is not None
 
         # 2. IPN gửi trùng lần 2 -> 02 Order already confirmed, không nhân đôi deposit_paid hay notification
         r2 = client.get(f"/api/v1/payments/vnpay/ipn?{urlencode(signed)}")

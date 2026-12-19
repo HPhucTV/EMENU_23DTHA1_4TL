@@ -287,3 +287,37 @@ export interface ReservationCancelResponse {
   retained_amount_formatted: string;
   refund_request: RefundRequestBrief | null;
 }
+
+export type NotificationStatus = 'pending' | 'sent' | 'failed' | 'skipped';
+
+export interface NotificationLogItem {
+  id: number;
+  reservation_id: number;
+  reservation_code: string;
+  channel: 'email' | 'sms';
+  recipient: string | null;
+  event_type:
+    | 'deposit_confirmed'
+    | 'reservation_cancelled'
+    | 'reservation_updated'
+    | 'reminder_24h'
+    | 'reminder_2h'
+    | 'refund_notice';
+  event_label: string;
+  status: NotificationStatus;
+  status_label: string;
+  retry_count: number;
+  max_retries: number;
+  provider_message_id: string | null;
+  scheduled_at: string | null;
+  sent_at: string | null;
+  error_message: string | null;
+  created_at: string;
+}
+
+export interface ReservationNotificationListResponse {
+  reservation_id: number;
+  reservation_code: string;
+  total: number;
+  items: NotificationLogItem[];
+}
