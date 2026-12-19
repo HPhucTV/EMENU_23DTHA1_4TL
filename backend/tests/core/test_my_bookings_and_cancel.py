@@ -26,6 +26,11 @@ from app.models.core_models import (
     ReservationItem,
     User,
 )
+from app.schemas.reservation_schemas import ReservationCancelRequest
+from app.services.reservation_service import (
+    cancel_reservation,
+    get_reservation_cancel_preview,
+)
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -731,5 +736,126 @@ def test_cancel_and_refund_queue_rbac_and_openapi(tmp_path: Path) -> None:
                 if isinstance(method_obj, dict) and "operationId" in method_obj:
                     op_ids.append(method_obj["operationId"])
         assert len(op_ids) == len(set(op_ids))
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_refund_policy_exact_boundary_thresholds_without_rounding(
+    tmp_path: Path,
+) -> None:
+    """Kiểm thử biên chính xác tại mốc 24h và 2h (không làm tròn round sang giờ kế tiếp)."""
+    _, session_factory = _setup_env(tmp_path)
+    try:
+        start_at = datetime(2026, 12, 25, 19, 0, 0, tzinfo=VN_TZ)
+        with session_factory() as db:
+            ids = _seed_world(db)
+            customer = db.get(User, ids["c1"])
+            assert customer is not None
+
+            res_24_boundary = _create_reservation(
+                db,
+                code="VP-261225-B24H",
+                user_id=ids["c1"],
+                table_id=ids["t1"],
+                start_at=start_at,
+                deposit_paid=165000,
+            )
+            res_2h_boundary = _create_reservation(
+                db,
+                code="VP-261225-B02H",
+                user_id=ids["c1"],
+                table_id=ids["t2"],
+                start_at=start_at,
+                deposit_paid=165000,
+            )
+            db.commit()
+
+            # Đúng mốc 24h 00m 00s -> hoàn 100%
+            p_exact_24 = get_reservation_cancel_preview(
+                db,
+                current_user=customer,
+                reservation_id=res_24_boundary.id,
+                now_override=start_at - timedelta(hours=24),
+            )
+            assert p_exact_24.refund_percent == 100
+            assert p_exact_24.refund_amount == 165000
+
+            # 23h 59m 59s & 23h 35m 00s (dưới 24h) -> phải là 50%, KHÔNG bị làm tròn lên 100%
+            p_just_under_24 = get_reservation_cancel_preview(
+                db,
+                current_user=customer,
+                reservation_id=res_24_boundary.id,
+                now_override=start_at - timedelta(hours=23, minutes=59, seconds=59),
+            )
+            assert p_just_under_24.refund_percent == 50
+            assert p_just_under_24.refund_amount == 82500
+
+            p_23h35 = get_reservation_cancel_preview(
+                db,
+                current_user=customer,
+                reservation_id=res_24_boundary.id,
+                now_override=start_at - timedelta(hours=23, minutes=35),
+            )
+            assert p_23h35.remaining_label == "23 giờ 35 phút"
+            assert p_23h35.refund_percent == 50
+            assert p_23h35.refund_amount == 82500
+
+            # Đúng mốc 2h 00m 00s -> hoàn 50%
+            p_exact_2 = get_reservation_cancel_preview(
+                db,
+                current_user=customer,
+                reservation_id=res_2h_boundary.id,
+                now_override=start_at - timedelta(hours=2),
+            )
+            assert p_exact_2.refund_percent == 50
+            assert p_exact_2.refund_amount == 82500
+
+            # 1h 59m 59s & 1h 45m 00s (dưới 2h) -> phải là 0% + cảnh báo mất cọc, KHÔNG làm tròn lên 50%
+            p_just_under_2 = get_reservation_cancel_preview(
+                db,
+                current_user=customer,
+                reservation_id=res_2h_boundary.id,
+                now_override=start_at - timedelta(hours=1, minutes=59, seconds=59),
+            )
+            assert p_just_under_2.refund_percent == 0
+            assert p_just_under_2.refund_amount == 0
+            assert p_just_under_2.is_forfeiting_deposit is True
+            assert p_just_under_2.will_create_refund_request is False
+
+            p_1h45 = get_reservation_cancel_preview(
+                db,
+                current_user=customer,
+                reservation_id=res_2h_boundary.id,
+                now_override=start_at - timedelta(hours=1, minutes=45),
+            )
+            assert p_1h45.remaining_label == "1 giờ 45 phút"
+            assert p_1h45.refund_percent == 0
+            assert p_1h45.refund_amount == 0
+            assert p_1h45.is_forfeiting_deposit is True
+
+            # Xác nhận hủy thật tại 23h 35m -> lưu đúng 50% (82.500đ) và tạo yêu cầu hoàn 82.500đ
+            c_23h35 = cancel_reservation(
+                db,
+                current_user=customer,
+                reservation_id=res_24_boundary.id,
+                payload=ReservationCancelRequest(reason="Hủy trước 23h35"),
+                now_override=start_at - timedelta(hours=23, minutes=35),
+            )
+            assert c_23h35.refund_percent == 50
+            assert c_23h35.refund_amount == 82500
+            assert c_23h35.refund_request is not None
+            assert c_23h35.refund_request.amount == 82500
+
+            # Xác nhận hủy thật tại 1h 45m -> hoàn 0đ, KHÔNG tạo yêu cầu hoàn
+            c_1h45 = cancel_reservation(
+                db,
+                current_user=customer,
+                reservation_id=res_2h_boundary.id,
+                payload=ReservationCancelRequest(reason="Hủy trước 1h45"),
+                now_override=start_at - timedelta(hours=1, minutes=45),
+            )
+            assert c_1h45.refund_percent == 0
+            assert c_1h45.refund_amount == 0
+            assert c_1h45.refund_request is None
     finally:
         app.dependency_overrides.clear()

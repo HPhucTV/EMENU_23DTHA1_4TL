@@ -2163,19 +2163,19 @@ def _evaluate_refund_policy(
     full_h = configs["refund_full_hours"]
     half_h = configs["refund_half_hours"]
 
-    remaining_seconds = max(0, int((start_at_vn - now_vn).total_seconds()))
+    remaining = start_at_vn - now_vn
+    remaining_seconds = max(0, int(remaining.total_seconds()))
     remaining_minutes = remaining_seconds // 60
     remaining_label = _format_remaining_before_start(remaining_minutes)
 
-    remaining_hours = round(remaining_seconds / 3600)
-    if remaining_hours >= full_h:
+    if remaining >= timedelta(hours=full_h):
         refund_percent = 100
         tier_label = "Hoàn 100%"
         tier_desc = (
             f"Hủy trước giờ hẹn từ {full_h} giờ trở lên: "
             "hoàn 100% số tiền cọc đã thanh toán."
         )
-    elif remaining_hours >= half_h:
+    elif remaining >= timedelta(hours=half_h):
         refund_percent = 50
         tier_label = "Hoàn 50%"
         tier_desc = (
