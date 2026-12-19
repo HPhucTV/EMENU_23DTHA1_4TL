@@ -185,3 +185,25 @@ Mở **`http://localhost:5173`** → bấm nút **`Trợ lý AI`** (góc dưới
 | **Chatbox báo `Chế độ dự phòng` dù Ollama đã bật** | Kiểm tra lại **Expose Ollama to the network** (Cách 2), đảm bảo `OLLAMA_BASE_URL` trong `backend/.env` đúng, rồi chạy `docker compose restart backend`. |
 | **Câu trả lời AI tạm bận do chạy quá `30 giây`** | Lượt đầu nạp model trên CPU có thể chậm (`15–45 giây`). Đặt `OLLAMA_TIMEOUT_SECONDS=60` trong `backend/.env` rồi chạy `docker compose restart backend`. |
 | **Chatbox không thấy món / chính sách** | Chưa chạy **Bước 3** (`alembic upgrade heads`, `seed_core.py`, `seed_ai.py`). |
+
+---
+
+## 5. Lệnh chạy lại lần sau *(sau khi đã tắt web)*
+
+**1. Mở lại web & Chatbox** *(mở sẵn **Docker Desktop** và ứng dụng **Ollama** trước)*:
+```powershell
+Set-Location "c:\Users\ASUS\Downloads\EMENU_23DTHA1_4TL"
+docker compose up -d
+```
+→ Mở trình duyệt tại **`http://localhost:5173`** và bấm **`Trợ lý AI`** ở góc dưới bên phải.
+
+**2. Tắt web khi dùng xong** *(dữ liệu DB vẫn được giữ nguyên)*:
+```powershell
+docker compose down
+```
+
+**3. Khi vừa kéo code mới (`git pull`) hoặc gặp lỗi Docker:**
+```powershell
+docker compose down
+docker compose up -d --build
+```
