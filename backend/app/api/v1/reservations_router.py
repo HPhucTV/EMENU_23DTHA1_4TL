@@ -5,12 +5,17 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.deps import get_current_user, require_staff_or_manager
+from app.core.deps import get_current_user, require_manager, require_staff_or_manager
 from app.models.core_models import User
+from app.schemas.payment_schemas import DepositTransactionStatus
 from app.schemas.reservation_schemas import (
     ExpireHoldsResponse,
     PreorderConfirmRequest,
+    RefundRequestListResponse,
     ReservationActionResponse,
+    ReservationCancelPreviewResponse,
+    ReservationCancelRequest,
+    ReservationCancelResponse,
     ReservationCartResponse,
     ReservationDetail,
     ReservationHoldCreateRequest,
@@ -23,14 +28,17 @@ from app.schemas.reservation_schemas import (
 from app.services.reservation_service import (
     ReservationServiceError,
     add_reservation_item,
+    cancel_reservation,
     confirm_reservation_preorder,
     create_reservation_hold,
     delete_reservation_item,
     expire_overdue_holds,
+    get_reservation_cancel_preview,
     get_reservation_cart,
     get_reservation_detail,
     get_reservation_pre_deposit_summary,
     list_my_reservations,
+    list_refund_requests,
     update_reservation_item,
 )
 
@@ -117,6 +125,28 @@ def expire_overdue_holds_endpoint(
     db: Session = Depends(get_db),
 ) -> ExpireHoldsResponse:
     return expire_overdue_holds(db, commit=True)
+
+
+@router.get(
+    "/refund-requests",
+    response_model=RefundRequestListResponse,
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Quản lý được phép xem hàng đợi yêu cầu hoàn cọc",
+        },
+    },
+    summary="Danh sách yêu cầu hoàn cọc chờ/đã xử lý (Chỉ Quản lý — FR-09)",
+)
+def list_refund_requests_endpoint(
+    status_filter: DepositTransactionStatus | None = Query(
+        default=None,
+        alias="status",
+        description="Lọc theo trạng thái hoàn cọc (VD: need_refund, manual_refund, refunded).",
+    ),
+    _manager: User = Depends(require_manager),
+    db: Session = Depends(get_db),
+) -> RefundRequestListResponse:
+    return list_refund_requests(db, status_filter=status_filter)
 
 
 @router.get(
@@ -306,6 +336,72 @@ def confirm_reservation_preorder_endpoint(
             current_user=current_user,
             reservation_id=reservation_id,
             payload=payload or PreorderConfirmRequest(),
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+# =========================================================
+# Hủy đặt chỗ & tạo yêu cầu hoàn cọc (FR-09 — US-26)
+# =========================================================
+
+
+@router.get(
+    "/{reservation_id}/cancel-preview",
+    response_model=ReservationCancelPreviewResponse,
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Không có quyền xem thông tin hủy của đơn đặt chỗ khác",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Không tìm thấy đơn đặt chỗ",
+        },
+    },
+    summary="Xem trước mức hoàn cọc theo chính sách (100% / 50% / 0%) trước khi xác nhận hủy",
+)
+def get_reservation_cancel_preview_endpoint(
+    reservation_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationCancelPreviewResponse | JSONResponse:
+    try:
+        return get_reservation_cancel_preview(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/{reservation_id}/cancel",
+    response_model=ReservationCancelResponse,
+    responses={
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ chủ đơn mới được hủy đơn đặt chỗ của mình (ghi audit log rbac_access_denied)",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Không tìm thấy đơn đặt chỗ",
+        },
+        status.HTTP_409_CONFLICT: {
+            "description": "Đơn đã hủy, đã hết hạn, đã qua giờ hẹn hoặc đang ở trạng thái không thể hủy",
+        },
+    },
+    summary="Xác nhận hủy đơn đặt chỗ của tôi, giải phóng bàn và tạo yêu cầu hoàn cọc (nếu có)",
+)
+def cancel_reservation_endpoint(
+    reservation_id: int,
+    payload: ReservationCancelRequest | None = Body(default=None),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ReservationCancelResponse | JSONResponse:
+    try:
+        return cancel_reservation(
+            db,
+            current_user=current_user,
+            reservation_id=reservation_id,
+            payload=payload or ReservationCancelRequest(),
         )
     except ReservationServiceError as exc:
         return _error_response(exc)

@@ -12,6 +12,7 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { MenuManagementPage } from './pages/MenuManagementPage';
 import { MenuPage } from './pages/MenuPage';
+import { MyBookingsPage } from './pages/MyBookingsPage';
 import { PaymentReturnPage } from './pages/PaymentReturnPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
@@ -54,11 +55,7 @@ export function App() {
                 path="/my-bookings"
                 element={
                   <RoleProtectedRoute allowedRoles={['customer', 'staff', 'manager']}>
-                    <PlaceholderPage
-                      title="Đặt chỗ của tôi"
-                      storyRef="Sprint 4 • US-26"
-                      description="Quản lý cuộc hẹn sắp tới, xem mức hoàn cọc theo chính sách (100% / 50% / 0%) và hủy đặt chỗ."
-                    />
+                    <MyBookingsPage />
                   </RoleProtectedRoute>
                 }
               />

@@ -49,12 +49,28 @@ export interface ReservationDetail {
   remaining_hold_seconds: number;
   temp_hold_minutes: number;
   note: string | null;
+  cancel_reason?: string | null;
+  cancelled_at?: string | null;
   source: ReservationSource;
   total_food_amount: number;
+  total_food_amount_formatted?: string;
   deposit_required: number;
   deposit_required_formatted: string;
   deposit_paid: number;
+  deposit_paid_formatted?: string;
   refund_amount: number;
+  refund_amount_formatted?: string;
+  item_lines_count?: number;
+  total_item_quantity?: number;
+  latest_payment_provider_label?: string | null;
+  latest_payment_status_label?: string | null;
+  refund_request_status?: string | null;
+  refund_request_status_label?: string | null;
+  refund_request_ref?: string | null;
+  can_cancel?: boolean;
+  can_edit_items?: boolean;
+  edit_cutoff_at?: string | null;
+  noshow_grace_minutes?: number;
   created_at: string;
   updated_at: string;
 }
@@ -201,4 +217,73 @@ export interface ReservationPreDepositSummaryResponse {
   deposit_paid: number;
   deposit_difference: number;
   cancellation_policy: CancellationPolicySummary;
+}
+
+export interface ReservationCancelPayload {
+  reason?: string | null;
+}
+
+export interface ReservationCancelPreviewResponse {
+  reservation_id: number;
+  reservation_code: string;
+  reservation_status: ReservationStatus;
+  status_label: string;
+  can_cancel: boolean;
+  cannot_cancel_reason: string | null;
+  table_code: string;
+  area_name: string;
+  booking_date: string;
+  start_time: string;
+  end_time: string;
+  start_at: string;
+  checked_at: string;
+  remaining_minutes: number;
+  remaining_label: string;
+  deposit_required: number;
+  deposit_required_formatted: string;
+  deposit_paid: number;
+  deposit_paid_formatted: string;
+  refund_percent: number;
+  refund_tier_label: string;
+  refund_tier_description: string;
+  refund_amount: number;
+  refund_amount_formatted: string;
+  retained_amount: number;
+  retained_amount_formatted: string;
+  will_create_refund_request: boolean;
+  is_forfeiting_deposit: boolean;
+  policy: CancellationPolicySummary;
+  notice: string;
+}
+
+export interface RefundRequestBrief {
+  id: number;
+  txn_ref: string;
+  reservation_id: number;
+  reservation_code: string;
+  customer_name: string | null;
+  customer_phone: string | null;
+  provider: string;
+  provider_label: string;
+  amount: number;
+  amount_formatted: string;
+  refund_percent: number | null;
+  status: string;
+  status_label: string;
+  reason: string | null;
+  original_deposit_txn_ref: string | null;
+  created_at: string;
+  processed_at: string | null;
+}
+
+export interface ReservationCancelResponse {
+  message: string;
+  reservation: ReservationDetail;
+  table_released: boolean;
+  refund_percent: number;
+  refund_amount: number;
+  refund_amount_formatted: string;
+  retained_amount: number;
+  retained_amount_formatted: string;
+  refund_request: RefundRequestBrief | null;
 }
