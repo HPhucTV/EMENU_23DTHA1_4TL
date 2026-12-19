@@ -61,3 +61,41 @@ export interface DepositTransactionListResponse {
   total: number;
   items: DepositTransactionDetail[];
 }
+
+export type VNPayIpnRspCode = '00' | '01' | '02' | '04' | '97' | '99';
+
+export type PaymentCallbackOutcome =
+  | 'confirmed'
+  | 'confirmed_late'
+  | 'need_refund'
+  | 'failed'
+  | 'invalid_signature'
+  | 'amount_mismatch'
+  | 'not_found'
+  | 'error';
+
+export interface PaymentReturnResponse {
+  rsp_code: VNPayIpnRspCode;
+  rsp_message: string;
+  is_valid: boolean;
+  is_duplicate: boolean;
+  outcome: PaymentCallbackOutcome;
+  message: string;
+  is_late_callback: boolean;
+  needs_refund: boolean;
+  can_retry: boolean;
+  txn_ref: string | null;
+  provider_txn_id: string | null;
+  response_code: string | null;
+  amount: number | null;
+  amount_formatted: string | null;
+  transaction_status: DepositTransactionStatus | null;
+  transaction_status_label: string | null;
+  reservation_id: number | null;
+  reservation_code: string | null;
+  reservation_status: ReservationStatus | null;
+  reservation_status_label: string | null;
+  remaining_hold_seconds: number;
+  created_at: string | null;
+  processed_at: string | null;
+}

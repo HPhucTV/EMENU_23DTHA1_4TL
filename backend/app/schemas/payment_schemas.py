@@ -193,3 +193,56 @@ class DepositTransactionListResponse(BaseModel):
     reservation_code: str
     total: int
     items: list[DepositTransactionDetail] = Field(default_factory=list)
+
+
+# =========================================================
+# Xử lý kết quả thanh toán Callback / IPN VNPay (US-25)
+# =========================================================
+
+VNPayIpnRspCode = Literal["00", "01", "02", "04", "97", "99"]
+
+PaymentCallbackOutcome = Literal[
+    "confirmed",
+    "confirmed_late",
+    "need_refund",
+    "failed",
+    "invalid_signature",
+    "amount_mismatch",
+    "not_found",
+    "error",
+]
+
+
+class VNPayIpnResponse(BaseModel):
+    """Phản hồi JSON chuẩn VNPay IPN server-to-server (`RspCode`, `Message`)."""
+
+    RspCode: VNPayIpnRspCode
+    Message: str
+
+
+class PaymentReturnResponse(BaseModel):
+    """Kết quả xác thực callback/ReturnURL VNPay (đã verify HMAC-SHA512 phía server, không lộ PII)."""
+
+    rsp_code: VNPayIpnRspCode
+    rsp_message: str
+    is_valid: bool
+    is_duplicate: bool = False
+    outcome: PaymentCallbackOutcome
+    message: str
+    is_late_callback: bool = False
+    needs_refund: bool = False
+    can_retry: bool = False
+    txn_ref: str | None = None
+    provider_txn_id: str | None = None
+    response_code: str | None = None
+    amount: int | None = None
+    amount_formatted: str | None = None
+    transaction_status: DepositTransactionStatus | None = None
+    transaction_status_label: str | None = None
+    reservation_id: int | None = None
+    reservation_code: str | None = None
+    reservation_status: ReservationStatus | None = None
+    reservation_status_label: str | None = None
+    remaining_hold_seconds: int = 0
+    created_at: datetime | None = None
+    processed_at: datetime | None = None

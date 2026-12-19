@@ -4,22 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 18/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 19/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, **`US-23`** (`MC-33`) và **`US-24`** (`MC-34` — Đặt cọc: tạo giao dịch & chuyển cổng VNPay Sandbox))* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-25..US-28` (callback/IPN VNPay HMAC idempotent, hủy/hoàn cọc, Email xác nhận, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`), **`US-23` (`MC-33`, `FR-04`)** và **`US-24` (`MC-34`, `FR-07`)**: cấu hình `VNPAY_*` ([config.py](../backend/app/core/config.py), [backend/.env.example](../backend/.env.example)), `PaymentGatewayBase` & `VNPayGateway` HMAC-SHA512 ([vnpay_gateway.py](../backend/app/services/payment/vnpay_gateway.py)), dịch vụ & REST API `/api/v1/payments/*` ([payment_service.py](../backend/app/services/payment_service.py), [payments_router.py](../backend/app/api/v1/payments_router.py)), tích hợp chuyển cổng trên [BookingConfirmPage.tsx](../frontend/src/pages/BookingConfirmPage.tsx) & trang tiếp nhận [PaymentReturnPage.tsx](../frontend/src/pages/PaymentReturnPage.tsx) (`/payment/vnpay-return`) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-24` `MC-34`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, **`US-23`** (`MC-33`), **`US-24`** (`MC-34`) và **`US-25`** (`MC-35` — Xử lý callback/IPN VNPay `HMAC-SHA512` idempotent))* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-26..US-28` (hủy/hoàn cọc `100%/50%/0%`, Email xác nhận & hủy, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`), **`US-23` (`MC-33`, `FR-04`)**, **`US-24` (`MC-34`, `FR-07`)** và **`US-25` (`MC-35`, `FR-07`)**: `process_vnpay_callback` ([payment_service.py](../backend/app/services/payment_service.py)), `GET /api/v1/payments/vnpay/ipn` & `GET /api/v1/payments/vnpay/return` ([payments_router.py](../backend/app/api/v1/payments_router.py)), trang kết quả xác thực server [PaymentReturnPage.tsx](../frontend/src/pages/PaymentReturnPage.tsx) (`/payment/vnpay-return`) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-25` `MC-35`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
    - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
-   - `[FS]` Commit, push nhánh `MC-34-us-24-dặt-cọc-tạo-giao-dịch-chuyển-cổng-thanh-toan` mở PR vào `develop` *(lưu ý nhánh đang tách trên commit `MC-33` `7199da8`)*; tiếp tục `US-25` (**xử lý callback/IPN VNPay `HMAC-SHA512` idempotent** tái sử dụng `VNPayGateway.verify_callback()`), `US-26` (hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần) & `US-28` (deploy Staging Free Tier `0đ`).
+   - `[FS]` Commit, push nhánh `MC-35-us-25-xử-ly-kết-quả-thanh-toan-callback` mở PR vào `develop` *(lưu ý nhánh đang tách nối tiếp trên commit `MC-34` `d3b5d65` và `MC-33` `7199da8`)*; tiếp tục `US-26` (Đặt chỗ của tôi, hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần — đã xếp hàng sẵn bản ghi `notifications` `deposit_confirmed` / `refund_notice`) & `US-28` (deploy Staging Free Tier `0đ`).
    - `[AI]` Phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
-   - `[BA]` Test trực tiếp luồng đặt cọc chuyển sang VNPay Sandbox (khi đã nạp `VNPAY_TMN_CODE`/`VNPAY_HASH_SECRET` vào `backend/.env`), Web Chatbox & sơ đồ trạng thái bàn 5 màu.
+   - `[BA]` Test trực tiếp 4 kịch bản callback VNPay Sandbox (`97`/`02`/`04`/trễ/thất bại), Web Chatbox & sơ đồ trạng thái bàn 5 màu.
 
 ---
 
@@ -42,6 +42,42 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-19 12:32 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-35-us-25-xử-ly-kết-quả-thanh-toan-callback` | Jira: `MC-35`
+- **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-25]` Xử lý kết quả thanh toán (callback)** (`FR-07`, `WBS 1.9.3.2`, Sprint 4, `8 SP`: xác thực chữ ký HMAC-SHA512 → đơn thành `Đã xác nhận` + mã đặt chỗ; idempotent không ghi cọc 2 lần; callback đến muộn sau khi hết hạn → còn bàn thì xác nhận, hết bàn thì đánh dấu hoàn cọc; thanh toán thất bại giữ `Chờ cọc` để khách thử lại).
+- **Đã hoàn thành:**
+  - **Cổng VNPay & Schema Back-end:**
+    - Nâng cấp `VNPayGateway.verify_callback()` tại [vnpay_gateway.py](../backend/app/services/payment/vnpay_gateway.py): bổ sung đối chiếu `vnp_TmnCode`, chuẩn hóa `vnp_TransactionNo="0"` / rỗng về `None` (tránh đụng `UNIQUE` constraint khi có từ `2` giao dịch thất bại/hủy trở lên), chuẩn hóa `vnp_ResponseCode`/`vnp_TransactionStatus` và kiểm tra chia hết cho `100` của `vnp_Amount`.
+    - Bổ sung `VNPayIpnRspCode`, `PaymentCallbackOutcome`, `VNPayIpnResponse` (`RspCode`, `Message`) và `PaymentReturnResponse` (không chứa PII khách hàng) trong [payment_schemas.py](../backend/app/schemas/payment_schemas.py).
+  - **Bộ xử lý callback idempotent & API:**
+    - Cài đặt `process_vnpay_callback()` trong [payment_service.py](../backend/app/services/payment_service.py):
+      - Xác thực `HMAC-SHA512` & `vnp_TmnCode` trước mọi truy vấn ghi DB; sai chữ ký trả `97` (`Invalid signature`) và ghi audit log `payment_callback_invalid_signature` (nếu `txn_ref` tồn tại).
+      - Khóa hàng theo thứ tự chuẩn **`DiningTable → Reservation → DepositTransaction`** (`FOR UPDATE` trên PostgreSQL / `_sqlite_transaction_guard` trên SQLite) khớp `create_reservation_hold` & `create_deposit_payment` để chống deadlock và race condition.
+      - Đối chiếu tồn tại (`01 Order not found`), đơn vị `VND` & số tiền cọc (`04 Invalid amount` + audit `payment_callback_amount_mismatch`), thiếu cấu hình cổng (`99`).
+      - **Idempotent:** nếu `txn.status != 'pending'` hoặc trùng `vnp_TransactionNo` trên giao dịch khác → trả `02 Order already confirmed`, không cộng `deposit_paid` lần 2 và không nhân đôi `Notification`. Nếu khách thanh toán trùng qua **2 `txn_ref` khác nhau** trên cùng 1 đơn → giữ nguyên `confirmed` & `deposit_paid` của giao dịch đầu, đánh dấu giao dịch thứ 2 `need_refund`, cộng `refund_amount`, ghi audit `deposit_duplicate_need_refund` và xếp hàng `Notification(event_type='refund_notice')`.
+      - **Thành công trong hạn:** chuyển đơn `confirmed`, xóa `hold_expires_at`, đảm bảo mã đặt chỗ `VP-YYMMDD-XXXXXX`, cộng `deposit_paid`, cập nhật `txn.status='success'`, `hmac_verified=True`, `processed_at` (`GMT+7`), lọc `raw_callback_meta` theo allow-list (loại bỏ số thẻ & `vnp_SecureHash`), ghi audit `deposit_confirmed` và xếp hàng `Notification(event_type='deposit_confirmed')`.
+      - **Callback đến muộn sau khi hết hạn (`expired` hoặc `pending_deposit` quá `10p`):** quét hết hạn các đơn giữ chỗ quá hạn trên cùng bàn; nếu bàn còn hoạt động, `end_at > now` và không chồng lấn khung giờ (kèm savepoint `begin_nested()` bắt `IntegrityError` `btree_gist` `23P01` phòng race cuối) → xác nhận lại (`confirmed_late`, audit `deposit_confirmed_late`); ngược lại (bàn đã mất / ngưng sử dụng / đơn đã hủy) → giữ trạng thái đơn, đánh dấu `txn.status='need_refund'`, cộng `refund_amount`, ghi audit `deposit_late_need_refund` / `deposit_cancelled_need_refund` và xếp hàng `refund_notice`.
+      - **Thất bại / khách hủy:** cập nhật `txn.status='failed'`, giữ nguyên `pending_deposit` (nếu còn hạn giữ chỗ) để khách tạo giao dịch mới thử lại; trả `00 Confirm Success`.
+    - Mở 2 endpoint trong [payments_router.py](../backend/app/api/v1/payments_router.py):
+      - `GET /api/v1/payments/vnpay/ipn`: webhook server-to-server luôn trả HTTP `200` + `{"RspCode", "Message"}` chuẩn VNPay v2.1.0.
+      - `GET /api/v1/payments/vnpay/return`: xác thực HMAC-SHA512 cho `ReturnURL` từ trình duyệt (dùng chung `process_vnpay_callback`, hỗ trợ chạy mượt trên cả `localhost` khi VNPay chưa gọi được IPN và khi F5/IPN chạy song song).
+  - **Front-end:**
+    - Bổ sung type & `verifyVnpayReturnCallback()` trong [payments.ts](../frontend/src/types/payments.ts) & [paymentsApi.ts](../frontend/src/services/paymentsApi.ts) (truyền nguyên `location.search` để giữ nguyên mã hóa `+` cho HMAC).
+    - Nâng cấp [PaymentReturnPage.tsx](../frontend/src/pages/PaymentReturnPage.tsx): gọi `/api/v1/payments/vnpay/return` khi có `vnp_SecureHash`, invalidate cache đơn/giao dịch, hiển thị hộp **Mã đặt chỗ** khi `confirmed`/`confirmed_late`, thông báo `Cần hoàn cọc` + nút `Đặt bàn mới` khi `need_refund`, nút `Thử thanh toán lại →` (`/booking/:id/confirm`) khi `failed` & `can_retry`, và cảnh báo `Sai chữ ký` (không lộ mã đơn) khi HMAC sai hoặc thiếu chữ ký.
+    - Bổ sung màu badge `amber` cho trạng thái `need_refund`/`manual_refund` trên [BookingConfirmPage.tsx](../frontend/src/pages/BookingConfirmPage.tsx).
+  - **Kiểm thử & Tài liệu:** Tạo [test_payment_callback_vnpay.py](../backend/tests/core/test_payment_callback_vnpay.py) (`6` bộ test, gồm test đồng thời `6` luồng `threading.Barrier` gửi trùng IPN) và [PaymentReturnPage.test.tsx](../frontend/src/test/PaymentReturnPage.test.tsx) (`4` bộ test); tick `[x]` `US-25` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dùng chung một hàm `process_vnpay_callback()` idempotent cho cả `/vnpay/ipn` và `/vnpay/return` (đều bắt buộc verify `HMAC-SHA512` phía server) để vừa tuân thủ chuẩn VNPay IPN trên Staging/Prod vừa cho phép demo/test E2E trên `localhost` mà không cần tunnel và không tin `vnp_ResponseCode` thô từ trình duyệt.
+  - Khi nhận callback trùng (`RspCode=02`), endpoint `/vnpay/return` vẫn trả `outcome` cuối cùng đã lưu (`confirmed`/`need_refund`/`failed`) kèm `is_duplicate=true` để khách F5 trang kết quả (hoặc IPN chạy trước) vẫn thấy đúng mã đặt chỗ của mình.
+  - Xếp hàng sẵn `Notification(channel='email', status='pending')` (`deposit_confirmed` / `refund_notice`) trong cùng transaction để `US-27` đảm nhiệm gửi email & retry `3` lần mà không trộn phạm vi giữa 2 story.
+- **Vấn đề / Blocker:** Không có blocker. Lưu ý trong working tree có sẵn thay đổi ngoài phạm vi `M README.md` của người dùng (giữ nguyên, không đụng tới); nhánh `MC-35` đang tách nối tiếp trên commit `MC-34` (`d3b5d65`).
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v`: **`68 passed, 1 skipped`** (`1` test PG16 bỏ qua trên SQLite; gồm `6/6` test mới `US-25` và `5/5` test `US-24`). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
+  - Front-end `npm.cmd run test` (`vitest run`): **`48/48 passed`** (`13/13` file gồm `4/4` test `PaymentReturnPage.test.tsx` và `4/4` test `BookingConfirmPage.test.tsx`).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-35-us-25-xử-ly-kết-quả-thanh-toan-callback` và mở PR `[MC-35] [US-25] Xử lý kết quả thanh toán callback/IPN VNPay HMAC-SHA512 (FR-07)` vào `develop`.
+  2. Triển khai **`US-26` (Đặt chỗ của tôi, hủy & yêu cầu hoàn cọc `100%/50%/0%`)** và **`US-27` (Email xác nhận & hủy đặt chỗ retry `3` lần)**.
 
 ### [2026-12-18 11:56 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-34-us-24-dặt-cọc-tạo-giao-dịch-chuyển-cổng-thanh-toan` | Jira: `MC-34`
 - **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-24]` Đặt cọc: tạo giao dịch, chuyển cổng thanh toán** (`FR-07`, `WBS 1.9.3.1`, Sprint 4, `5 SP`: hiển thị tóm tắt đơn & chính sách hủy, bắt buộc khách đồng ý điều khoản; lưu giao dịch gồm mã, số tiền, thời điểm, trạng thái; không lưu số thẻ; chuyển sang cổng VNPay Sandbox).

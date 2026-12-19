@@ -4,6 +4,7 @@ import type {
   DepositCreateResponse,
   DepositTransactionDetail,
   DepositTransactionListResponse,
+  PaymentReturnResponse,
 } from '../types/payments';
 
 export async function createDepositPayment(
@@ -30,6 +31,24 @@ export async function fetchDepositTransactionByRef(
 ): Promise<DepositTransactionDetail> {
   const response = await httpClient.get<DepositTransactionDetail>(
     `/api/v1/payments/transactions/${encodeURIComponent(txnRef)}`,
+  );
+  return response.data;
+}
+
+/**
+ * Gửi nguyên chuỗi query `vnp_*` từ ReturnURL về Back-end để xác thực HMAC-SHA512
+ * và chạy chung bộ xử lý idempotent với `/api/v1/payments/vnpay/ipn` (US-25).
+ */
+export async function verifyVnpayReturnCallback(
+  rawSearch: string,
+): Promise<PaymentReturnResponse> {
+  const normalized = rawSearch.startsWith('?')
+    ? rawSearch
+    : rawSearch
+      ? `?${rawSearch}`
+      : '';
+  const response = await httpClient.get<PaymentReturnResponse>(
+    `/api/v1/payments/vnpay/return${normalized}`,
   );
   return response.data;
 }
