@@ -7,6 +7,9 @@ import type {
 import type {
   PreorderConfirmPayload,
   ReservationActionResponse,
+  ReservationCancelPayload,
+  ReservationCancelPreviewResponse,
+  ReservationCancelResponse,
   ReservationCartResponse,
   ReservationConflictPayload,
   ReservationDetail,
@@ -106,6 +109,26 @@ export async function confirmReservationPreorder(
 ): Promise<ReservationPreDepositSummaryResponse> {
   const response = await httpClient.post<ReservationPreDepositSummaryResponse>(
     `/api/v1/reservations/${reservationId}/confirm-preorder`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function fetchReservationCancelPreview(
+  reservationId: number,
+): Promise<ReservationCancelPreviewResponse> {
+  const response = await httpClient.get<ReservationCancelPreviewResponse>(
+    `/api/v1/reservations/${reservationId}/cancel-preview`,
+  );
+  return response.data;
+}
+
+export async function cancelReservation(
+  reservationId: number,
+  payload: ReservationCancelPayload = {},
+): Promise<ReservationCancelResponse> {
+  const response = await httpClient.post<ReservationCancelResponse>(
+    `/api/v1/reservations/${reservationId}/cancel`,
     payload,
   );
   return response.data;

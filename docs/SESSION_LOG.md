@@ -8,16 +8,16 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, **`US-23`** (`MC-33`), **`US-24`** (`MC-34`) và **`US-25`** (`MC-35` — Xử lý callback/IPN VNPay `HMAC-SHA512` idempotent))* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-26..US-28` (hủy/hoàn cọc `100%/50%/0%`, Email xác nhận & hủy, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`), **`US-23` (`MC-33`, `FR-04`)**, **`US-24` (`MC-34`, `FR-07`)** và **`US-25` (`MC-35`, `FR-07`)**: `process_vnpay_callback` ([payment_service.py](../backend/app/services/payment_service.py)), `GET /api/v1/payments/vnpay/ipn` & `GET /api/v1/payments/vnpay/return` ([payments_router.py](../backend/app/api/v1/payments_router.py)), trang kết quả xác thực server [PaymentReturnPage.tsx](../frontend/src/pages/PaymentReturnPage.tsx) (`/payment/vnpay-return`) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-25` `MC-35`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, **`US-23`** (`MC-33`), **`US-24`** (`MC-34`), **`US-25`** (`MC-35`) và **`US-26`** (`MC-36` — Đặt chỗ của tôi, hủy đơn & yêu cầu hoàn cọc `FR-09`))* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện `US-27..US-28` (Email xác nhận & hủy retry `3` lần, Staging live), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`), **`US-23` (`MC-33`)**, **`US-24` (`MC-34`)**, **`US-25` (`MC-35`)** và **`US-26` (`MC-36`, `FR-09`)**: `get_reservation_cancel_preview`, `cancel_reservation`, `list_refund_requests` ([reservation_service.py](../backend/app/services/reservation_service.py)), endpoint `/cancel-preview`, `/cancel`, `/refund-requests` ([reservations_router.py](../backend/app/api/v1/reservations_router.py)), trang [MyBookingsPage.tsx](../frontend/src/pages/MyBookingsPage.tsx) (`/my-bookings`) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-26` `MC-36`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
    - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
-   - `[FS]` Commit, push nhánh `MC-35-us-25-xử-ly-kết-quả-thanh-toan-callback` mở PR vào `develop` *(lưu ý nhánh đang tách nối tiếp trên commit `MC-34` `d3b5d65` và `MC-33` `7199da8`)*; tiếp tục `US-26` (Đặt chỗ của tôi, hủy & hoàn cọc `100%/50%/0%`), `US-27` (Email Brevo/Mailpit retry `3` lần — đã xếp hàng sẵn bản ghi `notifications` `deposit_confirmed` / `refund_notice`) & `US-28` (deploy Staging Free Tier `0đ`).
+   - `[FS]` Commit, push nhánh `MC-36-us-26-dặt-chỗ-của-toi-hủy-va-yeu-cầu-hoan-cọc` mở PR vào `develop`; tiếp tục `US-27` (Email Brevo/Mailpit retry `3` lần — đã xếp hàng sẵn `deposit_confirmed`, `reservation_cancelled`, `refund_notice`) & `US-28` (deploy Staging Free Tier `0đ`).
    - `[AI]` Phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
    - `[BA]` Test trực tiếp 4 kịch bản callback VNPay Sandbox (`97`/`02`/`04`/trễ/thất bại), Web Chatbox & sơ đồ trạng thái bàn 5 màu.
 
@@ -42,6 +42,29 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-19 12:56 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-36-us-26-dặt-chỗ-của-toi-hủy-va-yeu-cầu-hoan-cọc` | Jira: `MC-36`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-36` lên `origin/develop` (`443dac1`) và triển khai **`[US-26]` Đặt chỗ của tôi, hủy và yêu cầu hoàn cọc** (`FR-09`, `WBS 1.9.4.1`, Sprint 4, `5 SP`: xem danh sách & chi tiết đơn của mình, hiển thị mức hoàn cọc theo chính sách trước khi xác nhận hủy, đơn chuyển `Đã hủy` & giải phóng bàn, tạo yêu cầu hoàn cọc để Quản lý xử lý).
+- **Đã hoàn thành:**
+  - **Back-end (`FR-09`):**
+    - Mở rộng `ReservationDetail` (tương thích ngược) và thêm `ReservationCancelRequest`, `ReservationCancelPreviewResponse`, `RefundRequestBrief`, `ReservationCancelResponse`, `RefundRequestListResponse` trong [reservation_schemas.py](../backend/app/schemas/reservation_schemas.py).
+    - Nâng cấp [reservation_service.py](../backend/app/services/reservation_service.py): tải hàng loạt số món/giao dịch cọc/hoàn cọc tránh N+1 cho `GET /api/v1/reservations/me` & `GET /api/v1/reservations/{id}`; bổ sung `get_reservation_cancel_preview()` tính mức hoàn cọc theo chính xác `timedelta` (không làm tròn giờ) từ `deposit_paid` theo `refund_full_hours`/`refund_half_hours` (`business_configs`), `cancel_reservation()` khóa hàng đúng thứ tự `DiningTable → Reservation` (chống deadlock), ép quyền chủ đơn (`403` + audit log `rbac_access_denied`), chuyển trạng thái `cancelled`, xóa `hold_expires_at` để giải phóng bàn ngay, tạo bản ghi `DepositTransaction(txn_type='refund', status='need_refund')` khi `refund_amount > 0` (giữ nguyên giao dịch cọc gốc `success`), chuyển `reminder_24h`/`reminder_2h` đang chờ sang `skipped` (`FR-10`), xếp hàng email `reservation_cancelled` & `refund_notice` (chờ `US-27`), và `list_refund_requests()` cho Quản lý.
+    - Mở 3 endpoint mới trong [reservations_router.py](../backend/app/api/v1/reservations_router.py): `GET /api/v1/reservations/refund-requests` (`require_manager`), `GET /api/v1/reservations/{reservation_id}/cancel-preview`, và `POST /api/v1/reservations/{reservation_id}/cancel`.
+  - **Front-end (bám sát Figma `05_dat_cho_cua_toi.png`):**
+    - Cập nhật [reservations.ts](../frontend/src/types/reservations.ts) & [reservationsApi.ts](../frontend/src/services/reservationsApi.ts) bổ sung `fetchReservationCancelPreview` và `cancelReservation`.
+    - Tạo [MyBookingsPage.tsx](../frontend/src/pages/MyBookingsPage.tsx) và gắn vào route `/my-bookings` tại [App.tsx](../frontend/src/App.tsx): 3 tab `Sắp tới` / `Đã hoàn thành` / `Đã hủy`, banner trạng thái (kèm đồng hồ đếm ngược cho đơn `Chờ cọc`), danh sách chọn đơn + thẻ chi tiết món đặt trước (giá chốt) & lịch sử giao dịch cọc/hoàn cọc, thẻ bên phải `An tâm trước giờ hẹn` (chính sách hoàn cọc & thông tin liên hệ nhân viên), và modal xác nhận hủy hiển thị thời gian còn lại, số tiền hoàn dự kiến, cảnh báo mất cọc khi hủy sát giờ và ô nhập lý do tùy chọn.
+  - **Kiểm thử & Tài liệu:** Thêm [test_my_bookings_and_cancel.py](../backend/tests/core/test_my_bookings_and_cancel.py) (`5` bộ test, gồm kiểm thử biên chính xác tại `24h00m` / `23h59m59s` / `23h35m` / `2h00m` / `1h59m59s` / `1h45m`) & [MyBookingsPage.test.tsx](../frontend/src/test/MyBookingsPage.test.tsx) (`3` bộ test); tick `[x]` `US-26` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Tái sử dụng bảng `deposit_transactions` (`txn_type='refund'`, `status='need_refund'`, `provider_txn_id=None`, metadata hoàn cọc trong `raw_callback_meta`) nên không cần thêm Alembic migration mới và tương thích trực tiếp với `US-48` sau này.
+  - Giữ nguyên bản ghi `DepositTransaction(txn_type='deposit', status='success')` gốc khi tạo yêu cầu hoàn để bảo toàn đối soát khi hoàn `50%`.
+- **Vấn đề / Blocker:** Không có blocker; sẵn sàng mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v`: **`73 passed, 1 skipped`** (`1` test PG16 bỏ qua trên SQLite; gồm `5/5` test `US-26` đã phủ kiểm thử biên `24h`/`2h`). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
+  - Front-end `npm.cmd run test` (`vitest run`): **`14/14` file, `51/51` passed** (gồm `3/3` test `MyBookingsPage.test.tsx`).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi, `2.03s`)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-36-us-26-dặt-chỗ-của-toi-hủy-va-yeu-cầu-hoan-cọc` và mở PR vào `develop`.
+  2. Triển khai **`US-27` (Email xác nhận & hủy đặt chỗ retry `3` lần)** và **`US-28` (Triển khai Staging Free Tier `0đ`)**.
 
 ### [2026-12-19 12:32 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-35-us-25-xử-ly-kết-quả-thanh-toan-callback` | Jira: `MC-35`
 - **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-25]` Xử lý kết quả thanh toán (callback)** (`FR-07`, `WBS 1.9.3.2`, Sprint 4, `8 SP`: xác thực chữ ký HMAC-SHA512 → đơn thành `Đã xác nhận` + mã đặt chỗ; idempotent không ghi cọc 2 lần; callback đến muộn sau khi hết hạn → còn bàn thì xác nhận, hết bàn thì đánh dấu hoàn cọc; thanh toán thất bại giữ `Chờ cọc` để khách thử lại).

@@ -23,8 +23,10 @@ from app.core.timezone import VN_TZ, format_vnd, now_gmt7
 from app.models.core_models import (
     Area,
     BusinessConfig,
+    DepositTransaction,
     DiningTable,
     Dish,
+    Notification,
     Reservation,
     ReservationAuditLog,
     ReservationItem,
@@ -35,6 +37,10 @@ from app.schemas.availability_schemas import (
     AvailableTableItem,
     BookingRulesSummary,
 )
+from app.schemas.payment_schemas import (
+    DEPOSIT_TXN_STATUS_LABELS,
+    PAYMENT_PROVIDER_LABELS,
+)
 from app.schemas.reservation_schemas import (
     CancellationPolicySummary,
     CancellationPolicyTier,
@@ -43,7 +49,12 @@ from app.schemas.reservation_schemas import (
     MAX_PREORDER_ITEM_QUANTITY,
     PreorderConfirmRequest,
     RESERVATION_STATUS_LABELS,
+    RefundRequestBrief,
+    RefundRequestListResponse,
     ReservationActionResponse,
+    ReservationCancelPreviewResponse,
+    ReservationCancelRequest,
+    ReservationCancelResponse,
     ReservationCartResponse,
     ReservationDetail,
     ReservationHoldCreateRequest,
@@ -68,6 +79,7 @@ DEFAULT_DEPOSIT_PERCENT_WITH_FOOD = 30
 DEFAULT_PREORDER_EDIT_CUTOFF_HOURS = 2
 DEFAULT_REFUND_FULL_HOURS = 24
 DEFAULT_REFUND_HALF_HOURS = 2
+DEFAULT_NOSHOW_GRACE_MINUTES = 15
 
 DISH_STATUS_LABELS: dict[str, str] = {
     "available": "Đang bán",
@@ -297,6 +309,64 @@ def _build_conflict_suggestions(
         return AvailabilitySuggestions(), []
 
 
+def _load_reservation_enrichment_maps(
+    db: Session,
+    reservation_ids: list[int],
+) -> tuple[
+    dict[int, tuple[int, int]],
+    dict[int, tuple[str, str]],
+    dict[int, tuple[str, str, str]],
+]:
+    """Tải hàng loạt số lượng món, giao dịch cọc gần nhất và trạng thái hoàn cọc để tránh N+1."""
+    if not reservation_ids:
+        return {}, {}, {}
+
+    item_counts: dict[int, tuple[int, int]] = {}
+    for res_id, qty in db.execute(
+        select(ReservationItem.reservation_id, ReservationItem.quantity).where(
+            ReservationItem.reservation_id.in_(reservation_ids)
+        )
+    ).all():
+        lines, total_qty = item_counts.get(res_id, (0, 0))
+        item_counts[res_id] = (lines + 1, total_qty + int(qty))
+
+    txns = list(
+        db.scalars(
+            select(DepositTransaction)
+            .where(DepositTransaction.reservation_id.in_(reservation_ids))
+            .order_by(DepositTransaction.id.desc())
+        ).all()
+    )
+
+    payment_info: dict[int, tuple[str, str]] = {}
+    payment_has_success: set[int] = set()
+    refund_info: dict[int, tuple[str, str, str]] = {}
+    refund_has_explicit: set[int] = set()
+
+    for txn in txns:
+        res_id = txn.reservation_id
+        provider_label = PAYMENT_PROVIDER_LABELS.get(txn.provider, txn.provider)
+        status_label = DEPOSIT_TXN_STATUS_LABELS.get(txn.status, txn.status)
+        if txn.txn_type == "deposit":
+            if txn.status == "success" and res_id not in payment_has_success:
+                payment_info[res_id] = (provider_label, status_label)
+                payment_has_success.add(res_id)
+            elif res_id not in payment_info:
+                payment_info[res_id] = (provider_label, status_label)
+
+        if txn.txn_type == "refund":
+            if res_id not in refund_has_explicit:
+                refund_info[res_id] = (txn.status, status_label, txn.txn_ref)
+                refund_has_explicit.add(res_id)
+        elif (
+            txn.status in ("need_refund", "manual_refund", "refunded")
+            and res_id not in refund_info
+        ):
+            refund_info[res_id] = (txn.status, status_label, txn.txn_ref)
+
+    return item_counts, payment_info, refund_info
+
+
 def _to_reservation_detail(
     reservation: Reservation,
     *,
@@ -304,11 +374,25 @@ def _to_reservation_detail(
     area: Area | None,
     now_vn: datetime,
     default_temp_hold_minutes: int,
+    item_lines_count: int = 0,
+    total_item_quantity: int = 0,
+    latest_payment_provider_label: str | None = None,
+    latest_payment_status_label: str | None = None,
+    refund_request_status: str | None = None,
+    refund_request_status_label: str | None = None,
+    refund_request_ref: str | None = None,
+    preorder_edit_cutoff_hours: int = DEFAULT_PREORDER_EDIT_CUTOFF_HOURS,
+    noshow_grace_minutes: int = DEFAULT_NOSHOW_GRACE_MINUTES,
 ) -> ReservationDetail:
     start_at = _as_gmt7(reservation.start_at)
     end_at = _as_gmt7(reservation.end_at)
     created_at = _as_gmt7(reservation.created_at)
     updated_at = _as_gmt7(reservation.updated_at)
+    cancelled_at = (
+        _as_gmt7(reservation.cancelled_at)
+        if reservation.cancelled_at is not None
+        else None
+    )
     hold_expires_at = (
         _as_gmt7(reservation.hold_expires_at)
         if reservation.hold_expires_at is not None
@@ -327,6 +411,18 @@ def _to_reservation_detail(
         )
     else:
         hold_minutes = default_temp_hold_minutes
+
+    edit_cutoff_at = start_at - timedelta(hours=preorder_edit_cutoff_hours)
+    can_edit_items = (
+        reservation.status in ("pending_deposit", "confirmed")
+        and not (reservation.status == "pending_deposit" and remaining_seconds == 0 and hold_expires_at is not None)
+        and now_vn <= edit_cutoff_at
+    )
+    can_cancel = (
+        reservation.status in ("pending_deposit", "confirmed")
+        and not (reservation.status == "pending_deposit" and remaining_seconds == 0 and hold_expires_at is not None)
+        and now_vn < start_at
+    )
 
     return ReservationDetail(
         id=reservation.id,
@@ -355,12 +451,28 @@ def _to_reservation_detail(
         remaining_hold_seconds=remaining_seconds,
         temp_hold_minutes=hold_minutes,
         note=reservation.note,
+        cancel_reason=reservation.cancel_reason,
+        cancelled_at=cancelled_at,
         source=reservation.source,  # type: ignore[arg-type]
         total_food_amount=reservation.total_food_amount,
+        total_food_amount_formatted=format_vnd(reservation.total_food_amount),
         deposit_required=reservation.deposit_required,
         deposit_required_formatted=format_vnd(reservation.deposit_required),
         deposit_paid=reservation.deposit_paid,
+        deposit_paid_formatted=format_vnd(reservation.deposit_paid),
         refund_amount=reservation.refund_amount,
+        refund_amount_formatted=format_vnd(reservation.refund_amount),
+        item_lines_count=item_lines_count,
+        total_item_quantity=total_item_quantity,
+        latest_payment_provider_label=latest_payment_provider_label,
+        latest_payment_status_label=latest_payment_status_label,
+        refund_request_status=refund_request_status,
+        refund_request_status_label=refund_request_status_label,
+        refund_request_ref=refund_request_ref,
+        can_cancel=can_cancel,
+        can_edit_items=can_edit_items,
+        edit_cutoff_at=edit_cutoff_at,
+        noshow_grace_minutes=noshow_grace_minutes,
         created_at=created_at,
         updated_at=updated_at,
     )
@@ -829,6 +941,15 @@ def get_reservation_detail(
             status_code=404,
         )
     area = db.get(Area, table.area_id)
+    configs = _load_preorder_configs(db)
+    item_counts, payment_info, refund_info = _load_reservation_enrichment_maps(
+        db, [reservation.id]
+    )
+    lines_cnt, total_qty = item_counts.get(reservation.id, (0, 0))
+    pay_provider, pay_status = payment_info.get(reservation.id, (None, None))
+    ref_status, ref_label, ref_code = refund_info.get(
+        reservation.id, (None, None, None)
+    )
 
     return _to_reservation_detail(
         reservation,
@@ -836,6 +957,15 @@ def get_reservation_detail(
         area=area,
         now_vn=now_vn,
         default_temp_hold_minutes=rules.temp_hold_minutes,
+        item_lines_count=lines_cnt,
+        total_item_quantity=total_qty,
+        latest_payment_provider_label=pay_provider,
+        latest_payment_status_label=pay_status,
+        refund_request_status=ref_status,
+        refund_request_status_label=ref_label,
+        refund_request_ref=ref_code,
+        preorder_edit_cutoff_hours=configs["preorder_edit_cutoff_hours"],
+        noshow_grace_minutes=configs["noshow_grace_minutes"],
     )
 
 
@@ -881,11 +1011,19 @@ def list_my_reservations(
         else {}
     )
 
+    configs = _load_preorder_configs(db)
+    item_counts, payment_info, refund_info = _load_reservation_enrichment_maps(
+        db, [r.id for r in rows]
+    )
+
     items: list[ReservationDetail] = []
     for res in rows:
         tbl = tables_map.get(res.table_id)
         if tbl is None:
             continue
+        lines_cnt, total_qty = item_counts.get(res.id, (0, 0))
+        pay_provider, pay_status = payment_info.get(res.id, (None, None))
+        ref_status, ref_label, ref_code = refund_info.get(res.id, (None, None, None))
         items.append(
             _to_reservation_detail(
                 res,
@@ -893,6 +1031,15 @@ def list_my_reservations(
                 area=areas_map.get(tbl.area_id),
                 now_vn=now_vn,
                 default_temp_hold_minutes=rules.temp_hold_minutes,
+                item_lines_count=lines_cnt,
+                total_item_quantity=total_qty,
+                latest_payment_provider_label=pay_provider,
+                latest_payment_status_label=pay_status,
+                refund_request_status=ref_status,
+                refund_request_status_label=ref_label,
+                refund_request_ref=ref_code,
+                preorder_edit_cutoff_hours=configs["preorder_edit_cutoff_hours"],
+                noshow_grace_minutes=configs["noshow_grace_minutes"],
             )
         )
 
@@ -934,6 +1081,7 @@ def _load_preorder_configs(db: Session) -> dict[str, int]:
                     "deposit_min_per_guest_vnd",
                     "refund_full_hours",
                     "refund_half_hours",
+                    "noshow_grace_minutes",
                 )
             )
         )
@@ -977,6 +1125,12 @@ def _load_preorder_configs(db: Session) -> dict[str, int]:
         ),
         "refund_full_hours": refund_full_hours,
         "refund_half_hours": refund_half_hours,
+        "noshow_grace_minutes": _coerce_config_int(
+            cfg.get("noshow_grace_minutes"),
+            DEFAULT_NOSHOW_GRACE_MINUTES,
+            min_value=5,
+            max_value=60,
+        ),
     }
 
 
@@ -1926,3 +2080,638 @@ def confirm_reservation_preorder(
         now_vn=now_vn,
         message=summary_msg,
     )
+
+
+# ============================================================
+# Đặt chỗ của tôi, hủy đơn & yêu cầu hoàn cọc (FR-09 — US-26)
+# ============================================================
+
+
+def _generate_refund_txn_ref(reservation_id: int, now_vn: datetime) -> str:
+    timestamp = now_vn.strftime("%Y%m%d%H%M%S")
+    suffix = secrets.token_hex(3).upper()
+    return f"REF{reservation_id}{timestamp}{suffix}"
+
+
+def _is_duplicate_txn_ref_error(exc: IntegrityError) -> bool:
+    orig = getattr(exc, "orig", None)
+    sqlstate = getattr(orig, "sqlstate", None) or getattr(orig, "pgcode", None)
+    orig_text = f"{orig or ''} {exc}"
+    return (
+        sqlstate == "23505" and "txn_ref" in orig_text
+    ) or "UNIQUE constraint failed: deposit_transactions.txn_ref" in orig_text
+
+
+def _format_remaining_before_start(remaining_minutes: int) -> str:
+    if remaining_minutes <= 0:
+        return "Đã qua giờ hẹn"
+    hours, minutes = divmod(remaining_minutes, 60)
+    if hours > 0 and minutes > 0:
+        return f"{hours} giờ {minutes} phút"
+    if hours > 0:
+        return f"{hours} giờ"
+    return f"{minutes} phút"
+
+
+def _evaluate_cancellation_eligibility(
+    reservation: Reservation,
+    *,
+    now_vn: datetime,
+) -> tuple[bool, str | None, str | None]:
+    """Kiểm tra trạng thái & thời điểm đơn đặt chỗ có cho phép khách tự hủy hay không."""
+    start_at_vn = _as_gmt7(reservation.start_at)
+    if reservation.status == "cancelled":
+        return (
+            False,
+            "RESERVATION_ALREADY_CANCELLED",
+            f"Đơn {reservation.code} đã được hủy trước đó.",
+        )
+    if reservation.status == "expired":
+        return (
+            False,
+            "RESERVATION_HOLD_EXPIRED",
+            f"Đơn {reservation.code} đã hết thời gian giữ chỗ và bàn đã được giải phóng.",
+        )
+    if reservation.status not in ("pending_deposit", "confirmed"):
+        label = RESERVATION_STATUS_LABELS.get(reservation.status, reservation.status)
+        return (
+            False,
+            "RESERVATION_NOT_CANCELLABLE",
+            f"Đơn {reservation.code} đang ở trạng thái '{label}', không thể tự hủy.",
+        )
+    if now_vn >= start_at_vn:
+        return (
+            False,
+            "RESERVATION_ALREADY_STARTED",
+            (
+                f"Đơn {reservation.code} đã đến hoặc qua giờ hẹn "
+                f"({start_at_vn.strftime('%H:%M ngày %d/%m/%Y')}, GMT+7). "
+                "Vui lòng liên hệ trực tiếp nhân viên nhà hàng để được hỗ trợ."
+            ),
+        )
+    return True, None, None
+
+
+def _evaluate_refund_policy(
+    start_at_vn: datetime,
+    *,
+    now_vn: datetime,
+    deposit_paid: int,
+    configs: dict[str, int],
+) -> tuple[int, str, int, str, str, int, int, bool, bool, str]:
+    """Tính mức hoàn cọc theo 3 mốc chính sách FR-09 từ `deposit_paid` đã thanh toán."""
+    full_h = configs["refund_full_hours"]
+    half_h = configs["refund_half_hours"]
+
+    remaining = start_at_vn - now_vn
+    remaining_seconds = max(0, int(remaining.total_seconds()))
+    remaining_minutes = remaining_seconds // 60
+    remaining_label = _format_remaining_before_start(remaining_minutes)
+
+    if remaining >= timedelta(hours=full_h):
+        refund_percent = 100
+        tier_label = "Hoàn 100%"
+        tier_desc = (
+            f"Hủy trước giờ hẹn từ {full_h} giờ trở lên: "
+            "hoàn 100% số tiền cọc đã thanh toán."
+        )
+    elif remaining >= timedelta(hours=half_h):
+        refund_percent = 50
+        tier_label = "Hoàn 50%"
+        tier_desc = (
+            f"Hủy trong khoảng từ {half_h} đến dưới {full_h} giờ trước giờ hẹn: "
+            "hoàn 50% số tiền cọc đã thanh toán."
+        )
+    else:
+        refund_percent = 0
+        tier_label = "Không hoàn cọc (0%)"
+        tier_desc = (
+            f"Hủy dưới {half_h} giờ trước giờ hẹn: "
+            "không hoàn lại tiền cọc theo chính sách nhà hàng."
+        )
+
+    paid = max(0, int(deposit_paid))
+    refund_amount = round(paid * refund_percent / 100) if paid > 0 else 0
+    retained_amount = max(0, paid - refund_amount)
+    will_create_refund_request = refund_amount > 0
+    is_forfeiting_deposit = paid > 0 and refund_amount == 0
+
+    if paid == 0:
+        notice = (
+            "Đơn chưa thanh toán cọc nên khi hủy sẽ không phát sinh yêu cầu hoàn tiền. "
+            "Bàn sẽ được giải phóng ngay sau khi bạn xác nhận."
+        )
+    elif will_create_refund_request:
+        notice = (
+            f"Sau khi xác nhận hủy, bàn sẽ được giải phóng ngay và hệ thống sẽ tạo "
+            f"yêu cầu hoàn cọc {format_vnd(refund_amount)} ({refund_percent}%) "
+            "để Quản lý nhà hàng kiểm tra và xử lý."
+        )
+    else:
+        notice = (
+            f"Cảnh báo: Bạn đang hủy sát giờ hẹn (dưới {half_h} giờ). "
+            f"Toàn bộ khoản cọc {format_vnd(paid)} đã thanh toán sẽ không được hoàn lại "
+            "theo chính sách hiện hành."
+        )
+
+    return (
+        remaining_minutes,
+        remaining_label,
+        refund_percent,
+        tier_label,
+        tier_desc,
+        refund_amount,
+        retained_amount,
+        will_create_refund_request,
+        is_forfeiting_deposit,
+        notice,
+    )
+
+
+def _to_refund_request_brief(
+    txn: DepositTransaction,
+    *,
+    reservation: Reservation,
+) -> RefundRequestBrief:
+    meta = txn.raw_callback_meta if isinstance(txn.raw_callback_meta, dict) else {}
+    raw_percent = meta.get("refund_percent")
+    refund_percent = int(raw_percent) if isinstance(raw_percent, (int, float)) else None
+    raw_reason = meta.get("cancel_reason")
+    reason = str(raw_reason) if raw_reason else reservation.cancel_reason
+    orig_ref = meta.get("original_deposit_txn_ref")
+    return RefundRequestBrief(
+        id=txn.id,
+        txn_ref=txn.txn_ref,
+        reservation_id=txn.reservation_id,
+        reservation_code=reservation.code,
+        customer_name=reservation.customer_name,
+        customer_phone=reservation.customer_phone,
+        provider=txn.provider,
+        provider_label=PAYMENT_PROVIDER_LABELS.get(txn.provider, txn.provider),
+        amount=txn.amount,
+        amount_formatted=format_vnd(txn.amount),
+        refund_percent=refund_percent,
+        status=txn.status,
+        status_label=DEPOSIT_TXN_STATUS_LABELS.get(txn.status, txn.status),
+        reason=reason,
+        original_deposit_txn_ref=str(orig_ref) if orig_ref else None,
+        created_at=_as_gmt7(txn.created_at),
+        processed_at=(
+            _as_gmt7(txn.processed_at) if txn.processed_at is not None else None
+        ),
+    )
+
+
+def get_reservation_cancel_preview(
+    db: Session,
+    *,
+    current_user: User,
+    reservation_id: int,
+    now_override: datetime | None = None,
+) -> ReservationCancelPreviewResponse:
+    """Xem trước mức hoàn cọc theo chính sách FR-09 trước khi khách xác nhận hủy đơn."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    configs = _load_preorder_configs(db)
+    reservation = _load_authorized_reservation(
+        db, current_user=current_user, reservation_id=reservation_id, now_vn=now_vn
+    )
+
+    table = db.get(DiningTable, reservation.table_id)
+    area = db.get(Area, table.area_id) if table is not None else None
+    start_at_vn = _as_gmt7(reservation.start_at)
+    end_at_vn = _as_gmt7(reservation.end_at)
+
+    can_cancel, _, cannot_reason = _evaluate_cancellation_eligibility(
+        reservation, now_vn=now_vn
+    )
+    (
+        remaining_minutes,
+        remaining_label,
+        refund_percent,
+        tier_label,
+        tier_desc,
+        refund_amount,
+        retained_amount,
+        will_create_refund_request,
+        is_forfeiting_deposit,
+        notice,
+    ) = _evaluate_refund_policy(
+        start_at_vn,
+        now_vn=now_vn,
+        deposit_paid=reservation.deposit_paid,
+        configs=configs,
+    )
+
+    return ReservationCancelPreviewResponse(
+        reservation_id=reservation.id,
+        reservation_code=reservation.code,
+        reservation_status=reservation.status,  # type: ignore[arg-type]
+        status_label=RESERVATION_STATUS_LABELS.get(
+            reservation.status, reservation.status
+        ),
+        can_cancel=can_cancel,
+        cannot_cancel_reason=cannot_reason,
+        table_code=table.code if table is not None else f"Bàn #{reservation.table_id}",
+        area_name=area.name if area is not None else "Nhà hàng Vườn Phố",
+        booking_date=start_at_vn.date(),
+        start_time=start_at_vn.strftime("%H:%M"),
+        end_time=end_at_vn.strftime("%H:%M"),
+        start_at=start_at_vn,
+        checked_at=now_vn,
+        remaining_minutes=remaining_minutes,
+        remaining_label=remaining_label,
+        deposit_required=reservation.deposit_required,
+        deposit_required_formatted=format_vnd(reservation.deposit_required),
+        deposit_paid=reservation.deposit_paid,
+        deposit_paid_formatted=format_vnd(reservation.deposit_paid),
+        refund_percent=refund_percent,
+        refund_tier_label=tier_label,
+        refund_tier_description=tier_desc,
+        refund_amount=refund_amount,
+        refund_amount_formatted=format_vnd(refund_amount),
+        retained_amount=retained_amount,
+        retained_amount_formatted=format_vnd(retained_amount),
+        will_create_refund_request=will_create_refund_request and can_cancel,
+        is_forfeiting_deposit=is_forfeiting_deposit,
+        policy=_build_cancellation_policy(configs),
+        notice=cannot_reason if not can_cancel and cannot_reason else notice,
+    )
+
+
+def cancel_reservation(
+    db: Session,
+    *,
+    current_user: User,
+    reservation_id: int,
+    payload: ReservationCancelRequest,
+    now_override: datetime | None = None,
+) -> ReservationCancelResponse:
+    """Hủy đơn đặt chỗ của chính khách hàng, giải phóng bàn & tạo yêu cầu hoàn cọc (nếu có)."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    rules = load_booking_rules(db)
+    configs = _load_preorder_configs(db)
+    is_pg = _dialect_name(db) == "postgresql"
+
+    res_table_id = db.scalar(
+        select(Reservation.table_id).where(Reservation.id == reservation_id)
+    )
+    if res_table_id is None:
+        raise ReservationServiceError(
+            code="RESERVATION_NOT_FOUND",
+            message="Không tìm thấy đơn đặt chỗ yêu cầu.",
+            status_code=404,
+        )
+
+    with _sqlite_transaction_guard(db):
+        # Khóa theo đúng thứ tự chuẩn toàn hệ thống: DiningTable -> Reservation (chống deadlock)
+        table_stmt = select(DiningTable).where(DiningTable.id == res_table_id)
+        if is_pg:
+            table_stmt = table_stmt.with_for_update()
+        table = db.scalar(table_stmt)
+
+        res_stmt = select(Reservation).where(Reservation.id == reservation_id)
+        if is_pg:
+            res_stmt = res_stmt.with_for_update()
+        locked_res = db.scalar(res_stmt)
+
+        if locked_res is None:
+            raise ReservationServiceError(
+                code="RESERVATION_NOT_FOUND",
+                message="Không tìm thấy đơn đặt chỗ yêu cầu.",
+                status_code=404,
+            )
+
+        if locked_res.user_id != current_user.id:
+            db.add(
+                ReservationAuditLog(
+                    reservation_id=locked_res.id,
+                    actor_id=current_user.id,
+                    action="rbac_access_denied",
+                    old_value={"user_role": current_user.role},
+                    new_value={
+                        "target_reservation_id": locked_res.id,
+                        "owner_user_id": locked_res.user_id,
+                        "attempted_action": "cancel_reservation",
+                    },
+                    reason=(
+                        f"Truy cập ngoài quyền: người dùng #{current_user.id} ({current_user.role}) "
+                        f"cố hủy đơn đặt chỗ #{locked_res.id} của khách hàng khác."
+                    ),
+                    created_at=now_vn,
+                )
+            )
+            db.commit()
+            raise ReservationServiceError(
+                code="FORBIDDEN",
+                message="Bạn chỉ có thể hủy đơn đặt chỗ của chính mình.",
+                status_code=403,
+            )
+
+        if locked_res.status == "pending_deposit":
+            stale = expire_overdue_holds(
+                db,
+                now_override=now_vn,
+                reservation_id=locked_res.id,
+                commit=False,
+            )
+            if stale.expired_count > 0:
+                db.commit()
+                raise ReservationServiceError(
+                    code="RESERVATION_HOLD_EXPIRED",
+                    message=(
+                        f"Đơn {locked_res.code} đã hết thời gian giữ chỗ và bàn đã được giải phóng."
+                    ),
+                    status_code=409,
+                )
+
+        can_cancel, err_code, cannot_reason = _evaluate_cancellation_eligibility(
+            locked_res, now_vn=now_vn
+        )
+        if not can_cancel:
+            raise ReservationServiceError(
+                code=err_code or "RESERVATION_NOT_CANCELLABLE",
+                message=cannot_reason or "Đơn đặt chỗ hiện không thể hủy.",
+                status_code=409,
+            )
+
+        start_at_vn = _as_gmt7(locked_res.start_at)
+        (
+            remaining_minutes,
+            _,
+            refund_percent,
+            _,
+            _,
+            refund_amount,
+            retained_amount,
+            _,
+            _,
+            _,
+        ) = _evaluate_refund_policy(
+            start_at_vn,
+            now_vn=now_vn,
+            deposit_paid=locked_res.deposit_paid,
+            configs=configs,
+        )
+
+        old_status = locked_res.status
+        old_refund_amount = locked_res.refund_amount
+
+        locked_res.status = "cancelled"
+        locked_res.hold_expires_at = None
+        locked_res.cancel_reason = payload.reason
+        locked_res.cancelled_at = now_vn
+        locked_res.refund_amount = old_refund_amount + refund_amount
+        locked_res.updated_at = now_vn
+
+        refund_txn: DepositTransaction | None = None
+        if refund_amount > 0:
+            existing_refund = db.scalar(
+                select(DepositTransaction)
+                .where(
+                    DepositTransaction.reservation_id == locked_res.id,
+                    DepositTransaction.txn_type == "refund",
+                )
+                .order_by(DepositTransaction.id.desc())
+                .limit(1)
+            )
+            if existing_refund is not None:
+                refund_txn = existing_refund
+            else:
+                orig_deposit = db.scalar(
+                    select(DepositTransaction)
+                    .where(
+                        DepositTransaction.reservation_id == locked_res.id,
+                        DepositTransaction.txn_type == "deposit",
+                        DepositTransaction.status == "success",
+                    )
+                    .order_by(DepositTransaction.id.desc())
+                    .limit(1)
+                )
+                provider = orig_deposit.provider if orig_deposit is not None else "vnpay"
+                orig_txn_ref = orig_deposit.txn_ref if orig_deposit is not None else None
+                refund_meta: dict[str, object] = {
+                    "source": "customer_cancel",
+                    "refund_percent": refund_percent,
+                    "remaining_minutes_before_start": remaining_minutes,
+                    "deposit_paid_basis": locked_res.deposit_paid,
+                    "refund_full_hours": configs["refund_full_hours"],
+                    "refund_half_hours": configs["refund_half_hours"],
+                    "original_deposit_txn_ref": orig_txn_ref,
+                    "cancel_reason": payload.reason,
+                    "requested_by_user_id": current_user.id,
+                    "requested_at": now_vn.isoformat(),
+                }
+                for attempt in range(3):
+                    candidate_txn = DepositTransaction(
+                        reservation_id=locked_res.id,
+                        provider=provider,
+                        txn_ref=_generate_refund_txn_ref(locked_res.id, now_vn),
+                        provider_txn_id=None,
+                        amount=refund_amount,
+                        txn_type="refund",
+                        status="need_refund",
+                        hmac_verified=False,
+                        response_code=None,
+                        raw_callback_meta=refund_meta,
+                        processed_at=None,
+                        created_at=now_vn,
+                    )
+                    try:
+                        with db.begin_nested():
+                            db.add(candidate_txn)
+                            db.flush()
+                        refund_txn = candidate_txn
+                        break
+                    except IntegrityError as exc:
+                        if _is_duplicate_txn_ref_error(exc) and attempt < 2:
+                            continue
+                        raise
+
+                if refund_txn is not None:
+                    db.add(
+                        ReservationAuditLog(
+                            reservation_id=locked_res.id,
+                            actor_id=current_user.id,
+                            action="refund_request_created",
+                            old_value=None,
+                            new_value={
+                                "refund_txn_id": refund_txn.id,
+                                "txn_ref": refund_txn.txn_ref,
+                                "amount": refund_txn.amount,
+                                "refund_percent": refund_percent,
+                                "status": refund_txn.status,
+                                "original_deposit_txn_ref": orig_txn_ref,
+                            },
+                            reason=(
+                                f"Tạo yêu cầu hoàn cọc {refund_txn.txn_ref} "
+                                f"({format_vnd(refund_txn.amount)} — {refund_percent}%) "
+                                "chờ Quản lý xử lý."
+                            ),
+                            created_at=now_vn,
+                        )
+                    )
+
+        db.add(
+            ReservationAuditLog(
+                reservation_id=locked_res.id,
+                actor_id=current_user.id,
+                action="reservation_cancelled",
+                old_value={
+                    "status": old_status,
+                    "deposit_paid": locked_res.deposit_paid,
+                    "refund_amount": old_refund_amount,
+                },
+                new_value={
+                    "status": "cancelled",
+                    "cancelled_at": now_vn.isoformat(),
+                    "cancel_reason": payload.reason,
+                    "table_released": True,
+                    "refund_percent": refund_percent,
+                    "refund_amount": refund_amount,
+                    "retained_amount": retained_amount,
+                    "total_refund_amount": locked_res.refund_amount,
+                    "refund_txn_ref": refund_txn.txn_ref if refund_txn else None,
+                },
+                reason=(
+                    f"Khách hàng hủy đơn {locked_res.code} và giải phóng bàn. "
+                    f"Mức hoàn cọc áp dụng: {refund_percent}% ({format_vnd(refund_amount)})."
+                    + (f" Lý do: {payload.reason}" if payload.reason else "")
+                ),
+                created_at=now_vn,
+            )
+        )
+
+        # FR-10: Không gửi nhắc lịch cho đơn đã hủy
+        pending_reminders = list(
+            db.scalars(
+                select(Notification).where(
+                    Notification.reservation_id == locked_res.id,
+                    Notification.event_type.in_(("reminder_24h", "reminder_2h")),
+                    Notification.status == "pending",
+                )
+            ).all()
+        )
+        for reminder in pending_reminders:
+            reminder.status = "skipped"
+            reminder.error_message = "Bỏ qua do đơn đặt chỗ đã bị hủy."
+
+        recipient = (locked_res.customer_email or "").strip()
+        if recipient:
+            db.add(
+                Notification(
+                    reservation_id=locked_res.id,
+                    channel="email",
+                    recipient=recipient,
+                    event_type="reservation_cancelled",
+                    status="pending",
+                    retry_count=0,
+                    scheduled_at=now_vn,
+                    created_at=now_vn,
+                )
+            )
+            if refund_amount > 0:
+                db.add(
+                    Notification(
+                        reservation_id=locked_res.id,
+                        channel="email",
+                        recipient=recipient,
+                        event_type="refund_notice",
+                        status="pending",
+                        retry_count=0,
+                        scheduled_at=now_vn,
+                        created_at=now_vn,
+                    )
+                )
+
+        db.commit()
+        db.refresh(locked_res)
+        if refund_txn is not None:
+            db.refresh(refund_txn)
+
+        if table is None:
+            table = db.get(DiningTable, locked_res.table_id)
+        area = db.get(Area, table.area_id) if table is not None else None
+        assert table is not None
+
+        item_counts, payment_info, refund_info = _load_reservation_enrichment_maps(
+            db, [locked_res.id]
+        )
+        lines_cnt, total_qty = item_counts.get(locked_res.id, (0, 0))
+        pay_provider, pay_status = payment_info.get(locked_res.id, (None, None))
+        ref_status, ref_label, ref_code = refund_info.get(
+            locked_res.id, (None, None, None)
+        )
+        detail = _to_reservation_detail(
+            locked_res,
+            table=table,
+            area=area,
+            now_vn=now_vn,
+            default_temp_hold_minutes=rules.temp_hold_minutes,
+            item_lines_count=lines_cnt,
+            total_item_quantity=total_qty,
+            latest_payment_provider_label=pay_provider,
+            latest_payment_status_label=pay_status,
+            refund_request_status=ref_status,
+            refund_request_status_label=ref_label,
+            refund_request_ref=ref_code,
+            preorder_edit_cutoff_hours=configs["preorder_edit_cutoff_hours"],
+            noshow_grace_minutes=configs["noshow_grace_minutes"],
+        )
+        refund_brief = (
+            _to_refund_request_brief(refund_txn, reservation=locked_res)
+            if refund_txn is not None
+            else None
+        )
+
+        if refund_brief is not None:
+            msg = (
+                f"Đã hủy đơn {locked_res.code} và giải phóng bàn {table.code}. "
+                f"Yêu cầu hoàn cọc {refund_brief.txn_ref} ({format_vnd(refund_amount)}) "
+                "đã được gửi tới Quản lý xử lý."
+            )
+        elif locked_res.deposit_paid > 0:
+            msg = (
+                f"Đã hủy đơn {locked_res.code} và giải phóng bàn {table.code}. "
+                "Theo chính sách hủy sát giờ, đơn này không phát sinh khoản hoàn cọc."
+            )
+        else:
+            msg = (
+                f"Đã hủy đơn {locked_res.code} và giải phóng bàn {table.code}. "
+                "Đơn chưa thanh toán cọc nên không phát sinh yêu cầu hoàn tiền."
+            )
+
+        return ReservationCancelResponse(
+            message=msg,
+            reservation=detail,
+            table_released=True,
+            refund_percent=refund_percent,
+            refund_amount=refund_amount,
+            refund_amount_formatted=format_vnd(refund_amount),
+            retained_amount=retained_amount,
+            retained_amount_formatted=format_vnd(retained_amount),
+            refund_request=refund_brief,
+        )
+
+
+def list_refund_requests(
+    db: Session,
+    *,
+    status_filter: str | None = None,
+) -> RefundRequestListResponse:
+    """Liệt kê danh sách yêu cầu hoàn cọc (`txn_type='refund'`) để Quản lý theo dõi & xử lý."""
+    stmt = (
+        select(DepositTransaction, Reservation)
+        .join(Reservation, DepositTransaction.reservation_id == Reservation.id)
+        .where(DepositTransaction.txn_type == "refund")
+    )
+    if status_filter:
+        stmt = stmt.where(DepositTransaction.status == status_filter)
+    stmt = stmt.order_by(
+        DepositTransaction.created_at.desc(), DepositTransaction.id.desc()
+    )
+
+    rows = db.execute(stmt).all()
+    items = [
+        _to_refund_request_brief(txn, reservation=res) for txn, res in rows
+    ]
+    return RefundRequestListResponse(total=len(items), items=items)
