@@ -24,23 +24,23 @@ export function CustomerLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-cream text-stone-900">
       <header className="sticky top-0 z-30 bg-cream/95 backdrop-blur border-b border-stone-200/80">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-4">
-          <Link to="/" className="group flex flex-col">
-            <span className="font-serif text-3xl font-semibold tracking-tight text-brand leading-none">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between gap-3 lg:gap-6">
+          <Link to="/" className="group flex flex-col shrink-0 whitespace-nowrap">
+            <span className="font-serif text-[26px] font-medium tracking-tight text-brand leading-none">
               Vườn Phố
             </span>
-            <span className="text-[10px] tracking-[0.2em] uppercase text-stone-500 mt-1">
+            <span className="text-[9px] tracking-[0.22em] uppercase text-stone-500 mt-1">
               Ẩm thực • Kết nối
             </span>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-stone-600">
+          <nav className="hidden md:flex items-center gap-4 lg:gap-8 text-[13px] lg:text-sm font-medium text-stone-600">
             {NAV_ITEMS.map((item) =>
               item.to.startsWith('/#') ? (
                 <a
                   key={item.to}
                   href={item.to}
-                  className="hover:text-brand transition-colors"
+                  className="whitespace-nowrap hover:text-brand transition-colors"
                 >
                   {item.label}
                 </a>
@@ -51,8 +51,8 @@ export function CustomerLayout() {
                   end={item.end}
                   className={({ isActive }) =>
                     isActive
-                      ? 'text-brand font-semibold'
-                      : 'hover:text-brand transition-colors'
+                      ? 'whitespace-nowrap text-brand font-semibold'
+                      : 'whitespace-nowrap hover:text-brand transition-colors'
                   }
                 >
                   {item.label}
@@ -61,25 +61,25 @@ export function CustomerLayout() {
             )}
           </nav>
 
-          <div className="hidden md:flex items-center gap-4">
+          <div className="hidden md:flex items-center gap-3 lg:gap-4 shrink-0">
             {isAuthenticated && user ? (
               <>
                 {(user.role === 'staff' || user.role === 'manager') && (
                   <Link
                     to={user.role === 'staff' ? '/ops/reservations' : '/ops'}
-                    className="rounded-lg bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-muted transition-colors"
+                    className="whitespace-nowrap rounded-lg bg-brand-soft px-3 py-1.5 text-xs font-semibold text-brand hover:bg-brand-muted transition-colors"
                   >
                     Vận hành ({getRoleDisplayLabel(user.role)})
                   </Link>
                 )}
-                <span className="text-sm font-medium text-stone-700">
+                <span className="hidden xl:inline max-w-[140px] truncate whitespace-nowrap text-[13px] lg:text-sm font-medium text-stone-700">
                   {user.full_name}
                 </span>
                 <button
                   type="button"
                   onClick={handleLogout}
                   disabled={isLoggingOut}
-                  className="text-sm font-medium text-cancel-text hover:underline disabled:opacity-60"
+                  className="whitespace-nowrap text-[13px] lg:text-sm font-medium text-cancel-text hover:underline disabled:opacity-60"
                 >
                   {isLoggingOut ? 'Đang thoát...' : 'Đăng xuất'}
                 </button>
@@ -88,13 +88,13 @@ export function CustomerLayout() {
               <>
                 <Link
                   to="/login"
-                  className="text-sm font-medium text-stone-700 hover:text-brand transition-colors"
+                  className="whitespace-nowrap text-[13px] lg:text-sm font-medium text-stone-700 hover:text-brand transition-colors"
                 >
                   Đăng nhập
                 </Link>
                 <Link
                   to="/register"
-                  className="text-sm font-medium text-brand hover:underline transition-colors"
+                  className="whitespace-nowrap text-[13px] lg:text-sm font-medium text-brand hover:underline transition-colors"
                 >
                   Đăng ký
                 </Link>
@@ -103,7 +103,7 @@ export function CustomerLayout() {
 
             <Link
               to="/booking"
-              className="inline-flex items-center gap-2 rounded-lg bg-brand px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-dark transition-colors"
+              className="whitespace-nowrap inline-flex items-center gap-2 rounded-lg bg-brand px-3.5 lg:px-4 py-2.5 text-[13px] lg:text-sm font-medium text-white hover:bg-brand-dark transition-colors"
             >
               <span>Đặt bàn ngay</span>
               <span aria-hidden="true">→</span>
@@ -175,10 +175,10 @@ export function CustomerLayout() {
         <Outlet />
       </main>
 
-      <footer className="bg-brand-dark text-stone-200 mt-16">
+      <footer className="bg-brand-dark text-stone-200 mt-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 md:grid-cols-3 gap-8">
           <div>
-            <p className="font-serif text-3xl text-white">Vườn Phố</p>
+            <p className="font-serif text-3xl font-normal text-white">Vườn Phố</p>
             <p className="text-sm text-stone-300 mt-2">Một chốn xanh, vạn vị thân quen.</p>
           </div>
           <div>
@@ -192,13 +192,13 @@ export function CustomerLayout() {
                 </Link>
               </li>
               <li>
-                <Link to="/booking" className="hover:text-white">
-                  Đặt bàn theo khung giờ
-                </Link>
+                <a href="/#khong-gian" className="hover:text-white">
+                  Không gian
+                </a>
               </li>
               <li>
-                <Link to="/ops" className="hover:text-white">
-                  Không gian vận hành (NV/QL)
+                <Link to="/booking" className="hover:text-white">
+                  Đặt bàn
                 </Link>
               </li>
             </ul>
@@ -208,14 +208,14 @@ export function CustomerLayout() {
               Thông tin
             </p>
             <ul className="mt-3 space-y-2 text-sm text-stone-300">
-              <li>1 cơ sở tại TP. Hồ Chí Minh</li>
-              <li>Tiền tệ chuẩn: VNĐ (₫)</li>
-              <li>Múi giờ chuẩn: Việt Nam (GMT+7)</li>
+              <li>TP. Hồ Chí Minh</li>
+              <li>Chính sách đặt cọc &amp; hủy</li>
+              <li>Hỗ trợ từ nhân viên</li>
             </ul>
           </div>
         </div>
         <div className="border-t border-white/10">
-          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row items-center justify-between text-xs text-stone-400 gap-2">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 py-4 pb-16 sm:pb-4 sm:pr-32 flex flex-col sm:flex-row items-center justify-between text-xs text-stone-400 gap-2">
             <span>© 2026 Nhà hàng Ẩm thực Vườn Phố</span>
             <span>QL09-W • GMT+7 • VNĐ</span>
           </div>

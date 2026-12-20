@@ -18,10 +18,10 @@ Theo **`CR-01`**, nhóm áp dụng 100% gói **Free Tier & Sandbox (`0 VNĐ`)** 
 ### 1.1 Bảng Hạ tầng & Dịch vụ Staging (`0 VNĐ`)
 | Thành phần | Dịch vụ dự kiến (`Free Tier`) | Chi phí | Vai trò trên Staging | Trạng thái (`16/12/2026`) | URL / Đầu mối |
 | :--- | :--- | :---: | :--- | :---: | :--- |
-| **Front-end (Web)** | **Vercel** *(Auto-deploy nhánh `develop`)* | `0 VNĐ` | Giao diện khách & vận hành responsive (`HTTPS` sẵn) | *Chờ triển khai `US-28`* | `Dev Fullstack` *(điền URL khi xong)* |
-| **Back-end (API)** | **Render / Railway Free** *(Auto-deploy nhánh `develop`)* | `0 VNĐ` | FastAPI + Swagger `/docs` + `/health` (`HTTPS` cho IPN) | *Chờ triển khai `US-28`* | `Dev Fullstack` *(điền URL khi xong)* |
-| **Database** | **Supabase / Neon PostgreSQL 16** *(bật `btree_gist`)* | `0 VNĐ` | Lưu `16` bảng (13 Core + 3 AI), dữ liệu mẫu `US-16` | *Chờ cấu hình `US-28`* | `Dev Fullstack` & `AI Dev` |
-| **Chatbot AI (LLM)** | **Ollama self-host (`gemma3:4b`)** | `0 VNĐ` | `docker-compose.ollama.yml` / endpoint fallback an toàn | *Chờ đóng gói `1.9.5.1`* | `AI Dev` |
+| **Front-end (Web)** | **Vercel** *(Auto-deploy nhánh `develop`)* | `0 VNĐ` | Giao diện khách & vận hành responsive (`HTTPS` sẵn, [vercel.json](../frontend/vercel.json)) | **Đã đóng gói (`US-28`)** *(xem [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md))* | `Dev Fullstack` *(điền URL live sau khi gắn Vercel)* |
+| **Back-end (API)** | **Render / Railway Free** *(Auto-deploy nhánh `develop`)* | `0 VNĐ` | FastAPI + Swagger `/docs` + `/health` ([render.yaml](../render.yaml), [Dockerfile.prod](../backend/Dockerfile.prod)) | **Đã đóng gói (`US-28`)** *(tự chạy migration + `bootstrap_staging`)* | `Dev Fullstack` *(điền URL live sau khi gắn Render)* |
+| **Database** | **Supabase / Neon PostgreSQL 16** *(bật `btree_gist`)* | `0 VNĐ` | Lưu `16` bảng (13 Core + 3 AI), dữ liệu mẫu `US-16` + `3` tài khoản demo GV/PO | **Sẵn sàng bootstrap tự động (`US-28`)** | `Dev Fullstack` & `AI Dev` |
+| **Chatbot AI (LLM)** | **Ollama self-host (`gemma3:4b`)** | `0 VNĐ` | `docker-compose.ollama.yml` / endpoint fallback an toàn `is_fallback: true` | **Đã đóng gói (`MC-82`, `MC-83`)** | `AI Dev` |
 | **Cổng thanh toán** | **VNPay Sandbox** *(Dự phòng: MoMo Sandbox)* | `0 VNĐ` | Đặt cọc thử nghiệm, `HMAC-SHA512`, `IPN URL` | **Đã đăng ký tài khoản** *(lưu secret nội bộ)* | `PM/SM` & `Dev Fullstack` |
 | **Email thông báo** | **Brevo Free** (`300 email/ngày`) + Mailpit local | `0 VNĐ` | Xác thực tài khoản, xác nhận/hủy & nhắc lịch `24h`/`2h` | *Cần tạo API key trước `US-27`* | `Dev Fullstack` |
 | **SMS nhắc lịch `2h`** | **MockSMSProvider** *(mặc định `SMS_ENABLED=false`)* | `0 VNĐ` | Tránh phát sinh phí; ghi log & fallback Email | **Đã khóa cờ mặc định tắt** | `PM/SM` & `Dev Fullstack` |

@@ -134,15 +134,24 @@ export function LoginPage() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Cột trái giới thiệu trên Desktop (theo Figma 10_dang_nhap.png) */}
-        <div className="hidden lg:flex lg:col-span-5 rounded-3xl bg-gradient-to-br from-brand via-brand to-brand-dark text-white p-10 flex-col justify-between relative overflow-hidden shadow-sm">
+        <div className="hidden lg:flex lg:col-span-5 rounded-3xl bg-brand-dark text-white p-10 flex-col justify-between relative overflow-hidden shadow-sm">
+          <img
+            src="https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1000&q=80"
+            alt="Không gian Nhà hàng Ẩm thực Vườn Phố"
+            className="absolute inset-0 h-full w-full object-cover object-center"
+          />
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 bg-gradient-to-b from-[#163325]/65 via-[#163325]/55 to-[#122A1E]/92"
+          />
           <div className="relative z-10">
-            <p className="text-xs uppercase tracking-[0.2em] text-amber-200/90 font-medium">
+            <p className="text-xs uppercase tracking-[0.2em] text-stone-100/90 font-medium">
               Nhà hàng Ẩm thực Vườn Phố
             </p>
           </div>
 
-          <div className="relative z-10 space-y-5 my-auto py-12">
-            <h2 className="font-serif text-4xl xl:text-5xl font-semibold leading-[1.12]">
+          <div className="relative z-10 space-y-5 mt-auto pt-24">
+            <h2 className="font-serif text-4xl xl:text-[44px] font-normal leading-[1.15]">
               Chào bạn,
               <br />
               mời ghé vườn.
@@ -153,18 +162,13 @@ export function LoginPage() {
               Đặt bàn, chọn món và an tâm chờ ngày hẹn.
             </p>
 
-            <div className="pt-6 border-t border-white/15 space-y-2 text-xs">
-              <p className="uppercase tracking-[0.16em] text-amber-200/90 font-medium">
+            <div className="pt-5 border-t border-white/20 space-y-2 text-xs">
+              <p className="uppercase tracking-[0.16em] text-stone-200 font-medium">
                 Đặt bàn dễ dàng &nbsp;/&nbsp; Chọn món trước
               </p>
               <p className="text-stone-300">Một chốn xanh, vạn vị thân quen.</p>
             </div>
           </div>
-
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute -bottom-24 -right-24 h-72 w-72 rounded-full bg-amber-300/10 blur-2xl"
-          />
         </div>
 
         {/* Cột phải biểu mẫu Đăng nhập (theo Figma 10_dang_nhap.png & 12_dang_nhap_dien_thoai.png) */}
@@ -184,7 +188,7 @@ export function LoginPage() {
 
           <form onSubmit={handleSubmit} noValidate className="mt-8 space-y-5">
             <div>
-              <h1 className="font-serif text-3xl sm:text-4xl font-semibold text-stone-900">
+              <h1 className="font-serif text-3xl sm:text-4xl font-normal text-stone-900">
                 Mừng bạn trở lại
               </h1>
               <p className="text-sm text-stone-600 mt-1.5">

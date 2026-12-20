@@ -15,6 +15,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+psycopg://emenu_user@localhost:5432/emenu_db"
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origin_regex: str = ""
 
     jwt_secret_key: str = "changeme"
     jwt_algorithm: str = "HS256"

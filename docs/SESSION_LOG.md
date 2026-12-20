@@ -4,20 +4,20 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 19/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 20/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **`MC-80`** PM, **`MC-82`** & **`MC-83`** AI Dev, **`US-23`** (`MC-33`), **`US-24`** (`MC-34`), **`US-25`** (`MC-35`), **`US-26`** (`MC-36`) và **`US-27`** (`MC-37` — Email xác nhận & hủy đặt chỗ retry `<= 3` lần `FR-10`))* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — hoàn thiện **`US-28`** (triển khai Staging live Free Tier `0đ`), sau đó tiến tới **`M4` (`27/12/2026`, `Tag v0.2`)** & **UAT Tuần 8 (`05–08/01/2027`)** |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–3 (`US-01..US-22`), AI Sprint 4 (`MC-82`, `MC-83` + `ChatWidget`), **`US-23..US-26`** (`MC-33..MC-36`) và **`US-27` (`MC-37`, `FR-10`)**: [email_service.py](../backend/app/services/email_service.py), [notification_service.py](../backend/app/services/notification_service.py), [notifications_router.py](../backend/app/api/v1/notifications_router.py), job nền [scheduler.py](../backend/app/core/scheduler.py) & log Email trên [MyBookingsPage.tsx](../frontend/src/pages/MyBookingsPage.tsx) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-27` `MC-37`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **100% Dev Story Sprint 4**: `MC-80`, `MC-82`, `MC-83`, `US-23`..`US-28`)* |
+| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — gắn Neon/Render/Vercel theo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md) lấy URL live cho GV & PO nghiệm thu, sau đó bước vào **Sprint 5 (`21/12 – 27/12/2026`, `M4` `Tag v0.2`)** |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`): bổ sung hạ tầng Staging Free Tier `0đ` auto-deploy từ `develop` ([render.yaml](../render.yaml), [vercel.json](../frontend/vercel.json), [Dockerfile.prod](../backend/Dockerfile.prod), [docker-compose.staging.yml](../docker-compose.staging.yml), [deploy-staging.yml](../.github/workflows/deploy-staging.yml), [bootstrap_staging.py](../backend/scripts/bootstrap_staging.py), [verify_staging.py](../backend/scripts/verify_staging.py)); chuẩn hóa font tiếng Việt `Lora + Be Vietnam Pro` và đồng bộ [HomePage.tsx](../frontend/src/pages/HomePage.tsx) / [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx) / [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) / [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) theo Figma (ẩn hoàn toàn bảng Docker/US-01) |
+| **Hồ sơ & Tài liệu** | Đã tạo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md), cập nhật [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md), [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-28` `MC-38`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
    - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
-   - `[FS]` Commit, push nhánh `MC-37-us-27-email-xac-nhận-va-hủy-dặt-chỗ` mở PR vào `develop`; tiếp tục **`US-28`** (deploy Staging Free Tier `0đ`).
+   - `[FS]` Commit, push nhánh `MC-38-us-28-triển-khai-staging` mở PR vào `develop`; kích hoạt Blueprint Render + Vercel + Neon theo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md) và điền URL live vào [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md); chuẩn bị Sprint 5 (`US-31..US-33`).
    - `[AI]` Phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
    - `[BA]` Test trực tiếp 4 kịch bản callback VNPay Sandbox (`97`/`02`/`04`/trễ/thất bại), Web Chatbox & sơ đồ trạng thái bàn 5 màu.
 
@@ -42,6 +42,30 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-20 11:46 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-38-us-28-triển-khai-staging` | Jira: `MC-38`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-38` lên `origin/develop` (`117abb6`), triển khai hạ tầng **`[US-28]` Triển khai Staging** (`WBS 1.9.4.2, 1.9.5.1`, Free Tier `0đ` auto-deploy từ nhánh `develop`, có sẵn dữ liệu mẫu & tài khoản demo cho GV/PO), đồng thời khắc phục font chữ tiếng Việt, chuẩn hóa giao diện giống Figma và ẩn bảng trạng thái Docker/kỹ thuật trên Trang chủ.
+- **Đã hoàn thành:**
+  - **Hạ tầng Staging & Auto-deploy (`develop`):**
+    - Tạo [render.yaml](../render.yaml) (Render Blueprint Free, auto-deploy từ nhánh `develop`, `healthCheckPath: /health`, `Dockerfile.prod`), [backend/Dockerfile.prod](../backend/Dockerfile.prod), [start_staging.sh](../backend/scripts/start_staging.sh) (tự chạy `alembic upgrade heads` → `bootstrap_staging` → `uvicorn`), [bootstrap_staging.py](../backend/scripts/bootstrap_staging.py) (nạp idempotent `seed_core`, `seed_ai` và `3` tài khoản demo `manager`/`staff`/`customer` qua biến môi trường `STAGING_DEMO_PASSWORD`, tuyệt đối không hardcode mật khẩu) và [verify_staging.py](../backend/scripts/verify_staging.py) (smoke-test `/health`, `/docs`, `/api/v1/menu/dishes`, `/api/v1/tables/public/areas`, `/api/v1/chat/health`, Frontend SPA routes).
+    - Tạo [frontend/vercel.json](../frontend/vercel.json) (SPA rewrite `/index.html` + security headers), [frontend/Dockerfile.prod](../frontend/Dockerfile.prod), [docker/nginx/staging.conf](../docker/nginx/staging.conf), [docker-compose.staging.yml](../docker-compose.staging.yml) và workflow GitHub Actions [deploy-staging.yml](../.github/workflows/deploy-staging.yml) kích hoạt tự động khi push lên `develop`.
+    - Bổ sung `CORS_ORIGIN_REGEX` trong [config.py](../backend/app/core/config.py), [main.py](../backend/app/main.py) & [backend/.env.example](../backend/.env.example) để hỗ trợ domain preview Vercel Staging.
+  - **Chuẩn hóa Font chữ, Giao diện Figma & Ẩn bảng Docker:**
+    - Đổi font serif từ `Cormorant Garamond` (lỗi ghép glyph dấu tiếng Việt ở weight 600/700) sang **`Lora`** (`400..700` hỗ trợ tiếng Việt đầy đủ) kết hợp **`Be Vietnam Pro`** (`300..700`) tại [index.html](../frontend/index.html), [tailwind.config.js](../frontend/tailwind.config.js) & [index.css](../frontend/src/index.css).
+    - Dựng lại trọn vẹn [HomePage.tsx](../frontend/src/pages/HomePage.tsx) bám sát Figma `01_trang_chu.png`: **ẩn hoàn toàn bảng trạng thái Docker/FastAPI/PostgreSQL (`US-01`)**, bổ sung Hero ảnh sân vườn toàn chiều rộng (`01 / 03`), thanh tìm bàn nhanh điều hướng `/booking?...`, khối `Chạm vào sự an yên`, `3` thẻ món nổi bật có ảnh lớn, khối không gian tương tác `01–03`, `3` bước đặt bàn và banner Trợ lý AI bấm mở trực tiếp `ChatWidget`.
+    - Tinh chỉnh [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx) (wordmark + footer đúng Figma) và bổ sung nền ảnh sân vườn + chuẩn weight chữ serif trên [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) & [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) theo `figma/10_dang_nhap.png` & `11_dang_ky.png`.
+  - **Kiểm thử & Tài liệu:** Tạo [test_staging_deploy.py](../backend/tests/core/test_staging_deploy.py) (`2` bộ test kiểm tra toàn bộ artifact Staging + idempotent `bootstrap_staging`), cập nhật [HomePage.test.tsx](../frontend/src/test/HomePage.test.tsx), tạo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md), cập nhật [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md) & tick `[x]` `US-28` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Dùng `STAGING_DEMO_PASSWORD` từ biến môi trường dashboard cloud thay vì hardcode mật khẩu mẫu trong Git để tuân thủ tuyệt đối kiểm tra bảo mật GitGuardian và `NFR-02`.
+  - Chạy `alembic upgrade heads` và `bootstrap_staging` ngay trong `start_staging.sh` (kèm `STAGING_AUTO_SEED=true`) để mọi lần redeploy hoặc khởi tạo DB trống trên Render/Neon/Docker đều có ngay dữ liệu mẫu cho GVHD & PO.
+- **Vấn đề / Blocker:** Không có blocker mã nguồn; cần gắn repo lên Render + Vercel + Neon theo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md) để lấy URL live chính thức cho `Demo S4`.
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v`: **`80 passed, 1 skipped`** (`1` test PG16 bỏ qua trên SQLite; gồm `2/2` test `test_staging_deploy.py`). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
+  - Front-end `npm.cmd run test` (`vitest run`): **`14/14` file, `51/51` passed** (gồm `HomePage.test.tsx` xác nhận đã ẩn bảng Docker/API).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-38-us-28-triển-khai-staging` và mở PR vào `develop`.
+  2. Gắn Render (`render.yaml`) + Vercel (`frontend/`) + Neon PG16 theo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md) và gửi URL Staging cho GVHD & PO nghiệm thu.
 
 ### [2026-12-19 13:29 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-37-us-27-email-xac-nhận-va-hủy-dặt-chỗ` | Jira: `MC-37`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-37` lên `origin/develop` (`37480b7`) và triển khai **`[US-27]` Email xác nhận và hủy đặt chỗ** (`FR-10`, `WBS 1.9.4.2`, Sprint 4, `3 SP`: gửi email khi cọc thành công và khi hủy; nội dung đủ mã đặt chỗ, giờ, bàn, chính sách hủy; gửi lỗi tự động thử lại tối đa `3 lần` và ghi trạng thái gửi).
