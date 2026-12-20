@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.config import AISettings
 from app.ai.ollama_client import OllamaClient
-from app.ai.prompts import build_chat_messages, build_fallback_reply
+from app.ai.prompts import build_chat_messages, build_fallback_reply, build_system_prompt
 from app.ai.rag_retriever import RagRetriever, extract_budget_vnd
 from app.api.v1.chat_router import get_ollama_client
 from app.core.database import build_engine, get_db
@@ -301,6 +301,7 @@ def test_rag_retriever_excludes_all_spicy_dishes_for_natural_non_spicy_queries(
     }
     non_spicy_queries = [
         "nhà hàng có những món ăn gì phù hợp với tôi. Tôi không ăn cay được",
+        "tôi không ăn cay được hãy cho liệt kê giúp tôi",
         "Mình k ăn được đồ cay, gợi ý món nhé",
         "Tôi kiêng cay và không ăn ớt, có món nào phù hợp?",
         "Gợi ý món không cay cho bé",
@@ -329,6 +330,15 @@ def test_rag_retriever_excludes_all_spicy_dishes_for_natural_non_spicy_queries(
                     ctx.dishes[0].name,
                     ctx.dishes[0].tags,
                 )
+
+            # Kiểm tra "hãy" không khớp nhầm vào "chay" và prompt giữ gọn cho suy luận CPU
+            hay_ctx = retriever.retrieve(
+                db, "tôi không ăn cay được hãy cho liệt kê giúp tôi", max_dishes=4
+            )
+            assert any(
+                "chay" not in [t.lower() for t in dish.tags] for dish in hay_ctx.dishes
+            ), [(d.code, d.name, d.tags) for d in hay_ctx.dishes]
+            assert len(build_system_prompt(hay_ctx)) < 1800
 
             # Đối chứng dương: khách hỏi món cay vẫn nhận được món cay bình thường
             spicy_ctx = retriever.retrieve(db, "Gợi ý món cay", max_dishes=4)

@@ -55,6 +55,10 @@ _STOPWORDS = {
     "mon",
     "an",
     "uong",
+    "hay",
+    "giup",
+    "liet",
+    "ke",
 }
 
 _MENU_INTENT_KEYWORDS = (
@@ -526,13 +530,13 @@ class RagRetriever:
 
             score = 0.0
             for tok in query_tokens:
-                if tok in name_norm:
+                if _contains_phrase(name_norm, tok):
                     score += 3.5
-                if tok in tags_norm:
+                if _contains_phrase(tags_norm, tok):
                     score += 3.0
-                if tok in cat_norm:
+                if _contains_phrase(cat_norm, tok):
                     score += 2.5
-                if tok in desc_norm:
+                if _contains_phrase(desc_norm, tok):
                     score += 1.2
 
             # Bonus ngữ nghĩa theo nhãn chuẩn của nhà hàng
@@ -673,7 +677,13 @@ class RagRetriever:
             if has_menu_intent
             else []
         )
-        docs = self.retrieve_knowledge_docs(db, query, max_docs=max_docs)
+        all_docs = self.retrieve_knowledge_docs(db, query, max_docs=max_docs)
+        matched_docs = [doc for doc in all_docs if doc.score > 0]
+        if has_menu_intent:
+            # Khi khách chỉ hỏi thực đơn, giảm tối đa tài liệu tri thức không liên quan để rút ngắn prompt CPU
+            docs = matched_docs[: min(max_docs, 2)] if matched_docs else all_docs[:1]
+        else:
+            docs = matched_docs if matched_docs else all_docs[: min(max_docs, 2)]
         return RagContext(
             query=query,
             has_menu_intent=has_menu_intent,

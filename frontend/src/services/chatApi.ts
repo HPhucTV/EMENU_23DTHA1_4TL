@@ -61,7 +61,7 @@ export async function sendChatMessage(
   const { data } = await httpClient.post<ChatMessageResponse>(
     '/api/v1/chat/messages',
     payload,
-    { timeout: 60000 },
+    { timeout: 75000 },
   );
   return data;
 }
