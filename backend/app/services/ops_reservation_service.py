@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+import re
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -49,6 +50,31 @@ from app.services.reservation_service import (
     _to_reservation_detail,
     expire_overdue_holds,
 )
+
+
+_PHONE_SEPARATOR_RE = re.compile(r"[\s.\-()]+")
+
+
+def _normalize_phone_digits(raw: str | None) -> str:
+    """Chuẩn hóa SĐT lưu trong CSDL về chuỗi chữ số đầu 0 để so khớp nhất quán."""
+    if not raw:
+        return ""
+    cleaned = _PHONE_SEPARATOR_RE.sub("", raw.strip())
+    if cleaned.startswith("+84"):
+        cleaned = "0" + cleaned[3:]
+    elif cleaned.startswith("84") and len(cleaned) in (11, 12) and cleaned.isdigit():
+        cleaned = "0" + cleaned[2:]
+    return cleaned
+
+
+def _normalize_phone_search_query(raw: str) -> str:
+    """Chuẩn hóa chuỗi lọc SĐT Việt Nam: bỏ dấu cách/gạch/chấm/ngoặc và quy đổi +84 / 84 -> 0."""
+    cleaned = _PHONE_SEPARATOR_RE.sub("", raw.strip())
+    if cleaned.startswith("+84"):
+        return "0" + cleaned[3:]
+    if cleaned.startswith("84") and len(cleaned) in (11, 12) and cleaned.isdigit():
+        return "0" + cleaned[2:]
+    return cleaned
 
 
 def _compute_overdue_checkin(
@@ -283,18 +309,26 @@ def list_ops_reservations(
         code_lower = code_clean.lower()
         filtered = [r for r in filtered if code_lower in (r.code or "").lower()]
     if phone_clean:
+        phone_query = _normalize_phone_search_query(phone_clean)
         filtered = [
             r
             for r in filtered
-            if r.customer_phone and phone_clean in r.customer_phone
+            if phone_query
+            and phone_query in _normalize_phone_digits(r.customer_phone)
         ]
     if q_clean:
         q_lower = q_clean.lower()
+        q_phone = _normalize_phone_search_query(q_clean)
+        has_digits = any(ch.isdigit() for ch in q_phone)
         filtered = [
             r
             for r in filtered
             if q_lower in (r.code or "").lower()
             or q_lower in (r.customer_phone or "").lower()
+            or (
+                has_digits
+                and q_phone in _normalize_phone_digits(r.customer_phone)
+            )
             or q_lower in (r.customer_name or "").lower()
         ]
 

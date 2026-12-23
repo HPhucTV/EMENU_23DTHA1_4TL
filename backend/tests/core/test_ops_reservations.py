@@ -575,3 +575,51 @@ def test_ops_reservation_full_detail_includes_customer_table_items_deposit_and_a
         assert resp_404.status_code == 404
     finally:
         app.dependency_overrides.clear()
+
+
+def test_ops_reservations_phone_filter_normalizes_vn_formats_and_q(
+    tmp_path: Path,
+) -> None:
+    """Kiểm thử hồi quy: lọc SĐT qua `phone` và `q` khớp cả dấu cách, gạch ngang, dấu chấm và +84/84."""
+    client, session_factory = _setup_env(tmp_path)
+    try:
+        with session_factory() as db:
+            world = _seed_ops_world(db)
+
+        staff_headers = _auth_header(int(world["staff_id"]), "staff")
+        day1 = str(world["day1"])
+
+        phone_variants = [
+            "0907 770 001",
+            "0907-770-001",
+            "0907.770.001",
+            "(0907) 770 001",
+            "+84907770001",
+            "+84 907-770.001",
+            "84907770001",
+            "770 001",
+        ]
+        for variant in phone_variants:
+            resp = client.get(
+                "/api/v1/reservations/ops",
+                params={"date": day1, "phone": variant},
+                headers=staff_headers,
+            )
+            assert resp.status_code == 200, f"Variant failed: {variant}"
+            data = resp.json()
+            assert data["total"] == 1, f"Expected 1 match for phone={variant!r}"
+            assert data["items"][0]["code"] == "VP-261225-001"
+
+        # Từ khóa nhanh `q` cũng khớp SĐT định dạng +84 / gạch ngang
+        for q_variant in ("+84 907 770 001", "0907-770-001"):
+            resp_q = client.get(
+                "/api/v1/reservations/ops",
+                params={"date": day1, "q": q_variant},
+                headers=staff_headers,
+            )
+            assert resp_q.status_code == 200
+            data_q = resp_q.json()
+            assert data_q["total"] == 1
+            assert data_q["items"][0]["code"] == "VP-261225-001"
+    finally:
+        app.dependency_overrides.clear()

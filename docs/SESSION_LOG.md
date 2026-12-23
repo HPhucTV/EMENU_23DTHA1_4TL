@@ -53,13 +53,13 @@
   - **Front-end (bám sát Figma `06_quan_ly_dat_cho.png`):**
     - Mở rộng [reservations.ts](../frontend/src/types/reservations.ts) & [reservationsApi.ts](../frontend/src/services/reservationsApi.ts) thêm `fetchOpsReservations` và `fetchOpsReservationDetail`.
     - Xây dựng [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) và gắn vào route `/ops/reservations` tại [App.tsx](../frontend/src/App.tsx) (bọc `RoleProtectedRoute` chỉ cho `['staff', 'manager']`): 4 thẻ KPI (`Tổng đặt chỗ`, `Đã xác nhận`, `Đang phục vụ`, `Tiền cọc đã nhận`), bộ lọc 5 tiêu chí (Ngày hẹn + Hôm nay/Tất cả ngày, Khu vực, Mã đơn, Số điện thoại, nhóm tab 8 trạng thái), bảng phân trang chọn dòng và panel chi tiết 2 tab (`Thông tin đơn`: khách/bàn/ghi chú/món giá chốt/khoản cọc & giao dịch; `Xem nhật ký`: lịch sử thay đổi & thông báo Email).
-  - **Kiểm thử & Tài liệu:** Tạo [test_ops_reservations.py](../backend/tests/core/test_ops_reservations.py) (`3` bộ test RBAC + lọc 5 tiêu chí + chi tiết đầy đủ) và [OperationsReservationsPage.test.tsx](../frontend/src/test/OperationsReservationsPage.test.tsx) (`3` bộ test KPI/chi tiết/audit log, lọc API và chặn `403` với `customer`); tick `[x]` `US-31` trong [ROADMAP.md](ROADMAP.md).
+  - **Kiểm thử & Tài liệu:** Tạo [test_ops_reservations.py](../backend/tests/core/test_ops_reservations.py) (`4` bộ test RBAC + lọc 5 tiêu chí + chuẩn hóa SĐT VN `spaces/dashes/dots/+84/84` + chi tiết đầy đủ) và [OperationsReservationsPage.test.tsx](../frontend/src/test/OperationsReservationsPage.test.tsx) (`3` bộ test KPI/chi tiết/audit log, lọc API và chặn `403` với `customer`); tick `[x]` `US-31` trong [ROADMAP.md](ROADMAP.md).
 - **Quyết định chốt:**
   - Tách riêng `ops_reservation_schemas.py` và `ops_reservation_service.py` cho phân hệ vận hành `FR-08` để tránh phình `reservation_service.py` và sẵn sàng mở rộng `US-32`/`US-33`.
   - Tính KPI tổng quan theo phạm vi `ngày + khu vực` (không bị reset về 0 khi nhân viên bấm chuyển tab trạng thái) khớp bố cục và trải nghiệm trên Figma `06_quan_ly_dat_cho.png`.
 - **Vấn đề / Blocker:** Không có blocker; sẵn sàng mở PR vào `develop`.
 - **Kiểm thử đã chạy:**
-  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v`: **`83 passed, 1 skipped`** (`1` test PG16 bỏ qua trên SQLite; gồm `3/3` test `test_ops_reservations.py`). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v`: **`84 passed, 1 skipped`** (`1` test PG16 bỏ qua trên SQLite; gồm `4/4` test `test_ops_reservations.py`, đã phủ chuẩn hóa SĐT VN). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
   - Front-end `npm.cmd run test` (`vitest run`): **`15/15` file, `54/54` passed** (gồm `3/3` test `OperationsReservationsPage.test.tsx`).
   - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi, `2.25s`)**.
 - **Bước tiếp theo:**
