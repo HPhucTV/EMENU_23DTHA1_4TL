@@ -1,5 +1,7 @@
 """REST API Giữ chỗ tạm thời 10 phút, chống trùng bàn & Giỏ món đặt trước (FR-05, FR-06 — US-18, US-21)."""
 
+from datetime import date
+
 from fastapi import APIRouter, Body, Depends, Query, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
@@ -7,6 +9,10 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_manager, require_staff_or_manager
 from app.models.core_models import User
+from app.schemas.ops_reservation_schemas import (
+    OpsReservationFullDetailResponse,
+    OpsReservationListResponse,
+)
 from app.schemas.payment_schemas import DepositTransactionStatus
 from app.schemas.reservation_schemas import (
     ExpireHoldsResponse,
@@ -24,6 +30,10 @@ from app.schemas.reservation_schemas import (
     ReservationListResponse,
     ReservationPreDepositSummaryResponse,
     ReservationStatus,
+)
+from app.services.ops_reservation_service import (
+    get_ops_reservation_detail,
+    list_ops_reservations,
 )
 from app.services.reservation_service import (
     ReservationServiceError,
@@ -147,6 +157,108 @@ def list_refund_requests_endpoint(
     db: Session = Depends(get_db),
 ) -> RefundRequestListResponse:
     return list_refund_requests(db, status_filter=status_filter)
+
+
+# =========================================================
+# Vận hành Nhân viên & Quản lý: Danh sách, lọc & chi tiết đơn (FR-08 — US-31)
+# =========================================================
+
+
+@router.get(
+    "/ops",
+    response_model=OpsReservationListResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Chưa đăng nhập",
+        },
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép truy cập danh sách vận hành đơn đặt chỗ",
+        },
+    },
+    summary="Danh sách & lọc đơn đặt chỗ vận hành theo ngày, trạng thái, khu vực, mã đơn, SĐT (Nhân viên / Quản lý)",
+)
+def list_ops_reservations_endpoint(
+    booking_date: date | None = Query(
+        default=None,
+        alias="date",
+        description="Lọc theo ngày dùng bữa YYYY-MM-DD (GMT+7). Bỏ trống để xem tất cả ngày.",
+    ),
+    status_filter: ReservationStatus | None = Query(
+        default=None,
+        alias="status",
+        description="Lọc theo trạng thái đơn đặt chỗ.",
+    ),
+    area_id: int | None = Query(
+        default=None,
+        ge=1,
+        description="Lọc theo mã khu vực (tầng trệt, sân vườn, VIP...).",
+    ),
+    code: str | None = Query(
+        default=None,
+        max_length=60,
+        description="Lọc theo mã đơn đặt chỗ (VD: VP-261223).",
+    ),
+    phone: str | None = Query(
+        default=None,
+        max_length=30,
+        description="Lọc theo số điện thoại khách hàng.",
+    ),
+    q: str | None = Query(
+        default=None,
+        max_length=100,
+        description="Tìm nhanh theo mã đơn, số điện thoại hoặc tên khách hàng.",
+    ),
+    page: int = Query(default=1, ge=1, description="Số trang (mặc định 1)."),
+    page_size: int = Query(
+        default=10,
+        ge=1,
+        le=100,
+        description="Số đơn hiển thị mỗi trang (1–100, mặc định 10).",
+    ),
+    _actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsReservationListResponse:
+    return list_ops_reservations(
+        db,
+        booking_date=booking_date,
+        status_filter=status_filter,
+        area_id=area_id,
+        code=code,
+        phone=phone,
+        q=q,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get(
+    "/ops/{reservation_id}",
+    response_model=OpsReservationFullDetailResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Chưa đăng nhập",
+        },
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép xem hồ sơ vận hành chi tiết đơn đặt chỗ",
+        },
+        status.HTTP_404_NOT_FOUND: {
+            "description": "Không tìm thấy đơn đặt chỗ",
+        },
+    },
+    summary="Xem chi tiết đầy đủ đơn đặt chỗ vận hành: khách, bàn, món, khoản cọc & lịch sử thay đổi (Nhân viên / Quản lý)",
+)
+def get_ops_reservation_detail_endpoint(
+    reservation_id: int,
+    _actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsReservationFullDetailResponse | JSONResponse:
+    try:
+        return get_ops_reservation_detail(
+            db,
+            reservation_id=reservation_id,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
 
 
 @router.get(
