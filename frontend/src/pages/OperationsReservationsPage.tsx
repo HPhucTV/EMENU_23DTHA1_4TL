@@ -1,0 +1,1059 @@
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { ENV } from '../config/env';
+import { formatDateTimeGMT7, formatVND } from '../lib/formatters';
+import { extractApiError } from '../services/authApi';
+import {
+  fetchOpsReservationDetail,
+  fetchOpsReservations,
+} from '../services/reservationsApi';
+import { fetchAreas } from '../services/tablesApi';
+import type { DepositTransactionStatus } from '../types/payments';
+import type {
+  NotificationStatus,
+  OpsReservationFilterParams,
+  ReservationAuditLogItem,
+  ReservationStatus,
+} from '../types/reservations';
+
+const STATUS_TABS: Array<{
+  value: '' | ReservationStatus;
+  label: string;
+}> = [
+  { value: '', label: 'Tất cả' },
+  { value: 'confirmed', label: 'Đã xác nhận' },
+  { value: 'checked_in', label: 'Đã đến' },
+  { value: 'pending_deposit', label: 'Chờ cọc' },
+  { value: 'completed', label: 'Hoàn thành' },
+  { value: 'cancelled', label: 'Đã hủy' },
+  { value: 'no_show', label: 'Không đến' },
+  { value: 'expired', label: 'Hết hạn' },
+];
+
+const PAGE_SIZE = 10;
+
+function getTodayGMT7Ymd(): string {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: ENV.TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date());
+  const y = parts.find((p) => p.type === 'year')?.value ?? '2026';
+  const m = parts.find((p) => p.type === 'month')?.value ?? '12';
+  const d = parts.find((p) => p.type === 'day')?.value ?? '01';
+  return `${y}-${m}-${d}`;
+}
+
+function formatYmdToVi(ymd: string): string {
+  const parts = ymd.split('-');
+  if (parts.length !== 3) return ymd;
+  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+}
+
+function getStatusBadgeClass(status: ReservationStatus): string {
+  switch (status) {
+    case 'confirmed':
+      return 'bg-emerald-50 text-emerald-800 border border-emerald-200';
+    case 'checked_in':
+      return 'bg-sky-50 text-sky-800 border border-sky-200';
+    case 'pending_deposit':
+      return 'bg-amber-50 text-amber-800 border border-amber-200';
+    case 'completed':
+      return 'bg-stone-100 text-stone-700 border border-stone-200';
+    case 'cancelled':
+      return 'bg-rose-50 text-rose-700 border border-rose-200';
+    case 'no_show':
+      return 'bg-orange-50 text-orange-800 border border-orange-200';
+    case 'expired':
+      return 'bg-stone-100 text-stone-500 border border-stone-200';
+  }
+}
+
+function getTxnBadgeClass(status: DepositTransactionStatus): string {
+  switch (status) {
+    case 'success':
+    case 'refunded':
+      return 'bg-emerald-50 text-emerald-800';
+    case 'pending':
+      return 'bg-amber-50 text-amber-800';
+    case 'need_refund':
+    case 'manual_refund':
+      return 'bg-orange-50 text-orange-800';
+    case 'failed':
+      return 'bg-rose-50 text-rose-700';
+  }
+}
+
+function getNotifBadgeClass(status: NotificationStatus): string {
+  switch (status) {
+    case 'sent':
+      return 'bg-emerald-50 text-emerald-800';
+    case 'pending':
+      return 'bg-amber-50 text-amber-800';
+    case 'failed':
+      return 'bg-rose-50 text-rose-700';
+    case 'skipped':
+      return 'bg-stone-100 text-stone-600';
+  }
+}
+
+function formatCompactJson(value: Record<string, unknown> | null): string | null {
+  if (!value || Object.keys(value).length === 0) return null;
+  const entries = Object.entries(value)
+    .slice(0, 6)
+    .map(([k, v]) => {
+      if (v === null || v === undefined) return `${k}: —`;
+      if (typeof v === 'object') return `${k}: ${JSON.stringify(v)}`;
+      return `${k}: ${String(v)}`;
+    });
+  return entries.join(' · ');
+}
+
+function formatAuditTransition(log: ReservationAuditLogItem): string | null {
+  const oldStr = formatCompactJson(log.old_value);
+  const newStr = formatCompactJson(log.new_value);
+  if (oldStr && newStr) {
+    return `Trước: ${oldStr} → Sau: ${newStr}`;
+  }
+  if (newStr) {
+    return `Chi tiết: ${newStr}`;
+  }
+  if (oldStr) {
+    return `Giá trị cũ: ${oldStr}`;
+  }
+  return null;
+}
+
+export function OperationsReservationsPage() {
+  const [searchParams] = useSearchParams();
+  const todayYmd = useMemo(() => getTodayGMT7Ymd(), []);
+
+  const initialDate = searchParams.get('date') ?? todayYmd;
+  const initialResIdParam = Number(searchParams.get('reservation_id') ?? '');
+  const initialSelectedId =
+    Number.isInteger(initialResIdParam) && initialResIdParam >= 1
+      ? initialResIdParam
+      : null;
+
+  const [selectedDate, setSelectedDate] = useState<string>(initialDate);
+  const [statusFilter, setStatusFilter] = useState<'' | ReservationStatus>('');
+  const [areaIdFilter, setAreaIdFilter] = useState<string>('');
+  const [codeFilter, setCodeFilter] = useState<string>('');
+  const [phoneFilter, setPhoneFilter] = useState<string>('');
+  const [page, setPage] = useState<number>(1);
+  const [selectedReservationId, setSelectedReservationId] = useState<
+    number | null
+  >(initialSelectedId);
+  const [detailTab, setDetailTab] = useState<'overview' | 'audit'>('overview');
+
+  const filterParams: OpsReservationFilterParams = useMemo(
+    () => ({
+      date: selectedDate || undefined,
+      status: statusFilter || undefined,
+      area_id: areaIdFilter ? Number(areaIdFilter) : undefined,
+      code: codeFilter.trim() || undefined,
+      phone: phoneFilter.trim() || undefined,
+      page,
+      page_size: PAGE_SIZE,
+    }),
+    [selectedDate, statusFilter, areaIdFilter, codeFilter, phoneFilter, page],
+  );
+
+  const areasQuery = useQuery({
+    queryKey: ['ops-areas-list'],
+    queryFn: () => fetchAreas(false),
+  });
+
+  const listQuery = useQuery({
+    queryKey: ['ops-reservations', filterParams],
+    queryFn: () => fetchOpsReservations(filterParams),
+  });
+
+  const listItems = listQuery.data?.items ?? [];
+
+  useEffect(() => {
+    if (listItems.length === 0) {
+      if (selectedReservationId !== null && initialSelectedId === null) {
+        setSelectedReservationId(null);
+      }
+      return;
+    }
+    const stillInList = listItems.some((item) => item.id === selectedReservationId);
+    if (!stillInList) {
+      setSelectedReservationId(listItems[0].id);
+    }
+  }, [listItems, selectedReservationId, initialSelectedId]);
+
+  const detailQuery = useQuery({
+    queryKey: ['ops-reservation-detail', selectedReservationId],
+    queryFn: () => fetchOpsReservationDetail(selectedReservationId as number),
+    enabled: selectedReservationId !== null,
+  });
+
+  const areas = areasQuery.data?.items ?? [];
+  const summary = listQuery.data?.summary;
+  const totalFiltered = listQuery.data?.total ?? 0;
+  const totalPages = listQuery.data?.total_pages ?? 1;
+  const currentPage = listQuery.data?.page ?? page;
+  const detail = detailQuery.data ?? null;
+
+  const hasCustomFilter = Boolean(
+    selectedDate !== todayYmd ||
+      statusFilter ||
+      areaIdFilter ||
+      codeFilter.trim() ||
+      phoneFilter.trim(),
+  );
+
+  const handleResetFilters = () => {
+    setSelectedDate(todayYmd);
+    setStatusFilter('');
+    setAreaIdFilter('');
+    setCodeFilter('');
+    setPhoneFilter('');
+    setPage(1);
+  };
+
+  const listHeading = selectedDate
+    ? selectedDate === todayYmd
+      ? 'Các cuộc hẹn hôm nay'
+      : `Các cuộc hẹn ngày ${formatYmdToVi(selectedDate)}`
+    : 'Tất cả cuộc hẹn';
+
+  const dateSubtitle = selectedDate
+    ? selectedDate === todayYmd
+      ? 'Trong ngày hôm nay'
+      : `Ngày ${formatYmdToVi(selectedDate)}`
+    : 'Toàn bộ các ngày';
+
+  return (
+    <div className="space-y-6">
+      {/* Tiêu đề & CTA xem sơ đồ bàn bám sát Figma 06_quan_ly_dat_cho */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-serif text-3xl font-semibold tracking-tight text-brand sm:text-4xl">
+            Quản lý đặt chỗ
+          </h1>
+          <p className="mt-1.5 text-sm text-stone-600">
+            Nắm rõ từng cuộc hẹn, sẵn sàng đón từng vị khách.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => {
+              void listQuery.refetch();
+              if (selectedReservationId !== null) {
+                void detailQuery.refetch();
+              }
+            }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm font-medium text-stone-700 hover:border-brand hover:text-brand transition-colors"
+          >
+            Làm mới
+          </button>
+          <Link
+            to="/ops/tables"
+            className="inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-brand-dark transition-colors"
+          >
+            <span>Xem sơ đồ bàn</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      </div>
+
+      {/* 4 Thẻ KPI tổng quan giống Figma */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Tổng đặt chỗ</p>
+          <p
+            data-testid="kpi-total-count"
+            className="mt-2 font-serif text-3xl font-semibold text-brand"
+          >
+            {summary?.total_count ?? 0}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">{dateSubtitle}</p>
+        </div>
+
+        <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Đã xác nhận</p>
+          <p
+            data-testid="kpi-confirmed-count"
+            className="mt-2 font-serif text-3xl font-semibold text-brand"
+          >
+            {summary?.confirmed_count ?? 0}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">
+            {summary && summary.overdue_checkin_count > 0 ? (
+              <span className="font-medium text-amber-700">
+                {summary.overdue_checkin_count} đơn trễ quá 15 phút
+              </span>
+            ) : (
+              'Đang chờ khách đến'
+            )}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Đang phục vụ</p>
+          <p
+            data-testid="kpi-checkedin-count"
+            className="mt-2 font-serif text-3xl font-semibold text-brand"
+          >
+            {summary?.checked_in_count ?? 0}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">Đã check-in</p>
+        </div>
+
+        <div className="rounded-2xl border border-stone-200/80 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-stone-500">Tiền cọc đã nhận</p>
+          <p
+            data-testid="kpi-deposit-paid"
+            className="mt-2 font-serif text-3xl font-semibold text-brand"
+          >
+            {formatVND(summary?.total_deposit_paid ?? 0)}
+          </p>
+          <p className="mt-1 text-xs text-stone-500">
+            {summary?.successful_deposit_count ?? 0} giao dịch thành công
+          </p>
+        </div>
+      </div>
+
+      {/* Bố cục 2 cột: Danh sách & Bộ lọc (trái) + Chi tiết đơn (phải) */}
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
+        {/* Cột trái: Bộ lọc + Bảng đơn đặt chỗ */}
+        <section className="xl:col-span-7 space-y-3">
+          <div className="rounded-2xl border border-stone-200/80 bg-white p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="font-serif text-xl font-semibold text-stone-900">
+                {listHeading}
+              </h2>
+              {hasCustomFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="text-xs font-medium text-brand hover:underline"
+                >
+                  Đặt lại bộ lọc
+                </button>
+              )}
+            </div>
+
+            {/* Thanh lọc 5 tiêu chí AC: Ngày, Khu vực, Mã đơn, Số điện thoại + Trạng thái bên dưới */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label
+                  htmlFor="ops-filter-date"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1"
+                >
+                  Ngày hẹn
+                </label>
+                <input
+                  id="ops-filter-date"
+                  type="date"
+                  value={selectedDate}
+                  onChange={(e) => {
+                    setSelectedDate(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none"
+                />
+                <div className="mt-1 flex items-center gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDate(todayYmd);
+                      setPage(1);
+                    }}
+                    className={`hover:underline ${
+                      selectedDate === todayYmd
+                        ? 'font-semibold text-brand'
+                        : 'text-stone-500'
+                    }`}
+                  >
+                    Hôm nay
+                  </button>
+                  <span className="text-stone-300">•</span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedDate('');
+                      setPage(1);
+                    }}
+                    className={`hover:underline ${
+                      selectedDate === ''
+                        ? 'font-semibold text-brand'
+                        : 'text-stone-500'
+                    }`}
+                  >
+                    Tất cả ngày
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ops-filter-area"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1"
+                >
+                  Khu vực
+                </label>
+                <select
+                  id="ops-filter-area"
+                  value={areaIdFilter}
+                  onChange={(e) => {
+                    setAreaIdFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none"
+                >
+                  <option value="">Tất cả khu vực</option>
+                  {areas.map((area) => (
+                    <option key={area.id} value={String(area.id)}>
+                      {area.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ops-filter-code"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1"
+                >
+                  Mã đơn
+                </label>
+                <input
+                  id="ops-filter-code"
+                  type="text"
+                  value={codeFilter}
+                  onChange={(e) => {
+                    setCodeFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="VD: VP-261223..."
+                  className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 placeholder:text-stone-400 focus:border-brand focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ops-filter-phone"
+                  className="block text-[11px] font-semibold uppercase tracking-wider text-stone-500 mb-1"
+                >
+                  Số điện thoại
+                </label>
+                <input
+                  id="ops-filter-phone"
+                  type="text"
+                  value={phoneFilter}
+                  onChange={(e) => {
+                    setPhoneFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="VD: 0901234567"
+                  className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 placeholder:text-stone-400 focus:border-brand focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+
+            {/* Nhóm nút lọc trạng thái kiểu Figma */}
+            <div
+              className="flex flex-wrap gap-2"
+              role="tablist"
+              aria-label="Lọc theo trạng thái đơn đặt chỗ"
+            >
+              {STATUS_TABS.map((tab) => {
+                const isActive = statusFilter === tab.value;
+                return (
+                  <button
+                    key={tab.value || 'all'}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => {
+                      setStatusFilter(tab.value);
+                      setPage(1);
+                    }}
+                    className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'bg-brand text-white shadow-sm'
+                        : 'bg-brand-soft/60 text-stone-700 hover:bg-brand-soft'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Bảng đơn đặt chỗ */}
+            {listQuery.isLoading ? (
+              <div className="space-y-3 py-4">
+                {[1, 2, 3, 4].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-12 animate-pulse rounded-xl bg-stone-100"
+                  />
+                ))}
+              </div>
+            ) : listQuery.isError ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+              >
+                {extractApiError(listQuery.error).message}
+              </div>
+            ) : listItems.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-stone-200 bg-cream/40 px-6 py-10 text-center">
+                <p className="font-serif text-lg font-semibold text-stone-800">
+                  Không tìm thấy đơn đặt chỗ phù hợp
+                </p>
+                <p className="mt-1 text-sm text-stone-500">
+                  Thử đổi ngày hẹn, bỏ bớt bộ lọc khu vực/trạng thái hoặc kiểm tra lại mã đơn và số điện thoại.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDate('');
+                    setStatusFilter('');
+                    setAreaIdFilter('');
+                    setCodeFilter('');
+                    setPhoneFilter('');
+                    setPage(1);
+                  }}
+                  className="mt-4 inline-flex rounded-xl border border-brand px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-soft transition-colors"
+                >
+                  Xem tất cả đơn đặt chỗ
+                </button>
+              </div>
+            ) : (
+              <div className="overflow-x-auto -mx-2 px-2">
+                <table className="w-full min-w-[580px] border-collapse text-left text-sm">
+                  <thead>
+                    <tr className="border-b border-stone-200 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
+                      <th className="py-2.5 pr-3">Mã đặt chỗ</th>
+                      <th className="py-2.5 px-3">Khách</th>
+                      <th className="py-2.5 px-3">Giờ / Bàn</th>
+                      <th className="py-2.5 px-3">Trạng thái</th>
+                      <th className="py-2.5 pl-3 text-right">Thao tác</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-stone-100">
+                    {listItems.map((item) => {
+                      const isSelected = item.id === selectedReservationId;
+                      return (
+                        <tr
+                          key={item.id}
+                          onClick={() => {
+                            setSelectedReservationId(item.id);
+                          }}
+                          className={`cursor-pointer transition-colors ${
+                            isSelected
+                              ? 'bg-brand-soft/75'
+                              : 'hover:bg-cream/70'
+                          }`}
+                        >
+                          <td className="py-3.5 pr-3 font-medium text-stone-900 whitespace-nowrap">
+                            <div>{item.code}</div>
+                            {!selectedDate && (
+                              <div className="text-[11px] font-normal text-stone-500">
+                                {formatYmdToVi(item.booking_date)}
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3.5 px-3">
+                            <div className="font-medium text-stone-900">
+                              {item.customer_name || 'Khách đặt bàn'}
+                            </div>
+                            <div className="text-xs text-stone-500">
+                              {item.customer_phone || '—'}
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            <div className="font-medium text-stone-800">
+                              {item.start_time} / {item.table_code}
+                            </div>
+                            <div className="text-xs text-stone-500">
+                              {item.area_name} · {item.guest_count} khách
+                            </div>
+                          </td>
+                          <td className="py-3.5 px-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${getStatusBadgeClass(
+                                item.status,
+                              )}`}
+                            >
+                              {item.status_label}
+                            </span>
+                            {item.is_overdue_checkin && (
+                              <div className="mt-1 text-[11px] font-semibold text-amber-700">
+                                Trễ {item.overdue_minutes} phút
+                              </div>
+                            )}
+                          </td>
+                          <td className="py-3.5 pl-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedReservationId(item.id);
+                                setDetailTab('overview');
+                              }}
+                              className={`text-xs font-semibold transition-colors ${
+                                isSelected
+                                  ? 'text-brand underline'
+                                  : 'text-stone-600 hover:text-brand'
+                              }`}
+                            >
+                              Chi tiết
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Phân trang khớp bố cục Figma */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-100 pt-4 text-xs text-stone-500">
+              <span>
+                Hiển thị {listItems.length} / {totalFiltered} đặt chỗ
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={currentPage <= 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="rounded-lg px-2.5 py-1 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
+                  aria-label="Trang trước"
+                >
+                  ‹
+                </button>
+                {Array.from({ length: totalPages }, (_, idx) => idx + 1)
+                  .slice(Math.max(0, currentPage - 3), Math.max(5, currentPage + 2))
+                  .map((pNum) => (
+                    <button
+                      key={pNum}
+                      type="button"
+                      onClick={() => setPage(pNum)}
+                      className={`min-w-[28px] rounded-lg px-2 py-1 font-medium transition-colors ${
+                        pNum === currentPage
+                          ? 'bg-brand text-white'
+                          : 'text-stone-600 hover:bg-stone-100'
+                      }`}
+                    >
+                      {pNum}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  disabled={currentPage >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="rounded-lg px-2.5 py-1 text-stone-600 hover:bg-stone-100 disabled:opacity-40"
+                  aria-label="Trang sau"
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {summary && (
+            <p className="px-1 text-xs text-stone-500">
+              Phân bổ trạng thái trong phạm vi: {summary.completed_count} hoàn thành,{' '}
+              {summary.pending_deposit_count} chờ cọc, {summary.cancelled_count} đã hủy,{' '}
+              {summary.no_show_count} không đến, {summary.expired_count} hết hạn.
+            </p>
+          )}
+        </section>
+
+        {/* Cột phải: Bảng chi tiết đầy đủ đơn đặt chỗ (Khách, Bàn, Món, Khoản cọc, Lịch sử thay đổi) */}
+        <aside className="xl:col-span-5">
+          <div className="rounded-2xl border border-stone-200/80 bg-white p-5 sm:p-6 shadow-sm">
+            {selectedReservationId === null ? (
+              <div className="py-12 text-center">
+                <p className="font-serif text-lg font-semibold text-stone-800">
+                  Chọn một đơn đặt chỗ để xem chi tiết
+                </p>
+                <p className="mt-1.5 text-sm text-stone-500">
+                  Hiển thị đầy đủ thông tin khách hàng, bàn, món đặt trước, khoản cọc và lịch sử thay đổi.
+                </p>
+              </div>
+            ) : detailQuery.isLoading ? (
+              <div className="space-y-4 py-4">
+                <div className="h-7 w-48 animate-pulse rounded-lg bg-stone-100" />
+                <div className="h-4 w-64 animate-pulse rounded-lg bg-stone-100" />
+                <div className="h-28 animate-pulse rounded-xl bg-stone-100" />
+                <div className="h-36 animate-pulse rounded-xl bg-stone-100" />
+              </div>
+            ) : detailQuery.isError || !detail ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800"
+              >
+                {detailQuery.isError
+                  ? extractApiError(detailQuery.error).message
+                  : 'Không thể tải thông tin chi tiết đơn đặt chỗ.'}
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {/* Header chi tiết đơn giống Figma */}
+                <div className="border-b border-stone-100 pb-4">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h2
+                        data-testid="detail-reservation-code"
+                        className="font-serif text-2xl font-semibold text-brand"
+                      >
+                        {detail.reservation.code}
+                      </h2>
+                      <p className="mt-1 text-xs text-stone-600">
+                        <span className="font-medium text-stone-900">
+                          {detail.reservation.status_label}
+                        </span>
+                        {' · '}
+                        {detail.deposit_summary.deposit_paid > 0
+                          ? `Đã cọc ${formatVND(detail.deposit_summary.deposit_paid)}`
+                          : `Cọc yêu cầu ${formatVND(detail.deposit_summary.deposit_required)}`}
+                        {' · '}
+                        Nguồn: {detail.reservation.source_label}
+                      </p>
+                    </div>
+                    <span
+                      className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold ${getStatusBadgeClass(
+                        detail.reservation.status,
+                      )}`}
+                    >
+                      {detail.reservation.status_label}
+                    </span>
+                  </div>
+
+                  {detail.reservation.is_overdue_checkin && (
+                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
+                      Cảnh báo: Khách đã trễ {detail.reservation.overdue_minutes} phút so với giờ hẹn ({detail.reservation.start_time}) và chưa check-in.
+                    </div>
+                  )}
+
+                  {/* Chuyển tab Thông tin chi tiết / Lịch sử thay đổi */}
+                  <div className="mt-4 flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDetailTab('overview')}
+                      className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                        detailTab === 'overview'
+                          ? 'bg-brand text-white'
+                          : 'bg-brand-soft/70 text-brand hover:bg-brand-soft'
+                      }`}
+                    >
+                      Thông tin đơn
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDetailTab('audit')}
+                      className={`flex-1 rounded-xl px-3 py-2 text-xs font-semibold transition-colors ${
+                        detailTab === 'audit'
+                          ? 'bg-brand text-white'
+                          : 'bg-brand-soft/70 text-brand hover:bg-brand-soft'
+                      }`}
+                    >
+                      Xem nhật ký ({detail.audit_logs.length})
+                    </button>
+                  </div>
+                </div>
+
+                {detailTab === 'overview' ? (
+                  <div className="space-y-5 text-sm">
+                    {/* 1. Khách hàng */}
+                    <div className="space-y-1">
+                      <p className="text-xs font-medium text-stone-400">Khách hàng</p>
+                      <p className="font-semibold text-stone-900">
+                        {detail.customer.full_name || 'Chưa cập nhật tên'}
+                      </p>
+                      <p className="text-xs text-stone-600">
+                        SĐT: {detail.customer.phone || '—'}
+                        {detail.customer.email ? ` · ${detail.customer.email}` : ''}
+                      </p>
+                    </div>
+
+                    {/* 2. Thời gian & Vị trí bàn */}
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-stone-400">Thời gian</p>
+                        <p className="font-semibold text-stone-900">
+                          {detail.reservation.start_time}–{detail.reservation.end_time} ·{' '}
+                          {detail.reservation.guest_count} khách
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          Ngày {formatYmdToVi(detail.reservation.booking_date)} (GMT+7)
+                        </p>
+                      </div>
+
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-stone-400">Vị trí bàn</p>
+                        <p className="font-semibold text-stone-900">
+                          {detail.table.table_code} · {detail.table.area_name}
+                        </p>
+                        <p className="text-xs text-stone-500">
+                          Sức chứa {detail.table.table_capacity} chỗ
+                          {detail.table.can_combine ? ' · Có thể ghép' : ''}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Ghi chú của khách / lý do hủy (giống khung màu kem Figma) */}
+                    {detail.reservation.note && (
+                      <div className="rounded-xl bg-[#F7F1E8] px-4 py-3 text-xs leading-relaxed text-[#7A562C]">
+                        <span className="font-semibold">Ghi chú khách:</span>{' '}
+                        {detail.reservation.note}
+                      </div>
+                    )}
+
+                    {detail.reservation.cancel_reason && (
+                      <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs leading-relaxed text-rose-800">
+                        <span className="font-semibold">Lý do hủy:</span>{' '}
+                        {detail.reservation.cancel_reason}
+                      </div>
+                    )}
+
+                    {/* 3. Món đặt trước */}
+                    <div className="space-y-2.5 border-t border-stone-100 pt-4">
+                      <div className="flex items-baseline justify-between">
+                        <p className="text-xs font-medium text-stone-400">
+                          Món đặt trước
+                        </p>
+                        <p className="text-xs font-semibold text-stone-800">
+                          {detail.items.length} món ·{' '}
+                          {formatVND(detail.deposit_summary.total_food_amount)}
+                        </p>
+                      </div>
+
+                      {detail.items.length === 0 ? (
+                        <p className="rounded-xl bg-cream/60 px-3.5 py-2.5 text-xs text-stone-500">
+                          Đặt bàn không kèm món đặt trước (áp dụng mức cọc tối thiểu theo số khách).
+                        </p>
+                      ) : (
+                        <ul className="divide-y divide-stone-100 rounded-xl border border-stone-100 bg-cream/30">
+                          {detail.items.map((dish) => (
+                            <li key={dish.id} className="px-3.5 py-2.5">
+                              <div className="flex items-start justify-between gap-2">
+                                <div>
+                                  <p className="text-xs font-semibold text-stone-900">
+                                    {dish.quantity} × {dish.dish_name}
+                                  </p>
+                                  <p className="text-[11px] text-stone-500">
+                                    Giá chốt: {formatVND(dish.unit_price_locked)}
+                                    {dish.dish_code ? ` · ${dish.dish_code}` : ''}
+                                  </p>
+                                  {dish.note && (
+                                    <p className="mt-0.5 text-[11px] italic text-amber-800">
+                                      Ghi chú: {dish.note}
+                                    </p>
+                                  )}
+                                </div>
+                                <span className="text-xs font-semibold text-stone-900 whitespace-nowrap">
+                                  {formatVND(dish.line_total)}
+                                </span>
+                              </div>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {/* 4. Khoản cọc & Giao dịch */}
+                    <div className="space-y-2.5 border-t border-stone-100 pt-4">
+                      <p className="text-xs font-medium text-stone-400">
+                        Khoản cọc & giao dịch
+                      </p>
+                      <div className="grid grid-cols-2 gap-2 rounded-xl bg-cream/60 p-3 text-xs">
+                        <div>
+                          <span className="text-stone-500">Cọc yêu cầu:</span>
+                          <p className="font-semibold text-stone-900">
+                            {formatVND(detail.deposit_summary.deposit_required)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-stone-500">Đã thanh toán:</span>
+                          <p className="font-semibold text-emerald-800">
+                            {formatVND(detail.deposit_summary.deposit_paid)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-stone-500">Đã/Chờ hoàn cọc:</span>
+                          <p className="font-semibold text-stone-900">
+                            {formatVND(detail.deposit_summary.refund_amount)}
+                          </p>
+                        </div>
+                        <div>
+                          <span className="text-stone-500">Còn lại (món đặt trước):</span>
+                          <p className="font-semibold text-stone-900">
+                            {formatVND(detail.deposit_summary.remaining_food_balance)}
+                          </p>
+                        </div>
+                      </div>
+
+                      {detail.deposit_summary.transactions.length === 0 ? (
+                        <p className="text-xs text-stone-500">
+                          Chưa phát sinh giao dịch thanh toán cọc.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {detail.deposit_summary.transactions.map((txn) => (
+                            <li
+                              key={txn.id}
+                              className="rounded-xl border border-stone-100 px-3 py-2 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono text-[11px] font-semibold text-stone-800">
+                                  {txn.txn_ref}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${getTxnBadgeClass(
+                                    txn.status,
+                                  )}`}
+                                >
+                                  {txn.status_label}
+                                </span>
+                              </div>
+                              <div className="mt-1 flex flex-wrap items-center justify-between gap-1 text-[11px] text-stone-500">
+                                <span>
+                                  {txn.txn_type === 'refund' ? 'Hoàn cọc' : 'Đặt cọc'} ·{' '}
+                                  {txn.provider_label}
+                                  {txn.hmac_verified ? ' · HMAC ✓' : ''}
+                                </span>
+                                <span className="font-semibold text-stone-800">
+                                  {formatVND(txn.amount)}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-stone-400">
+                                {formatDateTimeGMT7(txn.processed_at || txn.created_at)}
+                              </p>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+
+                    {/* Liên kết nhanh */}
+                    <div className="flex flex-wrap gap-2 border-t border-stone-100 pt-4">
+                      <button
+                        type="button"
+                        onClick={() => setDetailTab('audit')}
+                        className="flex-1 rounded-xl bg-brand-soft/80 px-3.5 py-2.5 text-xs font-semibold text-brand hover:bg-brand-soft transition-colors"
+                      >
+                        Xem lịch sử thay đổi ({detail.audit_logs.length})
+                      </button>
+                      <Link
+                        to="/ops/tables"
+                        className="flex-1 rounded-xl border border-stone-200 px-3.5 py-2.5 text-center text-xs font-semibold text-stone-700 hover:border-brand hover:text-brand transition-colors"
+                      >
+                        Mở sơ đồ bàn →
+                      </Link>
+                    </div>
+                  </div>
+                ) : (
+                  /* 5. Lịch sử thay đổi (Audit Log) & Thông báo Email */
+                  <div className="space-y-5">
+                    <div className="space-y-3">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                        Lịch sử thay đổi ({detail.audit_logs.length})
+                      </p>
+
+                      {detail.audit_logs.length === 0 ? (
+                        <p className="rounded-xl bg-cream/60 px-4 py-3 text-xs text-stone-500">
+                          Chưa có nhật ký thay đổi nào được ghi nhận cho đơn này.
+                        </p>
+                      ) : (
+                        <ol className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+                          {detail.audit_logs.map((log) => {
+                            const transitionText = formatAuditTransition(log);
+                            return (
+                              <li
+                                key={log.id}
+                                className="rounded-xl border border-stone-100 bg-cream/30 p-3 text-xs space-y-1"
+                              >
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <span className="font-semibold text-stone-900">
+                                    {log.action_label}
+                                  </span>
+                                  <span className="text-[11px] text-stone-400">
+                                    {formatDateTimeGMT7(log.created_at)}
+                                  </span>
+                                </div>
+                                <p className="text-[11px] text-stone-600">
+                                  Thực hiện: <span className="font-medium">{log.actor_name || 'Hệ thống tự động'}</span> ({log.actor_role_label})
+                                </p>
+                                {log.reason && (
+                                  <p className="text-[11px] text-stone-700 leading-relaxed">
+                                    {log.reason}
+                                  </p>
+                                )}
+                                {transitionText && (
+                                  <p className="rounded-lg bg-white/80 px-2.5 py-1.5 font-mono text-[10px] text-stone-500 break-words">
+                                    {transitionText}
+                                  </p>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      )}
+                    </div>
+
+                    {/* Nhật ký Email / SMS gửi khách */}
+                    <div className="space-y-2.5 border-t border-stone-100 pt-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-stone-400">
+                        Thông báo Email / SMS ({detail.notifications.length})
+                      </p>
+                      {detail.notifications.length === 0 ? (
+                        <p className="text-xs text-stone-500">
+                          Chưa có thông báo nào được gửi cho đơn này.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {detail.notifications.map((notif) => (
+                            <li
+                              key={notif.id}
+                              className="rounded-xl border border-stone-100 px-3 py-2 text-xs"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-medium text-stone-900">
+                                  {notif.event_label}
+                                </span>
+                                <span
+                                  className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${getNotifBadgeClass(
+                                    notif.status,
+                                  )}`}
+                                >
+                                  {notif.status_label}
+                                </span>
+                              </div>
+                              <p className="mt-0.5 text-[11px] text-stone-500">
+                                {notif.recipient || '—'} · Thử lại {notif.retry_count}/{notif.max_retries}
+                                {notif.sent_at ? ` · ${formatDateTimeGMT7(notif.sent_at)}` : ''}
+                              </p>
+                              {notif.error_message && (
+                                <p className="mt-0.5 text-[11px] text-rose-700">
+                                  Lỗi: {notif.error_message}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </aside>
+      </div>
+    </div>
+  );
+}

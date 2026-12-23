@@ -196,7 +196,7 @@
 ---
 
 ### Sprint 5 — Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật
-- **Thời gian:** `21/12 – 27/12/2026` \| **Khối lượng:** `31 SP` (`80h`, tích lũy `144 SP`) \| **Mốc:** `M4` (`Tag v0.2`) \| **Trạng thái:** `Chưa bắt đầu`
+- **Thời gian:** `21/12 – 27/12/2026` \| **Khối lượng:** `31 SP` (`80h`, tích lũy `144 SP`) \| **Mốc:** `M4` (`Tag v0.2`) \| **Trạng thái:** `Đang thực hiện`
 - **Sprint Goal:** Nhân viên xử lý trọn vẹn đơn đặt chỗ (check-in, no-show, đổi bàn/giờ có log); Chatbot AI tư vấn món & chính sách trên dữ liệu thật kèm thẻ món `Thêm vào đơn`.
 - **Sản phẩm QLDA:** Báo cáo giữa kỳ (`M4`), cập nhật EVM #2, báo cáo Bug & CR, gắn `tag v0.2`.
 
@@ -204,7 +204,7 @@
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [ ] | `US-29` | Tích hợp LLM và khung chat | `EP-07` | `FR-13` | `1.11.2.2–3` | High | 8 | AI Dev | ChatWidget trên các trang chính, nêu rõ là trợ lý AI; gọi Ollama (`US-15`), lưu hội thoại; lỗi/timeout fallback sang menu & form |
 | [ ] | `US-30` | Chatbot tư vấn món và chính sách | `EP-07` | `FR-13` | `1.11.2.2.2` | High | 8 | AI Dev | Trả lời realtime theo DB; gợi ý theo ngân sách/số người/nhãn kèm `dish_cards[]` (`Thêm vào đơn`); thiếu dữ liệu hướng dẫn liên hệ NV |
-| [ ] | `US-31` | Danh sách, lọc và chi tiết đơn đặt chỗ | `EP-05` | `FR-08` | `1.11.3.1` | High | 5 | Dev Fullstack | Lọc ngày, trạng thái, khu vực, mã đơn, SĐT; chi tiết khách/bàn/món/cọc/lịch sử; chỉ NV & QL truy cập |
+| [x] | `US-31` | Danh sách, lọc và chi tiết đơn đặt chỗ | `EP-05` | `FR-08` | `1.11.3.1` | High | 5 | Dev Fullstack | API `GET /api/v1/reservations/ops` & `/ops/{id}` (`ops_reservation_service.py`) và trang `OperationsReservationsPage` (`/ops/reservations`, bám Figma `06_quan_ly_dat_cho`): lọc theo ngày (`GMT+7`), trạng thái, khu vực, mã đơn, SĐT; 4 thẻ KPI & phân trang; panel chi tiết khách/bàn/món giá chốt/giao dịch cọc/lịch sử thay đổi & thông báo Email; RBAC chỉ NV & QL (`403` + audit log) (`MC-41`) |
 | [ ] | `US-32` | Check-in, hoàn thành, đánh dấu không đến | `EP-05` | `FR-08` | `1.11.3.2` | High | 5 | Dev Fullstack | Check-in → `Đã đến`, xong → `Hoàn thành`; nhắc quá `15p` chưa check-in; đánh dấu `Không đến`; chặn sửa trạng thái cuối |
 | [ ] | `US-33` | Đổi bàn/giờ, hủy bởi nhân viên, nhật ký | `EP-05` | `FR-08` | `1.11.3.3` | High | 5 | Dev Fullstack | Chặn đổi sang bàn/giờ trùng; hủy ngoại lệ chỉ QL + lý do; ghi nhật ký (ai, lúc nào, cũ/mới) & báo khách |
 

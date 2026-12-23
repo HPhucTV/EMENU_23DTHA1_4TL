@@ -5,6 +5,9 @@ import type {
   AvailableTableItem,
 } from '../types/availability';
 import type {
+  OpsReservationFilterParams,
+  OpsReservationFullDetailResponse,
+  OpsReservationListResponse,
   PreorderConfirmPayload,
   ReservationActionResponse,
   ReservationCancelPayload,
@@ -140,6 +143,35 @@ export async function fetchReservationNotifications(
 ): Promise<ReservationNotificationListResponse> {
   const response = await httpClient.get<ReservationNotificationListResponse>(
     `/api/v1/reservations/${reservationId}/notifications`,
+  );
+  return response.data;
+}
+
+export async function fetchOpsReservations(
+  params: OpsReservationFilterParams = {},
+): Promise<OpsReservationListResponse> {
+  const queryParams: Record<string, string | number> = {};
+  if (params.date) queryParams.date = params.date;
+  if (params.status) queryParams.status = params.status;
+  if (params.area_id !== undefined) queryParams.area_id = params.area_id;
+  if (params.code && params.code.trim()) queryParams.code = params.code.trim();
+  if (params.phone && params.phone.trim()) queryParams.phone = params.phone.trim();
+  if (params.q && params.q.trim()) queryParams.q = params.q.trim();
+  if (params.page !== undefined) queryParams.page = params.page;
+  if (params.page_size !== undefined) queryParams.page_size = params.page_size;
+
+  const response = await httpClient.get<OpsReservationListResponse>(
+    '/api/v1/reservations/ops',
+    { params: queryParams },
+  );
+  return response.data;
+}
+
+export async function fetchOpsReservationDetail(
+  reservationId: number,
+): Promise<OpsReservationFullDetailResponse> {
+  const response = await httpClient.get<OpsReservationFullDetailResponse>(
+    `/api/v1/reservations/ops/${reservationId}`,
   );
   return response.data;
 }

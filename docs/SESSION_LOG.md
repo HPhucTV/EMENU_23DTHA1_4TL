@@ -4,22 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 20/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 23/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 4 (`14/12 – 20/12/2026`: Đặt cọc Sandbox, Hủy/Hoàn cọc & Triển khai Staging)** *(đã hoàn tất **100% Dev Story Sprint 4**: `MC-80`, `MC-82`, `MC-83`, `US-23`..`US-28`)* |
-| **Mốc kế tiếp** | **Demo Increment S4 (`20/12/2026`)** — gắn Neon/Render/Vercel theo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md) lấy URL live cho GV & PO nghiệm thu, sau đó bước vào **Sprint 5 (`21/12 – 27/12/2026`, `M4` `Tag v0.2`)** |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`): bổ sung hạ tầng Staging Free Tier `0đ` auto-deploy từ `develop` ([render.yaml](../render.yaml), [vercel.json](../frontend/vercel.json), [Dockerfile.prod](../backend/Dockerfile.prod), [docker-compose.staging.yml](../docker-compose.staging.yml), [deploy-staging.yml](../.github/workflows/deploy-staging.yml), [bootstrap_staging.py](../backend/scripts/bootstrap_staging.py), [verify_staging.py](../backend/scripts/verify_staging.py)); chuẩn hóa font tiếng Việt `Lora + Be Vietnam Pro` và đồng bộ [HomePage.tsx](../frontend/src/pages/HomePage.tsx) / [CustomerLayout.tsx](../frontend/src/layouts/CustomerLayout.tsx) / [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) / [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) theo Figma (ẩn hoàn toàn bảng Docker/US-01) |
-| **Hồ sơ & Tài liệu** | Đã tạo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md), cập nhật [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md), [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-28` `MC-38`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-31` / `MC-41`**; kế tiếp `US-32`, `US-33`)* |
+| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-32` (Check-in/Hoàn thành/No-show), `US-33` (Đổi bàn/giờ, hủy ngoại lệ, nhật ký) cùng `US-29`/`US-30` của phân hệ AI |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`) và **`US-31` (`MC-41`)**: bổ sung API vận hành `GET /api/v1/reservations/ops` & `/ops/{id}` ([ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py), [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py)) và trang [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) bám sát Figma `06_quan_ly_dat_cho.png` (4 thẻ KPI, lọc 5 tiêu chí ngày/trạng thái/khu vực/mã đơn/SĐT, chi tiết khách/bàn/món giá chốt/khoản cọc/lịch sử thay đổi & thông báo Email, RBAC chỉ Nhân viên & Quản lý) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-31` `MC-41`, chuyển Sprint 5 sang `Đang thực hiện`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[PM]` Gắn tag **`v0.1`** cho `main` (chốt mốc `M3`), kiểm tra URL Staging ngay khi `US-28` lên live.
-   - `[FS]` Commit, push nhánh `MC-38-us-28-triển-khai-staging` mở PR vào `develop`; kích hoạt Blueprint Render + Vercel + Neon theo [STAGING_DEPLOY_GUIDE.md](STAGING_DEPLOY_GUIDE.md) và điền URL live vào [STAGING_AND_UAT_PLAN.md](STAGING_AND_UAT_PLAN.md); chuẩn bị Sprint 5 (`US-31..US-33`).
-   - `[AI]` Phối hợp nối `VITE_API_BASE_URL` & URL Staging live khi `US-28` triển khai.
-   - `[BA]` Test trực tiếp 4 kịch bản callback VNPay Sandbox (`97`/`02`/`04`/trễ/thất bại), Web Chatbox & sơ đồ trạng thái bàn 5 màu.
+   - `[FS]` Commit, push nhánh `MC-41-us-31-danh-sach-lọc-va-chi-tiết-dơn-dặt-chỗ` mở PR vào `develop`; triển khai tiếp **`US-32`** (Check-in, hoàn thành, cảnh báo quá 15p & đánh dấu No-show) và **`US-33`** (Đổi bàn/giờ, hủy ngoại lệ bởi QL & nhật ký).
+   - `[PM]` Theo dõi EVM #2 giữa kỳ, kiểm soát tiến độ `M4` (`Tag v0.2`).
+   - `[AI]` Hoàn thiện `US-29` & `US-30` (tư vấn món realtime từ DB kèm `dish_cards[]`).
+   - `[BA]` Kiểm thử nghiệp vụ danh sách/lọc/chi tiết vận hành `US-31` và chuẩn bị bộ `30+` câu test AI (`US-40`).
 
 ---
 
@@ -42,6 +42,29 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-23 09:20 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-41-us-31-danh-sach-lọc-va-chi-tiết-dơn-dặt-chỗ` | Jira: `MC-41`
+- **Mục tiêu phiên:** Đồng bộ nhánh `MC-41` lên `origin/develop` (`1d9fa1c`) và triển khai **`[US-31]` Danh sách, lọc và chi tiết đơn đặt chỗ** (`FR-08`, `WBS 1.11.3.1`, Sprint 5, `5 SP`: lọc theo ngày, trạng thái, khu vực, mã đơn, số điện thoại; xem chi tiết gồm khách, bàn, món, khoản cọc, lịch sử thay đổi; chỉ Nhân viên và Quản lý truy cập).
+- **Đã hoàn thành:**
+  - **Back-end (`FR-08` — RBAC `staff` / `manager`):**
+    - Tạo [ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py) (`OpsReservationSummary`, `OpsReservationListItem`, `OpsReservationListResponse`, `OpsCustomerSummary`, `OpsTableSummary`, `OpsDepositSummary`, `ReservationAuditLogItem`, `OpsReservationFullDetailResponse`, bảng nhãn hành động audit log tiếng Việt).
+    - Tạo [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py) triển khai `list_ops_reservations()` (tự quét đơn giữ chỗ quá `10 phút`, lọc theo ngày chuẩn `GMT+7`, trạng thái, khu vực, mã đơn, SĐT, từ khóa nhanh, phân trang, tổng hợp `4` chỉ số KPI & cảnh báo quá `15 phút` chưa check-in, tải hàng loạt tránh N+1) và `get_ops_reservation_detail()` (trả đủ thông tin khách, bàn, món đặt trước giá chốt, khoản cọc/giao dịch, lịch sử thay đổi kèm người thao tác/vai trò và lịch sử thông báo Email).
+    - Mở 2 endpoint trong [reservations_router.py](../backend/app/api/v1/reservations_router.py): `GET /api/v1/reservations/ops` và `GET /api/v1/reservations/ops/{reservation_id}` bảo vệ bằng `require_staff_or_manager` (`401` khi chưa đăng nhập, `403` + ghi `rbac_access_denied` khi vai trò `customer` truy cập).
+  - **Front-end (bám sát Figma `06_quan_ly_dat_cho.png`):**
+    - Mở rộng [reservations.ts](../frontend/src/types/reservations.ts) & [reservationsApi.ts](../frontend/src/services/reservationsApi.ts) thêm `fetchOpsReservations` và `fetchOpsReservationDetail`.
+    - Xây dựng [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) và gắn vào route `/ops/reservations` tại [App.tsx](../frontend/src/App.tsx) (bọc `RoleProtectedRoute` chỉ cho `['staff', 'manager']`): 4 thẻ KPI (`Tổng đặt chỗ`, `Đã xác nhận`, `Đang phục vụ`, `Tiền cọc đã nhận`), bộ lọc 5 tiêu chí (Ngày hẹn + Hôm nay/Tất cả ngày, Khu vực, Mã đơn, Số điện thoại, nhóm tab 8 trạng thái), bảng phân trang chọn dòng và panel chi tiết 2 tab (`Thông tin đơn`: khách/bàn/ghi chú/món giá chốt/khoản cọc & giao dịch; `Xem nhật ký`: lịch sử thay đổi & thông báo Email).
+  - **Kiểm thử & Tài liệu:** Tạo [test_ops_reservations.py](../backend/tests/core/test_ops_reservations.py) (`3` bộ test RBAC + lọc 5 tiêu chí + chi tiết đầy đủ) và [OperationsReservationsPage.test.tsx](../frontend/src/test/OperationsReservationsPage.test.tsx) (`3` bộ test KPI/chi tiết/audit log, lọc API và chặn `403` với `customer`); tick `[x]` `US-31` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Tách riêng `ops_reservation_schemas.py` và `ops_reservation_service.py` cho phân hệ vận hành `FR-08` để tránh phình `reservation_service.py` và sẵn sàng mở rộng `US-32`/`US-33`.
+  - Tính KPI tổng quan theo phạm vi `ngày + khu vực` (không bị reset về 0 khi nhân viên bấm chuyển tab trạng thái) khớp bố cục và trải nghiệm trên Figma `06_quan_ly_dat_cho.png`.
+- **Vấn đề / Blocker:** Không có blocker; sẵn sàng mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v`: **`83 passed, 1 skipped`** (`1` test PG16 bỏ qua trên SQLite; gồm `3/3` test `test_ops_reservations.py`). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
+  - Front-end `npm.cmd run test` (`vitest run`): **`15/15` file, `54/54` passed** (gồm `3/3` test `OperationsReservationsPage.test.tsx`).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi, `2.25s`)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-41-us-31-danh-sach-lọc-va-chi-tiết-dơn-dặt-chỗ` và mở PR vào `develop`.
+  2. Triển khai **`US-32`** (Check-in, hoàn thành, cảnh báo quá 15p & đánh dấu không đến) và **`US-33`** (Đổi bàn/giờ, hủy ngoại lệ bởi Quản lý & nhật ký).
 
 ### [2026-12-20 11:46 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-38-us-28-triển-khai-staging` | Jira: `MC-38`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-38` lên `origin/develop` (`117abb6`), triển khai hạ tầng **`[US-28]` Triển khai Staging** (`WBS 1.9.4.2, 1.9.5.1`, Free Tier `0đ` auto-deploy từ nhánh `develop`, có sẵn dữ liệu mẫu & tài khoản demo cho GV/PO), đồng thời khắc phục font chữ tiếng Việt, chuẩn hóa giao diện giống Figma và ẩn bảng trạng thái Docker/kỹ thuật trên Trang chủ.

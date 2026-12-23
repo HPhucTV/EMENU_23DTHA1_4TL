@@ -2,6 +2,7 @@ import type {
   AvailabilitySuggestions,
   AvailableTableItem,
 } from './availability';
+import type { DepositTransactionDetail } from './payments';
 
 export type ReservationStatus =
   | 'pending_deposit'
@@ -320,4 +321,119 @@ export interface ReservationNotificationListResponse {
   reservation_code: string;
   total: number;
   items: NotificationLogItem[];
+}
+
+// =========================================================
+// Vận hành Nhân viên & Quản lý: Danh sách, lọc & chi tiết đơn (FR-08 — US-31)
+// =========================================================
+
+export interface OpsReservationSummary {
+  total_count: number;
+  pending_deposit_count: number;
+  confirmed_count: number;
+  checked_in_count: number;
+  completed_count: number;
+  cancelled_count: number;
+  no_show_count: number;
+  expired_count: number;
+  overdue_checkin_count: number;
+  total_deposit_paid: number;
+  total_deposit_paid_formatted: string;
+  successful_deposit_count: number;
+}
+
+export interface OpsReservationListItem extends ReservationDetail {
+  source_label: string;
+  checked_in_at: string | null;
+  completed_at: string | null;
+  is_overdue_checkin: boolean;
+  overdue_minutes: number;
+}
+
+export interface OpsReservationFilterParams {
+  date?: string;
+  status?: ReservationStatus;
+  area_id?: number;
+  code?: string;
+  phone?: string;
+  q?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface OpsReservationListResponse {
+  checked_at: string;
+  booking_date: string | null;
+  status: ReservationStatus | null;
+  area_id: number | null;
+  code: string | null;
+  phone: string | null;
+  q: string | null;
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  summary: OpsReservationSummary;
+  items: OpsReservationListItem[];
+}
+
+export interface OpsCustomerSummary {
+  user_id: number | null;
+  full_name: string | null;
+  phone: string | null;
+  email: string | null;
+  account_role: string | null;
+  account_role_label: string | null;
+  is_active: boolean | null;
+}
+
+export interface OpsTableSummary {
+  table_id: number;
+  table_code: string;
+  table_capacity: number;
+  table_status: string;
+  table_status_label: string;
+  can_combine: boolean;
+  area_id: number;
+  area_name: string;
+}
+
+export interface OpsDepositSummary {
+  total_food_amount: number;
+  total_food_amount_formatted: string;
+  deposit_required: number;
+  deposit_required_formatted: string;
+  deposit_paid: number;
+  deposit_paid_formatted: string;
+  refund_amount: number;
+  refund_amount_formatted: string;
+  remaining_food_balance: number;
+  remaining_food_balance_formatted: string;
+  transactions: DepositTransactionDetail[];
+}
+
+export interface ReservationAuditLogItem {
+  id: number;
+  reservation_id: number | null;
+  actor_id: number | null;
+  actor_name: string | null;
+  actor_role: string | null;
+  actor_role_label: string;
+  action: string;
+  action_label: string;
+  old_value: Record<string, unknown> | null;
+  new_value: Record<string, unknown> | null;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface OpsReservationFullDetailResponse {
+  checked_at: string;
+  reservation: OpsReservationListItem;
+  customer: OpsCustomerSummary;
+  table: OpsTableSummary;
+  items: ReservationItemDetail[];
+  deposit_summary: OpsDepositSummary;
+  audit_logs: ReservationAuditLogItem[];
+  notifications: NotificationLogItem[];
 }
