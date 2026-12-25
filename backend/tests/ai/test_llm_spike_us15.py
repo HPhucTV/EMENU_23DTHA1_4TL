@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from app.ai.config import get_ai_settings
+from app.ai.config import AISettings
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 REPO_ROOT = BACKEND_DIR.parent
@@ -27,7 +27,7 @@ def test_us15_llm_spike_report_and_default_model_config() -> None:
     ):
         assert required in content
 
-    settings = get_ai_settings()
+    settings = AISettings(_env_file=None)
     assert settings.ollama_model == "gemma3:4b"
     assert settings.ollama_fallback_model == "llama3.1:8b"
     assert settings.ollama_timeout_seconds == 30.0

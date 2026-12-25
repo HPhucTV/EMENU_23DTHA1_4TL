@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.config import AISettings
 from app.ai.ollama_client import OllamaClient
-from app.ai.prompts import build_chat_messages, build_fallback_reply
+from app.ai.prompts import build_chat_messages, build_fallback_reply, build_system_prompt
 from app.ai.rag_retriever import RagRetriever, extract_budget_vnd
 from app.api.v1.chat_router import get_ollama_client
 from app.core.database import build_engine, get_db
@@ -281,5 +281,68 @@ def test_chat_messages_endpoint_graceful_fallback_when_ollama_offline(
             ctx = RagRetriever().retrieve(db, "Giờ mở cửa nhà hàng")
             policy_fallback = build_fallback_reply(ctx)
             assert "10:00" in policy_fallback
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_rag_retriever_excludes_all_spicy_dishes_for_natural_non_spicy_queries(
+    tmp_path: Path,
+) -> None:
+    _, session_factory = _setup_test_env(tmp_path, "rag_non_spicy.db")
+    retriever = RagRetriever()
+    banned_spicy_codes = {
+        "VP-HS05",  # Mì xào hải sản sốt cay
+        "VP-LC03",  # Lẩu thái hải sản chua cay
+        "VP-LC01",  # Lẩu gà lá é Phú Yên (Cay nhẹ)
+        "VP-HS02",  # Tôm càng xanh nướng muối ớt (Cay nhẹ)
+        "VP-KV01",  # Gỏi ngó sen tôm thịt (Ít cay)
+        "VP-KV03",  # Gỏi bưởi năm roi tôm khô (Ít cay)
+        "VP-CH01",  # Nấm kho tiêu xanh niêu đất (mô tả tiêu xanh cay thơm)
+    }
+    non_spicy_queries = [
+        "nhà hàng có những món ăn gì phù hợp với tôi. Tôi không ăn cay được",
+        "tôi không ăn cay được hãy cho liệt kê giúp tôi",
+        "Mình k ăn được đồ cay, gợi ý món nhé",
+        "Tôi kiêng cay và không ăn ớt, có món nào phù hợp?",
+        "Gợi ý món không cay cho bé",
+    ]
+    try:
+        with session_factory() as db:
+            seed_menu_data(db)
+            seed_knowledge_docs(db)
+
+            for query in non_spicy_queries:
+                ctx = retriever.retrieve(db, query, max_dishes=6)
+                assert ctx.has_menu_intent is True, query
+                assert len(ctx.dishes) >= 3, query
+                for dish in ctx.dishes:
+                    assert dish.code not in banned_spicy_codes, (query, dish.code, dish.name)
+                    tags_lower = [t.lower() for t in dish.tags]
+                    assert "cay" not in tags_lower, (query, dish.code, dish.tags)
+                    assert "cay nhẹ" not in tags_lower, (query, dish.code, dish.tags)
+                    assert "ít cay" not in tags_lower, (query, dish.code, dish.tags)
+                    assert "sốt cay" not in dish.name.lower(), (query, dish.name)
+                    assert "chua cay" not in dish.name.lower(), (query, dish.name)
+                # Ưu tiên món có nhãn "Không cay" hoặc "Trẻ em thích" lên đầu
+                top_tags_lower = [t.lower() for t in ctx.dishes[0].tags]
+                assert "không cay" in top_tags_lower or "trẻ em thích" in top_tags_lower, (
+                    query,
+                    ctx.dishes[0].name,
+                    ctx.dishes[0].tags,
+                )
+
+            # Kiểm tra "hãy" không khớp nhầm vào "chay" và prompt giữ gọn cho suy luận CPU
+            hay_ctx = retriever.retrieve(
+                db, "tôi không ăn cay được hãy cho liệt kê giúp tôi", max_dishes=4
+            )
+            assert any(
+                "chay" not in [t.lower() for t in dish.tags] for dish in hay_ctx.dishes
+            ), [(d.code, d.name, d.tags) for d in hay_ctx.dishes]
+            assert len(build_system_prompt(hay_ctx)) < 1800
+
+            # Đối chứng dương: khách hỏi món cay vẫn nhận được món cay bình thường
+            spicy_ctx = retriever.retrieve(db, "Gợi ý món cay", max_dishes=4)
+            spicy_codes = {dish.code for dish in spicy_ctx.dishes}
+            assert "VP-HS05" in spicy_codes
     finally:
         app.dependency_overrides.clear()

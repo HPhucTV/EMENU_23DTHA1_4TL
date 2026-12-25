@@ -71,6 +71,12 @@ _NON_BOOKING_FAQ_PHRASES: tuple[str, ...] = (
     "tu van mon",
     "co mon nao",
     "mon chay",
+    "ngan sach",
+    "combo",
+    "dat coc",
+    "huy don",
+    "gia bao nhieu",
+    "bao nhieu tien",
 )
 
 _EXPLICIT_BOOKING_PHRASES: tuple[str, ...] = (
