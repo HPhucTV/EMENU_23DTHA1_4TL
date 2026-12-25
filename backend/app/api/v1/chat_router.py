@@ -24,6 +24,7 @@ from app.ai.pii_masker import PIIMasker
 from app.ai.prompts import (
     build_chat_messages,
     build_fallback_reply,
+    build_missing_data_reply,
     build_system_prompt,
 )
 from app.ai.rag_retriever import RagContext, RagRetriever
@@ -180,6 +181,8 @@ def _serialize_history_item(row: ChatMessage) -> ChatMessageHistoryItem:
         suggested_actions=[
             str(item) for item in (meta.get("suggested_actions") or []) if item
         ],
+        has_sufficient_data=bool(meta.get("has_sufficient_data", True)),
+        needs_staff_contact=bool(meta.get("needs_staff_contact", False)),
         model=meta.get("model") if isinstance(meta.get("model"), str) else None,
         latency_ms=row.latency_ms,
         created_at=row.created_at,
@@ -422,6 +425,14 @@ def preview_rag_context(
         has_menu_intent=rag_context.has_menu_intent,
         budget_min_vnd=rag_context.budget_min_vnd,
         budget_max_vnd=rag_context.budget_max_vnd,
+        guest_count=rag_context.guest_count,
+        budget_per_person=rag_context.budget_per_person,
+        group_total_budget_vnd=rag_context.group_total_budget_vnd,
+        suggested_total_vnd=rag_context.suggested_total_vnd,
+        requested_tags=list(rag_context.requested_tags),
+        has_sufficient_data=not rag_context.missing_data,
+        needs_staff_contact=rag_context.missing_data,
+        unavailable_mentioned_dishes=list(rag_context.unavailable_mentioned_dishes),
         dish_cards=cards,
         knowledge_docs=docs,
         system_prompt_preview=build_system_prompt(rag_context),
@@ -681,6 +692,84 @@ async def send_chat_message(
         else _suggested_actions_for_context(rag_context)
     )
 
+    # 4b. Khi hệ thống thiếu dữ liệu (tiện ích chưa xác thực / không có món khớp) -> không gọi LLM để tránh bịa tin (US-30 AC 3)
+    if rag_context.missing_data:
+        reply_text = build_missing_data_reply(rag_context)
+        if guardrail_decision.requires_medical_disclaimer:
+            output_check = guardrails.enforce_output(
+                reply_text,
+                input_decision=guardrail_decision,
+                pii_masker=pii_masker,
+            )
+            reply_text = output_check.reply
+        hotline = rag_context.staff_hotline or "028-0000-1988"
+        missing_actions = [
+            f"Liên hệ nhân viên ({hotline})",
+            "Xem thực đơn",
+            "Đặt bàn ngay",
+        ]
+        latency_ms = int(round((perf_counter() - started) * 1000.0))
+        used_model = "rag-missing-data-v1"
+        guardrail_status = "warned" if guardrail_decision.action == "warn" else "passed"
+        guardrail_category = (
+            guardrail_decision.category if guardrail_decision.action == "warn" else None
+        )
+
+        user_msg = ChatMessage(
+            session_id=session.id,
+            sender="user",
+            masked_content=masked_user_text,
+            is_fallback=False,
+        )
+        assistant_msg = ChatMessage(
+            session_id=session.id,
+            sender="assistant",
+            masked_content=reply_text,
+            response_meta_json={
+                "dish_cards": [],
+                "knowledge_sources": [s.model_dump() for s in knowledge_sources],
+                "suggested_actions": missing_actions,
+                "has_sufficient_data": False,
+                "needs_staff_contact": True,
+                "missing_data_reason": rag_context.missing_data_reason,
+                "model": used_model,
+                "pii_masked": pii_result.has_pii,
+                "pii_types": list(pii_result.detected_types),
+                "guardrail": {
+                    "action": guardrail_decision.action,
+                    "category": guardrail_decision.category,
+                    "reasons": list(guardrail_decision.reasons),
+                    "matched_terms": list(guardrail_decision.matched_terms),
+                    "violations": [],
+                },
+            },
+            is_fallback=False,
+            latency_ms=latency_ms,
+        )
+        db.add_all([user_msg, assistant_msg])
+        db.commit()
+        db.refresh(assistant_msg)
+
+        return ChatMessageResponse(
+            session_id=session.id,
+            message_id=assistant_msg.id,
+            reply=reply_text,
+            is_ai_assistant=True,
+            is_fallback=False,
+            pii_masked=pii_result.has_pii,
+            guardrail_status=guardrail_status,
+            guardrail_category=guardrail_category,
+            dish_cards=[],
+            knowledge_sources=knowledge_sources,
+            booking_prefill_url=None,
+            suggested_actions=missing_actions,
+            has_sufficient_data=False,
+            needs_staff_contact=True,
+            model=used_model,
+            latency_ms=latency_ms,
+            timestamp=now_gmt7(),
+        )
+
     extra_instruction = (
         "Khách có đề cập dị ứng thực phẩm hoặc tình trạng sức khỏe; "
         "tuyệt đối không cam kết an toàn y tế và luôn nhắc khách trao đổi trực tiếp với nhân viên nhà hàng."
@@ -736,6 +825,8 @@ async def send_chat_message(
             "dish_cards": dish_cards_raw,
             "knowledge_sources": [s.model_dump() for s in knowledge_sources],
             "suggested_actions": suggested_actions,
+            "has_sufficient_data": True,
+            "needs_staff_contact": guardrail_decision.requires_medical_disclaimer,
             "model": used_model,
             "fallback_reason": fallback_reason,
             "pii_masked": any_pii_masked,
@@ -769,6 +860,8 @@ async def send_chat_message(
         knowledge_sources=knowledge_sources,
         booking_prefill_url=None,
         suggested_actions=suggested_actions,
+        has_sufficient_data=True,
+        needs_staff_contact=guardrail_decision.requires_medical_disclaimer,
         model=used_model,
         latency_ms=latency_ms,
         timestamp=now_gmt7(),

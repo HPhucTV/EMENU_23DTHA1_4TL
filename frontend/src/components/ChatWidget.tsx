@@ -23,11 +23,14 @@ const DRAFT_DISHES_STORAGE_KEY = 'emenu_draft_dishes_v1';
 const MAX_DISH_QUANTITY = 20;
 
 const QUICK_STARTER_PROMPTS = [
+  'Gợi ý món cho 4 người khoảng 500k',
   'Gợi ý món chay dưới 100k',
-  'Đặt bàn 4 người tối mai 19h',
   'Chính sách đặt cọc và hoàn tiền',
   'Nhà hàng mở cửa mấy giờ?',
 ];
+
+const STAFF_HOTLINE_DISPLAY = '028-0000-1988';
+const STAFF_HOTLINE_TEL = 'tel:02800001988';
 
 interface UiChatMessage {
   id: number;
@@ -38,6 +41,8 @@ interface UiChatMessage {
   fallbackReason: string | null;
   piiMasked: boolean;
   guardrailStatus: ChatGuardrailStatus | null;
+  hasSufficientData: boolean;
+  needsStaffContact: boolean;
   dishCards: ChatDishCard[];
   bookingPrefillUrl: string | null;
   suggestedActions: string[];
@@ -55,6 +60,8 @@ function fromHistoryItem(item: ChatMessageHistoryItem): UiChatMessage {
     fallbackReason: item.fallback_reason,
     piiMasked: item.pii_masked,
     guardrailStatus: item.guardrail_status,
+    hasSufficientData: item.has_sufficient_data ?? true,
+    needsStaffContact: item.needs_staff_contact ?? false,
     dishCards: item.dish_cards,
     bookingPrefillUrl: item.booking_prefill_url,
     suggestedActions: item.suggested_actions,
@@ -166,6 +173,7 @@ function addDishCardToDraftTray(card: ChatDishCard): number {
       DRAFT_DISHES_STORAGE_KEY,
       JSON.stringify(entries),
     );
+    window.dispatchEvent(new CustomEvent('emenu:draft-dishes-updated'));
   } catch {
     // Bỏ qua nếu trình duyệt chặn storage
   }
@@ -188,6 +196,9 @@ export function ChatWidget() {
   );
   const [draftQuantities, setDraftQuantities] = useState<Record<number, number>>(
     () => readDraftQuantities(),
+  );
+  const [failedImageIds, setFailedImageIds] = useState<Record<number, boolean>>(
+    {},
   );
 
   const hasLoadedOnOpenRef = useRef(false);
@@ -290,6 +301,8 @@ export function ChatWidget() {
       fallbackReason: null,
       piiMasked: false,
       guardrailStatus: null,
+      hasSufficientData: true,
+      needsStaffContact: false,
       dishCards: [],
       bookingPrefillUrl: null,
       suggestedActions: [],
@@ -349,6 +362,8 @@ export function ChatWidget() {
         fallbackReason: response.fallback_reason,
         piiMasked: response.pii_masked,
         guardrailStatus: response.guardrail_status,
+        hasSufficientData: response.has_sufficient_data ?? true,
+        needsStaffContact: response.needs_staff_contact ?? false,
         dishCards: response.dish_cards,
         bookingPrefillUrl: response.booking_prefill_url,
         suggestedActions: response.suggested_actions,
@@ -367,6 +382,8 @@ export function ChatWidget() {
         fallbackReason: parsed.code ?? 'client_network_error',
         piiMasked: false,
         guardrailStatus: null,
+        hasSufficientData: false,
+        needsStaffContact: true,
         dishCards: [],
         bookingPrefillUrl: null,
         suggestedActions: ['Xem thực đơn', 'Đặt bàn ngay'],
@@ -416,6 +433,9 @@ export function ChatWidget() {
 
   const handleSuggestedAction = (actionLabel: string) => {
     const normalized = actionLabel.trim().toLowerCase();
+    if (normalized.startsWith('liên hệ nhân viên')) {
+      return;
+    }
     if (normalized.includes('thực đơn')) {
       navigate('/menu');
       return;
@@ -593,10 +613,34 @@ export function ChatWidget() {
                       </div>
                     )}
 
+                    {(msg.needsStaffContact || !msg.hasSufficientData) && !msg.isFallback && (
+                      <div className="rounded-xl bg-brand-soft/75 border border-brand/20 px-3 py-2 text-xs text-brand-dark space-y-1.5">
+                        <p className="font-medium">
+                          Cần nhân viên hỗ trợ xác nhận trực tiếp:
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          <a
+                            href={STAFF_HOTLINE_TEL}
+                            className="inline-flex items-center rounded-lg bg-brand px-2.5 py-1 font-semibold text-white hover:bg-brand-dark"
+                          >
+                            Gọi nhân viên: {STAFF_HOTLINE_DISPLAY}
+                          </a>
+                          <Link
+                            to="/menu"
+                            className="inline-flex items-center rounded-lg bg-white px-2.5 py-1 font-semibold text-brand border border-brand/20 hover:bg-brand-soft"
+                          >
+                            Xem thực đơn →
+                          </Link>
+                        </div>
+                      </div>
+                    )}
+
                     {msg.dishCards.length > 0 && (
                       <div className="space-y-2 pt-1">
                         {msg.dishCards.map((card) => {
-                          const imageUrl = resolveMenuImageUrl(card.image_url);
+                          const imageUrl = failedImageIds[card.id]
+                            ? null
+                            : resolveMenuImageUrl(card.image_url);
                           const addedQty = draftQuantities[card.id] ?? 0;
                           return (
                             <div
@@ -607,18 +651,24 @@ export function ChatWidget() {
                                 <img
                                   src={imageUrl}
                                   alt={card.name}
-                                  className="h-12 w-12 rounded-lg object-cover shrink-0 border border-stone-200"
+                                  onError={() =>
+                                    setFailedImageIds((prev) => ({
+                                      ...prev,
+                                      [card.id]: true,
+                                    }))
+                                  }
+                                  className="h-14 w-14 rounded-lg object-cover shrink-0 border border-stone-200"
                                 />
                               ) : (
-                                <div className="h-12 w-12 rounded-lg bg-brand-soft text-brand flex items-center justify-center text-xs font-serif font-semibold shrink-0">
+                                <div className="h-14 w-14 rounded-lg bg-brand-soft text-brand flex items-center justify-center text-xs font-serif font-semibold shrink-0">
                                   VP
                                 </div>
                               )}
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-semibold text-stone-900 truncate">
+                                <p className="text-xs font-semibold text-stone-900 line-clamp-2 leading-snug">
                                   {card.name}
                                 </p>
-                                <p className="text-[11px] font-medium text-brand">
+                                <p className="text-[11px] font-medium text-brand mt-0.5">
                                   {card.price_formatted}
                                 </p>
                                 {card.tags.length > 0 && (
