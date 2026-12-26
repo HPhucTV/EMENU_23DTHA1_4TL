@@ -4,22 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 25/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 26/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-31` / `MC-41`** và **`US-30` / `MC-40`**; kế tiếp `US-32`, `US-33`)* |
-| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-32` (Check-in/Hoàn thành/No-show), `US-33` (Đổi bàn/giờ, hủy ngoại lệ, nhật ký) cùng rà soát nghiệm thu `US-29`/`US-30` |
-| **Tiến độ mã nguồn** | Hoàn tất **`US-30` (`MC-40`)**: nâng cấp [rag_retriever.py](../backend/app/ai/rag_retriever.py) (đọc realtime `business_configs` & `areas`, gợi ý tổ hợp món theo ngân sách nhóm/mỗi người, số người & nhãn món, nhận diện món `out_of_stock` & thiếu dữ liệu chống bịa tin), [prompts.py](../backend/app/ai/prompts.py) (`build_live_policy_text`, `build_missing_data_reply`, fallback dùng số liệu cấu hình động), [booking_assistant.py](../backend/app/ai/booking_assistant.py), [schemas.py](../backend/app/ai/schemas.py), [chat_router.py](../backend/app/api/v1/chat_router.py) (`has_sufficient_data`, `needs_staff_contact`), [ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx) (fallback ảnh `VP`, hộp gọi hotline `028-0000-1988`) & đồng bộ giỏ nháp live sang [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-30` `MC-40`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-29` / `MC-39`**, **`US-30` / `MC-40`** và **`US-31` / `MC-41`**; kế tiếp `US-32`, `US-33`)* |
+| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-32` (Check-in/Hoàn thành/No-show), `US-33` (Đổi bàn/giờ, hủy ngoại lệ, nhật ký) |
+| **Tiến độ mã nguồn** | Hoàn tất **`US-29` (`MC-39`)**: bổ sung phân biệt thông báo timeout (`MODEL_TIMEOUT`) vs lỗi kết nối trong [prompts.py](../backend/app/ai/prompts.py) & [chat_router.py](../backend/app/api/v1/chat_router.py); nâng cấp [ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx) (nhãn `Trợ lý AI` trên từng phản hồi, đồng bộ trạng thái `AI trực tuyến`/`Chế độ dự phòng` live, đóng bằng phím `Escape`, nút `Thử lại` khi fallback/timeout, bộ đếm ký tự gần ngưỡng `1000`); thêm bộ test nghiệm thu `US-29` ở [test_us29_llm_integration_and_chat_persistence.py](../backend/tests/ai/test_us29_llm_integration_and_chat_persistence.py) & [US29ChatIntegration.test.tsx](../frontend/src/test/US29ChatIntegration.test.tsx) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-29` `MC-39`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[AI]` Push nhánh `feature/MC-40-us-30-chatbot-tu-van-mon-va-chinh-sach` & mở PR vào `develop` (đã gồm cả 3 commit cải tiến lọc món cay, tối ưu prompt CPU, sửa che nhầm `Chủ Nhật` và hướng dẫn chạy Chatbox).
+   - `[AI]` Push nhánh `feature/MC-39-us-29-tich-hop-llm-va-khung-chat` & mở PR vào `develop` (đổi tên nhánh nếu mã Jira khác `MC-39`).
    - `[FS]` Triển khai tiếp **`US-32`** (Check-in, hoàn thành, cảnh báo quá 15p & đánh dấu No-show) và **`US-33`** (Đổi bàn/giờ, hủy ngoại lệ bởi QL & nhật ký).
    - `[PM]` Theo dõi EVM #2 giữa kỳ, kiểm soát tiến độ `M4` (`Tag v0.2`).
-   - `[BA]` Nghiệm thu kịch bản `US-30` (đổi giờ/cọc ở `/ops/settings` → hỏi lại chatbot, test combo `4 người 500k`, test thiếu dữ liệu karaoke/sushi) và chuẩn bị bộ `30+` câu test AI (`US-40`).
+   - `[BA]` Nghiệm thu kịch bản `US-29`/`US-30` trên Staging và chuẩn bị bộ `30+` câu test AI (`US-40`).
 
 ---
 
@@ -42,6 +42,25 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-26 18:35 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-39-us-29-tich-hop-llm-va-khung-chat` | Jira: `MC-39` (`US-29`)
+- **Mục tiêu phiên:** Đồng bộ `origin/develop` (`b022b9b`, PR #71 `MC-40`), rà soát và hoàn thiện **`[US-29]` Tích hợp LLM và khung chat** (`FR-13`, `WBS 1.11.2.2–3`, Sprint 5, `8 SP`) đáp ứng đầy đủ 4 tiêu chí chấp nhận.
+- **Đã hoàn thành:**
+  - **Back-end Fallback Timeout vs Lỗi kết nối (`AC 4`):** Nâng cấp `build_fallback_reply(..., fallback_reason=...)` trong [prompts.py](../backend/app/ai/prompts.py) và nối `fallback_reason` tại [chat_router.py](../backend/app/api/v1/chat_router.py) để `MODEL_TIMEOUT` trả thông báo tiếng Việt rõ ràng (*"quá thời gian chờ"*) kèm hướng dẫn `/menu`, `/booking` và hotline; lỗi kết nối giữ thông báo gián đoạn an toàn.
+  - **Front-end `ChatWidget` UX & Trạng thái Live (`AC 1`, `AC 3`, `AC 4`):** Cập nhật [ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx) — hiển thị nhãn `Trợ lý AI` trên từng bong bóng phản hồi (kể cả khi khôi phục lịch sử), đồng bộ badge `AI trực tuyến` / `Chế độ dự phòng` theo trạng thái thực tế của từng lượt gửi, hỗ trợ đóng khung chat bằng phím `Escape`, hiển thị thông báo phân biệt timeout vs lỗi kèm nút **`Thử lại`** và link `/menu` + `/booking`, bổ sung bộ đếm ký tự khi đạt `>= 800/1000`. Giữ nguyên Zero File-Overlap với `CustomerLayout.tsx` và `HomePage.tsx`.
+  - **Bộ kiểm thử nghiệm thu `US-29`:**
+    - Back-end: [test_us29_llm_integration_and_chat_persistence.py](../backend/tests/ai/test_us29_llm_integration_and_chat_persistence.py) (`4` test xác nhận payload `US-15` `gemma3:4b`/`temperature=0.2`/`keep_alive=10m`/`num_predict=220`, chuyển tự động sang `llama3.1:8b` khi 404, lưu đa lượt & khôi phục lịch sử đã che PII kèm JWT `user_id`, fallback cho `ReadTimeout`/`ConnectError`/HTTP `500`).
+    - Front-end: [US29ChatIntegration.test.tsx](../frontend/src/test/US29ChatIntegration.test.tsx) (`2` test tích hợp `CustomerLayout` xuyên suốt `/`, `/menu`, `/booking`, công bố trợ lý AI, đóng bằng `Escape`, fallback `MODEL_TIMEOUT`, nút `Thử lại` & lỗi Axios `ECONNABORTED`).
+  - **Tài liệu:** Cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-29` `MC-39`) và [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:**
+  - Tham số `fallback_reason` ở `build_fallback_reply` có giá trị mặc định `None` để tương thích ngược hoàn toàn.
+- **Vấn đề / Blocker:** Không có; nhánh sẵn sàng để AI Dev push & mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: toàn bộ `205 passed, 1 skipped` (`201` bài hiện hữu + `4/4` bài mới trong [test_us29_llm_integration_and_chat_persistence.py](../backend/tests/ai/test_us29_llm_integration_and_chat_persistence.py) đạt ở lượt chạy kiểm tra lại sau khi sửa mock; `1` test `btree_gist` chỉ chạy trên PostgreSQL CI).
+  - Front-end `npm.cmd test` (`vitest run`): **`16/16 files, 57/57 tests passed`** (gồm `5/5` bài trong [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx) và `2/2` bài trong [US29ChatIntegration.test.tsx](../frontend/src/test/US29ChatIntegration.test.tsx)).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **đạt (`0` lỗi)**.
+- **Bước tiếp theo:**
+  - AI Dev kiểm tra lại mã Jira `MC-39`, push nhánh và mở PR vào `develop`.
 
 ### [2026-12-25 17:28 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-40-us-30-chatbot-tu-van-mon-va-chinh-sach` | Jira: `MC-40` (`US-30`)
 - **Mục tiêu phiên:** Đồng bộ `origin/develop` (`2887399` gồm `US-31`) và hoàn thiện **`[US-30]` Chatbot tư vấn món và chính sách** (`FR-13`, `WBS 1.11.2.2.2`, Sprint 5, `8 SP`).

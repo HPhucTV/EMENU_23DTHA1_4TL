@@ -793,9 +793,13 @@ async def send_chat_message(
         fallback_reply=build_fallback_reply(rag_context),
     )
     used_model = safe_res.model
-    raw_reply_text = safe_res.content
     is_fallback = safe_res.is_fallback
     fallback_reason = safe_res.fallback_reason
+    raw_reply_text = (
+        build_fallback_reply(rag_context, fallback_reason=fallback_reason)
+        if is_fallback
+        else safe_res.content
+    )
     latency_ms = int(round(safe_res.latency_ms))
 
     # 5. Hậu kiểm đầu ra LLM (chống cam kết y tế, bịa xác nhận đặt bàn, CJK, PII sót)

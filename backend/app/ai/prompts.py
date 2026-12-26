@@ -214,9 +214,19 @@ def build_missing_data_reply(rag_context: RagContext) -> str:
     )
 
 
-def build_fallback_reply(rag_context: RagContext) -> str:
+def build_fallback_reply(
+    rag_context: RagContext,
+    *,
+    fallback_reason: str | None = None,
+) -> str:
     """Sinh câu trả lời dự phòng an toàn khi Ollama gián đoạn hoặc quá thời gian."""
     hotline = rag_context.staff_hotline or "028-0000-1988"
+    is_timeout = fallback_reason == "MODEL_TIMEOUT"
+    lead = (
+        "Dạ trợ lý AI phản hồi quá thời gian chờ"
+        if is_timeout
+        else "Dạ hiện trợ lý AI đang tạm bận"
+    )
 
     if rag_context.missing_data:
         return build_missing_data_reply(rag_context)
@@ -251,7 +261,7 @@ def build_fallback_reply(rag_context: RagContext) -> str:
                 f" Lưu ý món đang tạm hết: {'; '.join(rag_context.unavailable_mentioned_dishes)}."
             )
         return (
-            "Dạ hiện trợ lý AI đang tạm bận, em gửi trước các món đang phục vụ "
+            f"{lead}, em gửi trước các món đang phục vụ "
             f"phù hợp từ thực đơn: {preview}{total_note}.{unavail_note} "
             "Anh/chị có thể bấm xem chi tiết tại trang Thực đơn (/menu) hoặc Đặt bàn (/booking) ạ."
         )
@@ -291,7 +301,7 @@ def build_fallback_reply(rag_context: RagContext) -> str:
             )
         if parts:
             return (
-                "Dạ hiện trợ lý AI đang tạm bận, em xin gửi thông tin chính thức từ hệ thống: "
+                f"{lead}, em xin gửi thông tin chính thức từ hệ thống: "
                 f"{' '.join(parts)} "
                 "Anh/chị có thể thao tác trực tiếp tại mục Thực đơn (/menu) hoặc Đặt bàn (/booking) ạ."
             )
@@ -299,9 +309,16 @@ def build_fallback_reply(rag_context: RagContext) -> str:
     if rag_context.knowledge_docs:
         top_doc = rag_context.knowledge_docs[0]
         return (
-            "Dạ hiện trợ lý AI đang tạm bận, em xin gửi nhanh thông tin chính thức: "
+            f"{lead}, em xin gửi nhanh thông tin chính thức: "
             f"{top_doc.content} "
             "Anh/chị cũng có thể thao tác trực tiếp tại mục Thực đơn (/menu) hoặc Đặt bàn (/booking) ạ."
+        )
+
+    if is_timeout:
+        return (
+            "Dạ trợ lý AI phản hồi quá thời gian chờ. "
+            "Anh/chị vui lòng xem trực tiếp Thực đơn (/menu), Đặt bàn (/booking) "
+            f"hoặc liên hệ hotline {hotline} để được hỗ trợ nhanh nhất ạ."
         )
 
     return (
