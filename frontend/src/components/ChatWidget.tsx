@@ -32,6 +32,13 @@ const QUICK_STARTER_PROMPTS = [
 const STAFF_HOTLINE_DISPLAY = '028-0000-1988';
 const STAFF_HOTLINE_TEL = 'tel:02800001988';
 
+function getFallbackNoticeText(reason: string | null): string {
+  if (reason === 'MODEL_TIMEOUT') {
+    return 'Hệ thống đang dùng chế độ dự phòng (Trợ lý AI phản hồi quá thời gian chờ). Bạn có thể thao tác trực tiếp tại Thực đơn hoặc biểu mẫu Đặt bàn:';
+  }
+  return 'Hệ thống đang dùng chế độ dự phòng (AI tạm thời gặp lỗi kết nối). Bạn có thể thao tác trực tiếp tại Thực đơn hoặc biểu mẫu Đặt bàn:';
+}
+
 interface UiChatMessage {
   id: number;
   sender: 'user' | 'assistant';
@@ -48,6 +55,7 @@ interface UiChatMessage {
   suggestedActions: string[];
   model: string | null;
   latencyMs: number | null;
+  retryText: string | null;
 }
 
 function fromHistoryItem(item: ChatMessageHistoryItem): UiChatMessage {
@@ -67,6 +75,7 @@ function fromHistoryItem(item: ChatMessageHistoryItem): UiChatMessage {
     suggestedActions: item.suggested_actions,
     model: item.model,
     latencyMs: item.latency_ms,
+    retryText: null,
   };
 }
 
@@ -187,6 +196,9 @@ export function ChatWidget() {
     readStoredSessionId(),
   );
   const [health, setHealth] = useState<ChatHealthResponse | null>(null);
+  const [liveFallbackActive, setLiveFallbackActive] = useState<boolean | null>(
+    null,
+  );
   const [messages, setMessages] = useState<UiChatMessage[]>([]);
   const [inputValue, setInputValue] = useState('');
   const [isBootstrapping, setIsBootstrapping] = useState(false);
@@ -228,6 +240,7 @@ export function ChatWidget() {
 
         if (healthResult.status === 'fulfilled' && healthResult.value) {
           setHealth(healthResult.value);
+          setLiveFallbackActive(null);
         }
 
         if (historyResult.status === 'fulfilled' && historyResult.value) {
@@ -267,9 +280,25 @@ export function ChatWidget() {
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
   const handleStartNewConversation = () => {
     writeStoredSessionId(null);
     setSessionId(null);
+    setLiveFallbackActive(null);
     setMessages([]);
     setInputValue('');
     inputRef.current?.focus();
@@ -308,6 +337,7 @@ export function ChatWidget() {
       suggestedActions: [],
       model: null,
       latencyMs: null,
+      retryText: null,
     };
 
     setMessages((prev) => [...prev, optimisticUserMsg]);
@@ -369,7 +399,9 @@ export function ChatWidget() {
         suggestedActions: response.suggested_actions,
         model: response.model,
         latencyMs: response.latency_ms,
+        retryText: response.is_fallback ? trimmed : null,
       };
+      setLiveFallbackActive(response.is_fallback);
       setMessages((prev) => [...prev, assistantMsg]);
     } catch (err) {
       const parsed = extractChatApiError(err);
@@ -389,7 +421,9 @@ export function ChatWidget() {
         suggestedActions: ['Xem thực đơn', 'Đặt bàn ngay'],
         model: 'fallback-ui',
         latencyMs: null,
+        retryText: trimmed,
       };
+      setLiveFallbackActive(true);
       setMessages((prev) => [...prev, fallbackMsg]);
     } finally {
       setIsSending(false);
@@ -447,7 +481,11 @@ export function ChatWidget() {
     void dispatchMessage(actionLabel);
   };
 
-  const statusIsOnline = health?.status === 'ok' && !health.is_fallback;
+  const statusIsOnline =
+    liveFallbackActive !== null
+      ? !liveFallbackActive
+      : health?.status === 'ok' && !health.is_fallback;
+  const showStatusBadge = health !== null || liveFallbackActive !== null;
 
   return (
     <>
@@ -477,7 +515,7 @@ export function ChatWidget() {
                 <span className="font-serif text-lg font-semibold leading-tight">
                   Trợ lý AI Vườn Phố
                 </span>
-                {health && (
+                {showStatusBadge && (
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                       statusIsOnline
@@ -572,20 +610,21 @@ export function ChatWidget() {
               ) : (
                 <div key={msg.id} className="flex justify-start">
                   <div className="max-w-[92%] rounded-2xl rounded-tl-sm bg-white border border-stone-200 px-3.5 py-2.5 text-sm text-stone-800 shadow-sm space-y-2.5">
-                    {(msg.piiMasked || msg.guardrailStatus === 'warned') && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {msg.piiMasked && (
-                          <span className="inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand">
-                            Đã ẩn thông tin cá nhân
-                          </span>
-                        )}
-                        {msg.guardrailStatus === 'warned' && (
-                          <span className="inline-flex items-center rounded-full bg-hold-bg px-2 py-0.5 text-[10px] font-medium text-hold-text">
-                            Lưu ý dị ứng / sức khỏe
-                          </span>
-                        )}
-                      </div>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center rounded-full bg-stone-100 px-2 py-0.5 text-[10px] font-semibold text-stone-600">
+                        Trợ lý AI
+                      </span>
+                      {msg.piiMasked && (
+                        <span className="inline-flex items-center rounded-full bg-brand-soft px-2 py-0.5 text-[10px] font-medium text-brand">
+                          Đã ẩn thông tin cá nhân
+                        </span>
+                      )}
+                      {msg.guardrailStatus === 'warned' && (
+                        <span className="inline-flex items-center rounded-full bg-hold-bg px-2 py-0.5 text-[10px] font-medium text-hold-text">
+                          Lưu ý dị ứng / sức khỏe
+                        </span>
+                      )}
+                    </div>
 
                     <p className="whitespace-pre-line leading-relaxed">
                       {msg.content}
@@ -594,7 +633,7 @@ export function ChatWidget() {
                     {msg.isFallback && (
                       <div className="rounded-xl bg-hold-bg/80 border border-amber-200 px-3 py-2 text-xs text-hold-text space-y-1.5">
                         <p className="font-medium">
-                          Hệ thống đang dùng chế độ dự phòng (AI tạm thời bận). Bạn có thể thao tác trực tiếp:
+                          {getFallbackNoticeText(msg.fallbackReason)}
                         </p>
                         <div className="flex flex-wrap gap-2">
                           <Link
@@ -609,6 +648,16 @@ export function ChatWidget() {
                           >
                             Đặt bàn ngay →
                           </Link>
+                          {msg.retryText && (
+                            <button
+                              type="button"
+                              disabled={isSending}
+                              onClick={() => void dispatchMessage(msg.retryText!)}
+                              className="inline-flex items-center rounded-lg border border-amber-400 bg-white px-2.5 py-1 font-semibold text-hold-text hover:bg-amber-50 disabled:opacity-50"
+                            >
+                              Thử lại
+                            </button>
+                          )}
                         </div>
                       </div>
                     )}
@@ -805,6 +854,11 @@ export function ChatWidget() {
               Gửi
             </button>
           </form>
+          {inputValue.length >= 800 && (
+            <div className="text-[10px] text-stone-500 text-right px-3.5 pb-1.5 bg-white">
+              {inputValue.length}/1000
+            </div>
+          )}
         </section>
       )}
     </>
