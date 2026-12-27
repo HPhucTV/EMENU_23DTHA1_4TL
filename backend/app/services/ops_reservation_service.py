@@ -1,4 +1,4 @@
-"""Dịch vụ vận hành Danh sách, Lọc và Chi tiết đơn đặt chỗ cho Nhân viên & Quản lý (FR-08 — US-31)."""
+"""Dịch vụ vận hành Quản lý đơn đặt chỗ cho Nhân viên & Quản lý (FR-08 — US-31, US-32)."""
 
 from __future__ import annotations
 
@@ -24,13 +24,18 @@ from app.schemas.ops_reservation_schemas import (
     AUDIT_ACTION_LABELS,
     OpsCustomerSummary,
     OpsDepositSummary,
+    OpsOverdueCheckinListResponse,
+    OpsReservationActionResponse,
     OpsReservationFullDetailResponse,
     OpsReservationListItem,
     OpsReservationListResponse,
     OpsReservationSummary,
+    OpsStatusActionRequest,
+    OpsStatusActionType,
     OpsTableSummary,
     RESERVATION_SOURCE_LABELS,
     TABLE_STATUS_LABELS,
+    TERMINAL_RESERVATION_STATUSES,
     USER_ROLE_LABELS,
     ReservationAuditLogItem,
 )
@@ -39,14 +44,19 @@ from app.schemas.payment_schemas import (
     PAYMENT_PROVIDER_LABELS,
     DepositTransactionDetail,
 )
-from app.schemas.reservation_schemas import ReservationItemDetail
+from app.schemas.reservation_schemas import (
+    RESERVATION_STATUS_LABELS,
+    ReservationItemDetail,
+)
 from app.services.availability_service import _as_gmt7, load_booking_rules
 from app.services.notification_service import _to_notification_log_item
 from app.services.reservation_service import (
     DISH_STATUS_LABELS,
     ReservationServiceError,
+    _dialect_name,
     _load_preorder_configs,
     _load_reservation_enrichment_maps,
+    _sqlite_transaction_guard,
     _to_reservation_detail,
     expire_overdue_holds,
 )
@@ -142,6 +152,7 @@ def _to_ops_list_item(
         if reservation.completed_at is not None
         else None
     )
+    is_terminal = reservation.status in TERMINAL_RESERVATION_STATUSES
     return OpsReservationListItem(
         **base.model_dump(),
         source_label=RESERVATION_SOURCE_LABELS.get(
@@ -151,6 +162,10 @@ def _to_ops_list_item(
         completed_at=completed_at,
         is_overdue_checkin=is_overdue,
         overdue_minutes=overdue_minutes,
+        is_terminal=is_terminal,
+        can_check_in=reservation.status == "confirmed",
+        can_complete=reservation.status == "checked_in",
+        can_mark_no_show=reservation.status == "confirmed",
     )
 
 
@@ -190,6 +205,7 @@ def list_ops_reservations(
     code: str | None = None,
     phone: str | None = None,
     q: str | None = None,
+    overdue_only: bool = False,
     page: int = 1,
     page_size: int = 10,
     now_override: datetime | None = None,
@@ -217,11 +233,14 @@ def list_ops_reservations(
                 code=code.strip() if code and code.strip() else None,
                 phone=phone.strip() if phone and phone.strip() else None,
                 q=q.strip() if q and q.strip() else None,
+                overdue_only=overdue_only,
                 page=page,
                 page_size=page_size,
                 total=0,
                 total_pages=1,
-                summary=OpsReservationSummary(),
+                summary=OpsReservationSummary(
+                    noshow_grace_minutes=noshow_grace_minutes
+                ),
                 items=[],
             )
         stmt = stmt.where(Reservation.table_id.in_(area_table_ids))
@@ -292,6 +311,7 @@ def list_ops_reservations(
         no_show_count=status_counts["no_show"],
         expired_count=status_counts["expired"],
         overdue_checkin_count=overdue_checkin_count,
+        noshow_grace_minutes=noshow_grace_minutes,
         total_deposit_paid=total_deposit_paid,
         total_deposit_paid_formatted=format_vnd(total_deposit_paid),
         successful_deposit_count=successful_deposit_count,
@@ -305,6 +325,16 @@ def list_ops_reservations(
     filtered = list(base_rows)
     if status_filter:
         filtered = [r for r in filtered if r.status == status_filter]
+    if overdue_only:
+        filtered = [
+            r
+            for r in filtered
+            if _compute_overdue_checkin(
+                r,
+                now_vn=now_vn,
+                noshow_grace_minutes=noshow_grace_minutes,
+            )[0]
+        ]
     if code_clean:
         code_lower = code_clean.lower()
         filtered = [r for r in filtered if code_lower in (r.code or "").lower()]
@@ -404,6 +434,7 @@ def list_ops_reservations(
         code=code_clean,
         phone=phone_clean,
         q=q_clean,
+        overdue_only=overdue_only,
         page=safe_page,
         page_size=page_size,
         total=total,
@@ -640,4 +671,505 @@ def get_ops_reservation_detail(
         deposit_summary=deposit_summary,
         audit_logs=audit_log_items,
         notifications=notification_items,
+    )
+
+
+# ============================================================
+# Check-in, Hoàn thành, Đánh dấu Không đến & Nhắc quá 15p (US-32)
+# ============================================================
+
+
+def _skip_pending_reminders(
+    db: Session, *, reservation_id: int, reason_note: str
+) -> int:
+    """Chuyển các lịch nhắc 24h/2h đang chờ sang `skipped` khi khách đã check-in / hoàn thành / no-show."""
+    pending_reminders = list(
+        db.scalars(
+            select(Notification).where(
+                Notification.reservation_id == reservation_id,
+                Notification.event_type.in_(("reminder_24h", "reminder_2h")),
+                Notification.status == "pending",
+            )
+        ).all()
+    )
+    for notif in pending_reminders:
+        notif.status = "skipped"
+        notif.error_message = reason_note
+    return len(pending_reminders)
+
+
+def _lock_reservation_for_ops_transition(
+    db: Session,
+    *,
+    reservation_id: int,
+    now_vn: datetime,
+) -> tuple[Reservation, DiningTable]:
+    """Khóa hàng theo thứ tự chuẩn `DiningTable -> Reservation` chống deadlock và tự hết hạn hold quá 10p."""
+    is_pg = _dialect_name(db) == "postgresql"
+
+    for _ in range(3):
+        table_id = db.scalar(
+            select(Reservation.table_id).where(Reservation.id == reservation_id)
+        )
+        if table_id is None:
+            raise ReservationServiceError(
+                code="RESERVATION_NOT_FOUND",
+                message="Không tìm thấy đơn đặt chỗ yêu cầu.",
+                status_code=404,
+            )
+
+        tbl_stmt = select(DiningTable).where(DiningTable.id == table_id)
+        res_stmt = select(Reservation).where(Reservation.id == reservation_id)
+        if is_pg:
+            tbl_stmt = tbl_stmt.with_for_update()
+            res_stmt = res_stmt.with_for_update()
+
+        locked_table = db.scalar(tbl_stmt)
+        locked_res = db.scalar(res_stmt)
+
+        if locked_res is None:
+            db.rollback()
+            raise ReservationServiceError(
+                code="RESERVATION_NOT_FOUND",
+                message="Không tìm thấy đơn đặt chỗ yêu cầu.",
+                status_code=404,
+            )
+        if locked_table is None:
+            db.rollback()
+            raise ReservationServiceError(
+                code="TABLE_NOT_FOUND",
+                message="Không tìm thấy thông tin bàn gắn với đơn đặt chỗ này.",
+                status_code=404,
+            )
+        if locked_res.table_id != table_id:
+            db.rollback()
+            continue
+
+        if locked_res.status == "pending_deposit":
+            expired_res = expire_overdue_holds(
+                db, now_override=now_vn, reservation_id=locked_res.id, commit=False
+            )
+            if expired_res.expired_count > 0:
+                db.commit()
+                # Khóa lại sau khi đã lưu trạng thái expired để trả đúng lỗi trạng thái cuối
+                locked_res = db.get(Reservation, reservation_id)
+                locked_table = db.get(DiningTable, table_id)
+                assert locked_res is not None and locked_table is not None
+
+        return locked_res, locked_table
+
+    raise ReservationServiceError(
+        code="RESERVATION_CONFLICT",
+        message="Đơn đặt chỗ đang được cập nhật đồng thời. Vui lòng thử lại.",
+        status_code=409,
+    )
+
+
+def _assert_not_terminal(reservation: Reservation) -> None:
+    if reservation.status in TERMINAL_RESERVATION_STATUSES:
+        label = RESERVATION_STATUS_LABELS.get(reservation.status, reservation.status)
+        raise ReservationServiceError(
+            code="RESERVATION_TERMINAL_STATUS",
+            message=(
+                f"Đơn {reservation.code} đang ở trạng thái cuối '{label}', "
+                "không thể thực hiện thao tác thay đổi trạng thái."
+            ),
+            status_code=409,
+        )
+
+
+def _execute_ops_status_transition(
+    db: Session,
+    *,
+    actor: User,
+    reservation_id: int,
+    action: OpsStatusActionType,
+    payload: OpsStatusActionRequest | None = None,
+    now_override: datetime | None = None,
+) -> OpsReservationActionResponse:
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    configs = _load_preorder_configs(db)
+    noshow_grace_minutes = configs["noshow_grace_minutes"]
+    note = payload.note if payload is not None else None
+
+    with _sqlite_transaction_guard(db):
+        locked_res, locked_table = _lock_reservation_for_ops_transition(
+            db, reservation_id=reservation_id, now_vn=now_vn
+        )
+
+        # Chặn tuyệt đối mọi thao tác trên 4 trạng thái cuối: completed, cancelled, no_show, expired
+        _assert_not_terminal(locked_res)
+
+        previous_status = locked_res.status
+        res_code = locked_res.code
+        table_code = locked_table.code
+        table_released = False
+
+        if action == "check_in":
+            if previous_status == "checked_in":
+                raise ReservationServiceError(
+                    code="INVALID_STATUS_TRANSITION",
+                    message=f"Đơn {res_code} đã được check-in (Đã đến) trước đó.",
+                    status_code=409,
+                )
+            if previous_status != "confirmed":
+                prev_label = RESERVATION_STATUS_LABELS.get(
+                    previous_status, previous_status
+                )
+                raise ReservationServiceError(
+                    code="INVALID_STATUS_TRANSITION",
+                    message=(
+                        f"Chỉ có thể check-in đơn ở trạng thái 'Đã xác nhận' "
+                        f"(đơn {res_code} hiện đang ở trạng thái '{prev_label}')."
+                    ),
+                    status_code=409,
+                )
+
+            locked_res.status = "checked_in"
+            locked_res.checked_in_at = now_vn
+            locked_res.updated_at = now_vn
+
+            _skip_pending_reminders(
+                db,
+                reservation_id=locked_res.id,
+                reason_note="Khách đã check-in, bỏ qua thông báo nhắc lịch.",
+            )
+
+            audit_reason = (
+                note
+                or f"{actor.full_name} xác nhận khách đã đến (check-in) đơn {res_code} tại bàn {table_code}."
+            )
+            db.add(
+                ReservationAuditLog(
+                    reservation_id=locked_res.id,
+                    actor_id=actor.id,
+                    action="reservation_checked_in",
+                    old_value={"status": previous_status, "checked_in_at": None},
+                    new_value={
+                        "status": "checked_in",
+                        "checked_in_at": now_vn.isoformat(),
+                        "table_code": table_code,
+                    },
+                    reason=audit_reason,
+                    created_at=now_vn,
+                )
+            )
+            new_status = "checked_in"
+            response_message = (
+                f"Đã check-in đơn {res_code} tại bàn {table_code} — "
+                "trạng thái chuyển sang Đã đến."
+            )
+
+        elif action == "complete":
+            if previous_status != "checked_in":
+                if previous_status == "confirmed":
+                    msg = (
+                        f"Cần thực hiện check-in khách trước khi đánh dấu Hoàn thành "
+                        f"cho đơn {res_code}."
+                    )
+                else:
+                    prev_label = RESERVATION_STATUS_LABELS.get(
+                        previous_status, previous_status
+                    )
+                    msg = (
+                        f"Chỉ có thể hoàn thành đơn đang ở trạng thái 'Đã đến' "
+                        f"(đơn {res_code} hiện đang ở trạng thái '{prev_label}')."
+                    )
+                raise ReservationServiceError(
+                    code="INVALID_STATUS_TRANSITION",
+                    message=msg,
+                    status_code=409,
+                )
+
+            locked_res.status = "completed"
+            locked_res.completed_at = now_vn
+            locked_res.updated_at = now_vn
+            table_released = True
+
+            _skip_pending_reminders(
+                db,
+                reservation_id=locked_res.id,
+                reason_note="Đơn đã hoàn thành phục vụ, bỏ qua nhắc lịch.",
+            )
+
+            audit_reason = (
+                note
+                or f"{actor.full_name} đánh dấu hoàn thành phục vụ đơn {res_code} và giải phóng bàn {table_code}."
+            )
+            db.add(
+                ReservationAuditLog(
+                    reservation_id=locked_res.id,
+                    actor_id=actor.id,
+                    action="reservation_completed",
+                    old_value={"status": previous_status, "completed_at": None},
+                    new_value={
+                        "status": "completed",
+                        "completed_at": now_vn.isoformat(),
+                        "table_code": table_code,
+                        "table_released": True,
+                    },
+                    reason=audit_reason,
+                    created_at=now_vn,
+                )
+            )
+            new_status = "completed"
+            response_message = (
+                f"Đã hoàn thành phục vụ đơn {res_code} — bàn {table_code} đã được giải phóng."
+            )
+
+        else:  # action == "no_show"
+            if previous_status == "checked_in":
+                raise ReservationServiceError(
+                    code="INVALID_STATUS_TRANSITION",
+                    message=(
+                        f"Khách của đơn {res_code} đã check-in, không thể đánh dấu Không đến."
+                    ),
+                    status_code=409,
+                )
+            if previous_status != "confirmed":
+                prev_label = RESERVATION_STATUS_LABELS.get(
+                    previous_status, previous_status
+                )
+                raise ReservationServiceError(
+                    code="INVALID_STATUS_TRANSITION",
+                    message=(
+                        f"Chỉ có thể đánh dấu Không đến với đơn ở trạng thái 'Đã xác nhận' "
+                        f"(đơn {res_code} hiện đang ở trạng thái '{prev_label}')."
+                    ),
+                    status_code=409,
+                )
+
+            is_overdue, overdue_minutes = _compute_overdue_checkin(
+                locked_res,
+                now_vn=now_vn,
+                noshow_grace_minutes=noshow_grace_minutes,
+            )
+            locked_res.status = "no_show"
+            locked_res.hold_expires_at = None
+            locked_res.updated_at = now_vn
+            table_released = True
+
+            _skip_pending_reminders(
+                db,
+                reservation_id=locked_res.id,
+                reason_note="Đơn đã được đánh dấu Không đến, bỏ qua nhắc lịch.",
+            )
+
+            default_noshow_reason = (
+                f"{actor.full_name} đánh dấu Không đến cho đơn {res_code} "
+                f"(trễ {overdue_minutes} phút quá mốc {noshow_grace_minutes} phút, "
+                f"không hoàn cọc {format_vnd(locked_res.deposit_paid)})."
+                if is_overdue
+                else f"{actor.full_name} đánh dấu Không đến cho đơn {res_code} "
+                f"(giải phóng bàn {table_code}, không hoàn cọc {format_vnd(locked_res.deposit_paid)})."
+            )
+            db.add(
+                ReservationAuditLog(
+                    reservation_id=locked_res.id,
+                    actor_id=actor.id,
+                    action="reservation_marked_no_show",
+                    old_value={
+                        "status": previous_status,
+                        "deposit_paid": locked_res.deposit_paid,
+                    },
+                    new_value={
+                        "status": "no_show",
+                        "table_code": table_code,
+                        "table_released": True,
+                        "is_overdue_at_mark": is_overdue,
+                        "overdue_minutes": overdue_minutes,
+                        "noshow_grace_minutes": noshow_grace_minutes,
+                        "deposit_forfeited": locked_res.deposit_paid,
+                    },
+                    reason=note or default_noshow_reason,
+                    created_at=now_vn,
+                )
+            )
+            new_status = "no_show"
+            response_message = (
+                f"Đã đánh dấu Không đến cho đơn {res_code} — bàn {table_code} đã được giải phóng "
+                "(không hoàn cọc theo chính sách)."
+            )
+
+        db.commit()
+
+    detail = get_ops_reservation_detail(
+        db, reservation_id=reservation_id, now_override=now_vn
+    )
+    return OpsReservationActionResponse(
+        message=response_message,
+        action=action,
+        previous_status=previous_status,  # type: ignore[arg-type]
+        new_status=new_status,  # type: ignore[arg-type]
+        table_released=table_released,
+        detail=detail,
+    )
+
+
+def check_in_ops_reservation(
+    db: Session,
+    *,
+    actor: User,
+    reservation_id: int,
+    payload: OpsStatusActionRequest | None = None,
+    now_override: datetime | None = None,
+) -> OpsReservationActionResponse:
+    """Chuyển đơn Đã xác nhận -> Đã đến (check-in) kèm audit log (US-32)."""
+    return _execute_ops_status_transition(
+        db,
+        actor=actor,
+        reservation_id=reservation_id,
+        action="check_in",
+        payload=payload,
+        now_override=now_override,
+    )
+
+
+def complete_ops_reservation(
+    db: Session,
+    *,
+    actor: User,
+    reservation_id: int,
+    payload: OpsStatusActionRequest | None = None,
+    now_override: datetime | None = None,
+) -> OpsReservationActionResponse:
+    """Chuyển đơn Đã đến -> Hoàn thành (trạng thái cuối) và giải phóng bàn (US-32)."""
+    return _execute_ops_status_transition(
+        db,
+        actor=actor,
+        reservation_id=reservation_id,
+        action="complete",
+        payload=payload,
+        now_override=now_override,
+    )
+
+
+def mark_ops_reservation_no_show(
+    db: Session,
+    *,
+    actor: User,
+    reservation_id: int,
+    payload: OpsStatusActionRequest | None = None,
+    now_override: datetime | None = None,
+) -> OpsReservationActionResponse:
+    """Đánh dấu đơn Đã xác nhận -> Không đến (trạng thái cuối, hoàn cọc 0%) và giải phóng bàn (US-32)."""
+    return _execute_ops_status_transition(
+        db,
+        actor=actor,
+        reservation_id=reservation_id,
+        action="no_show",
+        payload=payload,
+        now_override=now_override,
+    )
+
+
+def list_ops_overdue_checkins(
+    db: Session,
+    *,
+    booking_date: date | None = None,
+    area_id: int | None = None,
+    now_override: datetime | None = None,
+) -> OpsOverdueCheckinListResponse:
+    """Trả danh sách đơn Đã xác nhận đã trễ quá ngưỡng check-in (mặc định 15 phút) để nhắc Nhân viên (US-32)."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    rules = load_booking_rules(db)
+    configs = _load_preorder_configs(db)
+    noshow_grace_minutes = configs["noshow_grace_minutes"]
+
+    stmt = select(Reservation).where(Reservation.status == "confirmed")
+    if area_id is not None:
+        area_table_ids = list(
+            db.scalars(select(DiningTable.id).where(DiningTable.area_id == area_id)).all()
+        )
+        if not area_table_ids:
+            return OpsOverdueCheckinListResponse(
+                checked_at=now_vn,
+                booking_date=booking_date,
+                area_id=area_id,
+                noshow_grace_minutes=noshow_grace_minutes,
+                total=0,
+                items=[],
+            )
+        stmt = stmt.where(Reservation.table_id.in_(area_table_ids))
+
+    candidates = list(db.scalars(stmt).all())
+    if booking_date is not None:
+        candidates = [
+            r
+            for r in candidates
+            if r.start_at is not None and _as_gmt7(r.start_at).date() == booking_date
+        ]
+
+    overdue_pairs: list[tuple[int, Reservation]] = []
+    for res in candidates:
+        is_overdue, overdue_minutes = _compute_overdue_checkin(
+            res,
+            now_vn=now_vn,
+            noshow_grace_minutes=noshow_grace_minutes,
+        )
+        if is_overdue:
+            overdue_pairs.append((overdue_minutes, res))
+
+    # Đơn trễ lâu nhất lên đầu để nhân viên ưu tiên xử lý ngay
+    overdue_pairs.sort(key=lambda pair: (-pair[0], _as_gmt7(pair[1].start_at), pair[1].id))
+    overdue_rows = [pair[1] for pair in overdue_pairs]
+
+    table_ids = sorted({r.table_id for r in overdue_rows})
+    tables_map = (
+        {
+            t.id: t
+            for t in db.scalars(
+                select(DiningTable).where(DiningTable.id.in_(table_ids))
+            ).all()
+        }
+        if table_ids
+        else {}
+    )
+    area_ids = sorted({t.area_id for t in tables_map.values()})
+    areas_map = (
+        {
+            a.id: a
+            for a in db.scalars(select(Area).where(Area.id.in_(area_ids))).all()
+        }
+        if area_ids
+        else {}
+    )
+    item_counts, payment_info, refund_info = _load_reservation_enrichment_maps(
+        db, [r.id for r in overdue_rows]
+    )
+
+    items: list[OpsReservationListItem] = []
+    for res in overdue_rows:
+        tbl = tables_map.get(res.table_id)
+        if tbl is None:
+            continue
+        lines_cnt, total_qty = item_counts.get(res.id, (0, 0))
+        pay_provider, pay_status = payment_info.get(res.id, (None, None))
+        ref_status, ref_label, ref_code = refund_info.get(res.id, (None, None, None))
+        items.append(
+            _to_ops_list_item(
+                res,
+                table=tbl,
+                area=areas_map.get(tbl.area_id),
+                now_vn=now_vn,
+                default_temp_hold_minutes=rules.temp_hold_minutes,
+                item_lines_count=lines_cnt,
+                total_item_quantity=total_qty,
+                latest_payment_provider_label=pay_provider,
+                latest_payment_status_label=pay_status,
+                refund_request_status=ref_status,
+                refund_request_status_label=ref_label,
+                refund_request_ref=ref_code,
+                preorder_edit_cutoff_hours=configs["preorder_edit_cutoff_hours"],
+                noshow_grace_minutes=noshow_grace_minutes,
+            )
+        )
+
+    return OpsOverdueCheckinListResponse(
+        checked_at=now_vn,
+        booking_date=booking_date,
+        area_id=area_id,
+        noshow_grace_minutes=noshow_grace_minutes,
+        total=len(items),
+        items=items,
     )

@@ -340,7 +340,7 @@ function renderOpsPage(role: UserRole = 'staff') {
   );
 }
 
-describe('US-31 OperationsReservationsPage (FR-08)', () => {
+describe('US-31 & US-32 OperationsReservationsPage (FR-08)', () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
@@ -349,6 +349,14 @@ describe('US-31 OperationsReservationsPage (FR-08)', () => {
     vi.spyOn(reservationsApi, 'fetchOpsReservations').mockResolvedValue(
       MOCK_OPS_LIST,
     );
+    vi.spyOn(reservationsApi, 'fetchOpsOverdueCheckins').mockResolvedValue({
+      checked_at: '2026-12-23T18:50:00+07:00',
+      booking_date: '2026-12-23',
+      area_id: null,
+      noshow_grace_minutes: 15,
+      total: 0,
+      items: [],
+    });
     vi.spyOn(reservationsApi, 'fetchOpsReservationDetail').mockResolvedValue(
       MOCK_OPS_DETAIL,
     );
@@ -427,5 +435,176 @@ describe('US-31 OperationsReservationsPage (FR-08)', () => {
     expect(
       screen.queryByRole('heading', { name: 'Quản lý đặt chỗ' }),
     ).not.toBeInTheDocument();
+  });
+
+  it('shows 15-minute overdue alert, executes Check-in -> Complete lifecycle, and locks terminal state (US-32)', async () => {
+    const overdueItem = {
+      ...MOCK_OPS_LIST.items[0],
+      is_overdue_checkin: true,
+      overdue_minutes: 22,
+      can_check_in: true,
+      can_complete: false,
+      can_mark_no_show: true,
+      is_terminal: false,
+    };
+    const checkedInDetail: OpsReservationFullDetailResponse = {
+      ...MOCK_OPS_DETAIL,
+      reservation: {
+        ...overdueItem,
+        status: 'checked_in',
+        status_label: 'Đã đến',
+        checked_in_at: '2026-12-23T19:22:00+07:00',
+        is_overdue_checkin: false,
+        overdue_minutes: 0,
+        can_check_in: false,
+        can_complete: true,
+        can_mark_no_show: false,
+        is_terminal: false,
+      },
+    };
+    const completedDetail: OpsReservationFullDetailResponse = {
+      ...checkedInDetail,
+      reservation: {
+        ...checkedInDetail.reservation,
+        status: 'completed',
+        status_label: 'Hoàn thành',
+        completed_at: '2026-12-23T20:30:00+07:00',
+        can_check_in: false,
+        can_complete: false,
+        can_mark_no_show: false,
+        is_terminal: true,
+      },
+    };
+
+    vi.spyOn(reservationsApi, 'fetchOpsReservations').mockResolvedValue({
+      ...MOCK_OPS_LIST,
+      items: [overdueItem],
+    });
+    vi.spyOn(reservationsApi, 'fetchOpsOverdueCheckins').mockResolvedValue({
+      checked_at: '2026-12-23T19:22:00+07:00',
+      booking_date: '2026-12-23',
+      area_id: null,
+      noshow_grace_minutes: 15,
+      total: 1,
+      items: [overdueItem],
+    });
+    vi.spyOn(reservationsApi, 'fetchOpsReservationDetail').mockResolvedValue({
+      ...MOCK_OPS_DETAIL,
+      reservation: overdueItem,
+    });
+    const checkInSpy = vi
+      .spyOn(reservationsApi, 'checkInOpsReservation')
+      .mockResolvedValue({
+        message: 'Đã check-in đơn VP-261223-018 tại bàn SV-04.',
+        action: 'check_in',
+        previous_status: 'confirmed',
+        new_status: 'checked_in',
+        table_released: false,
+        detail: checkedInDetail,
+      });
+    const completeSpy = vi
+      .spyOn(reservationsApi, 'completeOpsReservation')
+      .mockResolvedValue({
+        message: 'Đã hoàn thành phục vụ đơn VP-261223-018.',
+        action: 'complete',
+        previous_status: 'checked_in',
+        new_status: 'completed',
+        table_released: true,
+        detail: completedDetail,
+      });
+
+    renderOpsPage('staff');
+
+    // Hiện nhắc quá 15 phút & lọc nhanh đơn quá hạn
+    const alert = await screen.findByTestId('overdue-checkin-alert');
+    expect(alert).toHaveTextContent(/quá 15 phút/i);
+    expect(alert).toHaveTextContent('VP-261223-018');
+
+    fireEvent.click(screen.getByTestId('toggle-overdue-only-btn'));
+    await waitFor(() => {
+      expect(reservationsApi.fetchOpsReservations).toHaveBeenLastCalledWith(
+        expect.objectContaining({ overdue_only: true }),
+      );
+    });
+
+    // Bấm Check-in khách -> chuyển Đã đến & hiện nút Hoàn thành phục vụ
+    fireEvent.click(await screen.findByTestId('ops-checkin-btn'));
+    await waitFor(() => {
+      expect(checkInSpy).toHaveBeenCalledWith(18, {});
+    });
+    expect(await screen.findByTestId('ops-action-feedback')).toHaveTextContent(
+      /Đã check-in đơn VP-261223-018/i,
+    );
+
+    // Bấm Hoàn thành phục vụ -> mở hộp thoại xác nhận -> nhập ghi chú & xác nhận
+    fireEvent.click(await screen.findByTestId('ops-complete-btn'));
+    expect(
+      await screen.findByTestId('ops-status-confirm-modal'),
+    ).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText(/Ghi chú phục vụ/i), {
+      target: { value: 'Khách đã thanh toán đủ' },
+    });
+    fireEvent.click(screen.getByTestId('ops-modal-confirm-btn'));
+
+    await waitFor(() => {
+      expect(completeSpy).toHaveBeenCalledWith(18, {
+        note: 'Khách đã thanh toán đủ',
+      });
+    });
+
+    // Đơn Hoàn thành là trạng thái cuối -> khóa toàn bộ nút thao tác
+    expect(
+      await screen.findByTestId('terminal-status-lock-notice'),
+    ).toHaveTextContent(/Hoàn thành/i);
+    expect(screen.queryByTestId('ops-checkin-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ops-complete-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ops-noshow-btn')).not.toBeInTheDocument();
+  });
+
+  it('marks confirmed reservation as No-show via confirmation modal and locks terminal state (US-32)', async () => {
+    const noShowDetail: OpsReservationFullDetailResponse = {
+      ...MOCK_OPS_DETAIL,
+      reservation: {
+        ...MOCK_OPS_LIST.items[0],
+        status: 'no_show',
+        status_label: 'Không đến',
+        can_check_in: false,
+        can_complete: false,
+        can_mark_no_show: false,
+        is_terminal: true,
+      },
+    };
+    const noShowSpy = vi
+      .spyOn(reservationsApi, 'markOpsReservationNoShow')
+      .mockResolvedValue({
+        message: 'Đã đánh dấu Không đến cho đơn VP-261223-018.',
+        action: 'no_show',
+        previous_status: 'confirmed',
+        new_status: 'no_show',
+        table_released: true,
+        detail: noShowDetail,
+      });
+
+    renderOpsPage('manager');
+
+    fireEvent.click(await screen.findByTestId('ops-noshow-btn'));
+    expect(
+      await screen.findByTestId('ops-status-confirm-modal'),
+    ).toHaveTextContent(/hoàn cọc 0%/i);
+    fireEvent.change(screen.getByLabelText(/Lý do \/ ghi chú/i), {
+      target: { value: 'Quá 20 phút không liên lạc được' },
+    });
+    fireEvent.click(screen.getByTestId('ops-modal-confirm-btn'));
+
+    await waitFor(() => {
+      expect(noShowSpy).toHaveBeenCalledWith(18, {
+        note: 'Quá 20 phút không liên lạc được',
+      });
+    });
+    expect(
+      await screen.findByTestId('terminal-status-lock-notice'),
+    ).toHaveTextContent(/Không đến/i);
+    expect(screen.queryByTestId('ops-checkin-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ops-noshow-btn')).not.toBeInTheDocument();
   });
 });

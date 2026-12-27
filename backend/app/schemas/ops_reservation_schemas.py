@@ -1,11 +1,11 @@
-"""Pydantic schemas cho phân hệ Vận hành quản lý đơn đặt chỗ (FR-08 — US-31)."""
+"""Pydantic schemas cho phân hệ Vận hành quản lý đơn đặt chỗ (FR-08 — US-31, US-32)."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.schemas.notification_schemas import NotificationLogItem
 from app.schemas.payment_schemas import DepositTransactionDetail
@@ -68,6 +68,7 @@ class OpsReservationSummary(BaseModel):
     no_show_count: int = 0
     expired_count: int = 0
     overdue_checkin_count: int = 0
+    noshow_grace_minutes: int = 15
     total_deposit_paid: int = 0
     total_deposit_paid_formatted: str = "0 VNĐ"
     successful_deposit_count: int = 0
@@ -81,6 +82,10 @@ class OpsReservationListItem(ReservationDetail):
     completed_at: datetime | None = None
     is_overdue_checkin: bool = False
     overdue_minutes: int = 0
+    is_terminal: bool = False
+    can_check_in: bool = False
+    can_complete: bool = False
+    can_mark_no_show: bool = False
 
 
 class OpsReservationListResponse(BaseModel):
@@ -93,6 +98,7 @@ class OpsReservationListResponse(BaseModel):
     code: str | None = None
     phone: str | None = None
     q: str | None = None
+    overdue_only: bool = False
     page: int = 1
     page_size: int = 10
     total: int = 0
@@ -171,3 +177,57 @@ class OpsReservationFullDetailResponse(BaseModel):
     deposit_summary: OpsDepositSummary
     audit_logs: list[ReservationAuditLogItem] = Field(default_factory=list)
     notifications: list[NotificationLogItem] = Field(default_factory=list)
+
+
+# =========================================================
+# Check-in, Hoàn thành & Đánh dấu Không đến (FR-08 — US-32)
+# =========================================================
+
+OpsStatusActionType = Literal["check_in", "complete", "no_show"]
+
+TERMINAL_RESERVATION_STATUSES: tuple[ReservationStatus, ...] = (
+    "completed",
+    "cancelled",
+    "no_show",
+    "expired",
+)
+
+
+class OpsStatusActionRequest(BaseModel):
+    """Ghi chú/lý do tùy chọn của Nhân viên hoặc Quản lý khi cập nhật trạng thái đơn."""
+
+    note: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Ghi chú vận hành hoặc lý do đánh dấu (tùy chọn, tối đa 500 ký tự).",
+    )
+
+    @field_validator("note")
+    @classmethod
+    def clean_note(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.strip().split())
+        return cleaned or None
+
+
+class OpsReservationActionResponse(BaseModel):
+    """Phản hồi sau khi Nhân viên/Quản lý Check-in, Hoàn thành hoặc đánh dấu Không đến."""
+
+    message: str
+    action: OpsStatusActionType
+    previous_status: ReservationStatus
+    new_status: ReservationStatus
+    table_released: bool = False
+    detail: OpsReservationFullDetailResponse
+
+
+class OpsOverdueCheckinListResponse(BaseModel):
+    """Danh sách đơn Đã xác nhận đã trễ quá ngưỡng check-in (mặc định 15 phút) cần nhắc xử lý."""
+
+    checked_at: datetime
+    booking_date: date | None = None
+    area_id: int | None = None
+    noshow_grace_minutes: int = 15
+    total: int = 0
+    items: list[OpsReservationListItem] = Field(default_factory=list)
