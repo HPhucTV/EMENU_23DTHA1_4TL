@@ -1,21 +1,34 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ENV } from '../config/env';
+import { useAuth } from '../context/AuthContext';
 import { formatDateTimeGMT7, formatVND } from '../lib/formatters';
 import { extractApiError } from '../services/authApi';
 import {
+  cancelOpsReservation,
   checkInOpsReservation,
   completeOpsReservation,
   fetchOpsOverdueCheckins,
+  fetchOpsReassignOptions,
   fetchOpsReservationDetail,
   fetchOpsReservations,
   markOpsReservationNoShow,
+  reassignOpsReservation,
 } from '../services/reservationsApi';
 import { fetchAreas } from '../services/tablesApi';
 import type { DepositTransactionStatus } from '../types/payments';
 import type {
   NotificationStatus,
+  OpsCancelReservationPayload,
+  OpsCancelReservationResponse,
+  OpsReassignReservationPayload,
+  OpsReassignReservationResponse,
   OpsReservationActionResponse,
   OpsReservationFilterParams,
   OpsReservationListItem,
@@ -111,15 +124,43 @@ function getNotifBadgeClass(status: NotificationStatus): string {
   }
 }
 
+const AUDIT_FIELD_LABELS: Record<string, string> = {
+  table_code: 'Bàn',
+  area_name: 'Khu vực',
+  booking_date: 'Ngày',
+  start_time: 'Giờ vào',
+  end_time: 'Giờ ra',
+  status: 'Trạng thái',
+  deposit_paid: 'Đã cọc',
+  refund_percent: 'Hoàn cọc (%)',
+  policy_refund_percent: 'Chính sách (%)',
+  refund_amount: 'Tiền hoàn',
+  is_exception: 'Ngoại lệ',
+  cancel_reason: 'Lý do hủy',
+};
+
+const AUDIT_HIDDEN_KEYS = new Set([
+  'table_id',
+  'area_id',
+  'start_at',
+  'end_at',
+  'cancelled_at',
+]);
+
 function formatCompactJson(value: Record<string, unknown> | null): string | null {
   if (!value || Object.keys(value).length === 0) return null;
-  const entries = Object.entries(value)
-    .slice(0, 6)
-    .map(([k, v]) => {
-      if (v === null || v === undefined) return `${k}: —`;
-      if (typeof v === 'object') return `${k}: ${JSON.stringify(v)}`;
-      return `${k}: ${String(v)}`;
-    });
+  const visibleEntries = Object.entries(value).filter(
+    ([k]) => !AUDIT_HIDDEN_KEYS.has(k),
+  );
+  const sourceEntries =
+    visibleEntries.length > 0 ? visibleEntries : Object.entries(value);
+  const entries = sourceEntries.slice(0, 6).map(([k, v]) => {
+    const label = AUDIT_FIELD_LABELS[k] ?? k;
+    if (v === null || v === undefined) return `${label}: —`;
+    if (typeof v === 'boolean') return `${label}: ${v ? 'Có' : 'Không'}`;
+    if (typeof v === 'object') return `${label}: ${JSON.stringify(v)}`;
+    return `${label}: ${String(v)}`;
+  });
   return entries.join(' · ');
 }
 
@@ -141,6 +182,8 @@ function formatAuditTransition(log: ReservationAuditLogItem): string | null {
 export function OperationsReservationsPage() {
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const isManager = user?.role === 'manager';
   const todayYmd = useMemo(() => getTodayGMT7Ymd(), []);
 
   const initialDate = searchParams.get('date') ?? todayYmd;
@@ -168,6 +211,24 @@ export function OperationsReservationsPage() {
     reservation: OpsReservationListItem;
   } | null>(null);
   const [actionNote, setActionNote] = useState<string>('');
+
+  // State modal Đổi bàn / giờ (US-33)
+  const [reassignModal, setReassignModal] =
+    useState<OpsReservationListItem | null>(null);
+  const [reassignDate, setReassignDate] = useState<string>('');
+  const [reassignTime, setReassignTime] = useState<string>('');
+  const [reassignTableId, setReassignTableId] = useState<string>('');
+  const [reassignReason, setReassignReason] = useState<string>('');
+  const [reassignError, setReassignError] = useState<string | null>(null);
+
+  // State modal Hủy đơn bởi Nhân viên / Ngoại lệ Quản lý (US-33)
+  const [cancelModal, setCancelModal] =
+    useState<OpsReservationListItem | null>(null);
+  const [cancelReason, setCancelReason] = useState<string>('');
+  const [cancelIsException, setCancelIsException] = useState<boolean>(false);
+  const [cancelOverridePercent, setCancelOverridePercent] =
+    useState<string>('100');
+  const [cancelError, setCancelError] = useState<string | null>(null);
 
   const filterParams: OpsReservationFilterParams = useMemo(
     () => ({
@@ -231,6 +292,22 @@ export function OperationsReservationsPage() {
     queryKey: ['ops-reservation-detail', selectedReservationId],
     queryFn: () => fetchOpsReservationDetail(selectedReservationId as number),
     enabled: selectedReservationId !== null,
+  });
+
+  const reassignOptionsQuery = useQuery({
+    queryKey: [
+      'ops-reassign-options',
+      reassignModal?.id,
+      reassignDate,
+      reassignTime,
+    ],
+    queryFn: () =>
+      fetchOpsReassignOptions(reassignModal!.id, {
+        date: reassignDate || undefined,
+        time: reassignTime || undefined,
+      }),
+    enabled: reassignModal !== null,
+    placeholderData: keepPreviousData,
   });
 
   const handleTransitionSuccess = (response: OpsReservationActionResponse) => {
@@ -301,10 +378,77 @@ export function OperationsReservationsPage() {
     onError: handleTransitionError,
   });
 
+  const reassignMutation = useMutation({
+    mutationFn: ({
+      reservationId,
+      payload,
+    }: {
+      reservationId: number;
+      payload: OpsReassignReservationPayload;
+    }) => reassignOpsReservation(reservationId, payload),
+    onSuccess: (response: OpsReassignReservationResponse) => {
+      setReassignError(null);
+      setActionError(null);
+      setActionFeedback(response.message);
+      setReassignModal(null);
+      setReassignReason('');
+      setSelectedReservationId(response.detail.reservation.id);
+      queryClient.setQueryData(
+        ['ops-reservation-detail', response.detail.reservation.id],
+        response.detail,
+      );
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ops-reservations'] }),
+        queryClient.invalidateQueries({ queryKey: ['ops-overdue-checkins'] }),
+        queryClient.invalidateQueries({ queryKey: ['ops-table-status-map'] }),
+      ]);
+    },
+    onError: (error: unknown) => {
+      setReassignError(extractApiError(error).message);
+      void queryClient.invalidateQueries({
+        queryKey: ['ops-reassign-options'],
+      });
+    },
+  });
+
+  const cancelOpsMutation = useMutation({
+    mutationFn: ({
+      reservationId,
+      payload,
+    }: {
+      reservationId: number;
+      payload: OpsCancelReservationPayload;
+    }) => cancelOpsReservation(reservationId, payload),
+    onSuccess: (response: OpsCancelReservationResponse) => {
+      setCancelError(null);
+      setActionError(null);
+      setActionFeedback(response.message);
+      setCancelModal(null);
+      setCancelReason('');
+      setCancelIsException(false);
+      setCancelOverridePercent('100');
+      setSelectedReservationId(response.detail.reservation.id);
+      queryClient.setQueryData(
+        ['ops-reservation-detail', response.detail.reservation.id],
+        response.detail,
+      );
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['ops-reservations'] }),
+        queryClient.invalidateQueries({ queryKey: ['ops-overdue-checkins'] }),
+        queryClient.invalidateQueries({ queryKey: ['ops-table-status-map'] }),
+      ]);
+    },
+    onError: (error: unknown) => {
+      setCancelError(extractApiError(error).message);
+    },
+  });
+
   const isMutating =
     checkInMutation.isPending ||
     completeMutation.isPending ||
-    noShowMutation.isPending;
+    noShowMutation.isPending ||
+    reassignMutation.isPending ||
+    cancelOpsMutation.isPending;
 
   const areas = areasQuery.data?.items ?? [];
   const summary = listQuery.data?.summary;
@@ -346,6 +490,83 @@ export function OperationsReservationsPage() {
     setActionNote('');
     setSelectedReservationId(reservation.id);
     setConfirmModal({ type, reservation });
+  };
+
+  const handleOpenReassignModal = (reservation: OpsReservationListItem) => {
+    setActionError(null);
+    setActionFeedback(null);
+    setReassignError(null);
+    setReassignDate(reservation.booking_date);
+    setReassignTime(reservation.start_time);
+    setReassignTableId(String(reservation.table_id));
+    setReassignReason('');
+    setReassignModal(reservation);
+  };
+
+  const handleSubmitReassign = () => {
+    if (!reassignModal) return;
+    setReassignError(null);
+    const parsedTableId = Number(reassignTableId);
+    if (!Number.isInteger(parsedTableId) || parsedTableId < 1) {
+      setReassignError('Vui lòng chọn bàn hợp lệ.');
+      return;
+    }
+    const isCheckedIn = reassignModal.status === 'checked_in';
+    const payload: OpsReassignReservationPayload = {
+      table_id: parsedTableId,
+      ...(isCheckedIn
+        ? {}
+        : {
+            date: reassignDate || reassignModal.booking_date,
+            time: reassignTime || reassignModal.start_time,
+          }),
+      reason: reassignReason.trim() || undefined,
+    };
+    reassignMutation.mutate({
+      reservationId: reassignModal.id,
+      payload,
+    });
+  };
+
+  const handleOpenCancelModal = (reservation: OpsReservationListItem) => {
+    setActionError(null);
+    setActionFeedback(null);
+    setCancelError(null);
+    setCancelReason('');
+    setCancelIsException(false);
+    setCancelOverridePercent('100');
+    setCancelModal(reservation);
+  };
+
+  const handleSubmitOpsCancel = () => {
+    if (!cancelModal) return;
+    const trimmedReason = cancelReason.trim();
+    if (trimmedReason.length < 3) {
+      setCancelError(
+        'Vui lòng nhập lý do hủy đơn (tối thiểu 3 ký tự) để lưu nhật ký.',
+      );
+      return;
+    }
+
+    let parsedOverride: number | undefined;
+    if (isManager && cancelIsException) {
+      const pct = Number(cancelOverridePercent);
+      if (!Number.isInteger(pct) || pct < 0 || pct > 100) {
+        setCancelError('Tỷ lệ hoàn cọc ngoại lệ phải là số nguyên từ 0 đến 100%.');
+        return;
+      }
+      parsedOverride = pct;
+    }
+
+    setCancelError(null);
+    cancelOpsMutation.mutate({
+      reservationId: cancelModal.id,
+      payload: {
+        reason: trimmedReason,
+        is_exception: isManager ? cancelIsException : false,
+        override_refund_percent: parsedOverride,
+      },
+    });
   };
 
   const handleConfirmModalSubmit = () => {
@@ -1047,7 +1268,7 @@ export function OperationsReservationsPage() {
                     </div>
                   )}
 
-                  {/* Khối nút thao tác vận hành Check-in / Hoàn thành / Không đến (US-32 — Figma 06) */}
+                  {/* Khối nút thao tác vận hành Check-in / Hoàn thành / Không đến / Đổi bàn-giờ / Hủy đơn (US-32, US-33) */}
                   {(() => {
                     const isTerminal =
                       detail.reservation.is_terminal ??
@@ -1061,6 +1282,13 @@ export function OperationsReservationsPage() {
                     const canMarkNoShow =
                       detail.reservation.can_mark_no_show ??
                       detail.reservation.status === 'confirmed';
+                    const canReassign =
+                      detail.reservation.can_reassign ??
+                      !isTerminal;
+                    const canCancelByOps =
+                      detail.reservation.can_cancel_by_ops ??
+                      (detail.reservation.status === 'pending_deposit' ||
+                        detail.reservation.status === 'confirmed');
 
                     if (isTerminal) {
                       return (
@@ -1077,17 +1305,15 @@ export function OperationsReservationsPage() {
                       );
                     }
 
-                    if (detail.reservation.status === 'pending_deposit') {
-                      return (
-                        <div className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 text-xs text-amber-900">
-                          Đơn đang chờ khách thanh toán cọc — chỉ có thể check-in
-                          hoặc đánh dấu Không đến sau khi đơn chuyển sang Đã xác nhận.
-                        </div>
-                      );
-                    }
-
                     return (
                       <div className="mt-4 space-y-2">
+                        {detail.reservation.status === 'pending_deposit' && (
+                          <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 text-xs text-amber-900">
+                            Đơn đang chờ khách thanh toán cọc — chỉ có thể check-in
+                            hoặc đánh dấu Không đến sau khi đơn chuyển sang Đã xác nhận.
+                          </div>
+                        )}
+
                         {canCheckIn && (
                           <button
                             type="button"
@@ -1125,6 +1351,38 @@ export function OperationsReservationsPage() {
                               ? 'Đang hoàn thành...'
                               : 'Hoàn thành phục vụ'}
                           </button>
+                        )}
+
+                        {/* Hàng nút Đổi bàn / giờ & Hủy đơn bám sát Figma 06_quan_ly_dat_cho */}
+                        {(canReassign || canCancelByOps) && (
+                          <div className="flex flex-wrap gap-2">
+                            {canReassign && (
+                              <button
+                                type="button"
+                                data-testid="ops-reassign-btn"
+                                disabled={isMutating}
+                                onClick={() =>
+                                  handleOpenReassignModal(detail.reservation)
+                                }
+                                className="flex-1 rounded-xl border border-brand/30 bg-brand-soft/60 px-3.5 py-2 text-xs font-semibold text-brand hover:bg-brand-soft transition-colors disabled:opacity-50"
+                              >
+                                Đổi bàn / giờ
+                              </button>
+                            )}
+                            {canCancelByOps && (
+                              <button
+                                type="button"
+                                data-testid="ops-cancel-btn"
+                                disabled={isMutating}
+                                onClick={() =>
+                                  handleOpenCancelModal(detail.reservation)
+                                }
+                                className="flex-1 rounded-xl border border-rose-200 bg-rose-50/70 px-3.5 py-2 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition-colors disabled:opacity-50"
+                              >
+                                Hủy đơn
+                              </button>
+                            )}
+                          </div>
                         )}
 
                         {canMarkNoShow && (
@@ -1579,6 +1837,390 @@ export function OperationsReservationsPage() {
                   : confirmModal.type === 'complete'
                     ? 'Xác nhận Hoàn thành'
                     : 'Xác nhận Không đến'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Đổi bàn / khung giờ (FR-08 — US-33) */}
+      {reassignModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="ops-reassign-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div>
+              <h3 className="font-serif text-xl font-semibold text-stone-900">
+                Đổi bàn / khung giờ
+              </h3>
+              <p className="mt-1 text-xs text-stone-600">
+                Đơn{' '}
+                <strong className="font-mono text-stone-900">
+                  {reassignModal.code}
+                </strong>{' '}
+                · Hiện tại: <strong>Bàn {reassignModal.table_code}</strong> (
+                {reassignModal.area_name}) · {reassignModal.start_time}–
+                {reassignModal.end_time} ngày{' '}
+                {formatYmdToVi(reassignModal.booking_date)} ·{' '}
+                {reassignModal.guest_count} khách
+              </p>
+            </div>
+
+            {reassignModal.status === 'checked_in' && (
+              <div className="rounded-xl border border-sky-200 bg-sky-50 px-3.5 py-2.5 text-xs text-sky-900">
+                Khách đã check-in (Đã đến): chỉ hỗ trợ chuyển sang bàn khác trong
+                cùng khung giờ hiện tại.
+              </div>
+            )}
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="ops-reassign-date"
+                  className="block text-xs font-medium text-stone-600 mb-1"
+                >
+                  Ngày hẹn mới
+                </label>
+                <input
+                  id="ops-reassign-date"
+                  type="date"
+                  disabled={reassignModal.status === 'checked_in' || isMutating}
+                  value={reassignDate}
+                  onChange={(e) => {
+                    setReassignDate(e.target.value);
+                    setReassignError(null);
+                  }}
+                  className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none disabled:opacity-60"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="ops-reassign-time"
+                  className="block text-xs font-medium text-stone-600 mb-1"
+                >
+                  Khung giờ mới (GMT+7)
+                </label>
+                <select
+                  id="ops-reassign-time"
+                  disabled={reassignModal.status === 'checked_in' || isMutating}
+                  value={reassignTime}
+                  onChange={(e) => {
+                    setReassignTime(e.target.value);
+                    setReassignError(null);
+                  }}
+                  className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none disabled:opacity-60"
+                >
+                  {(
+                    reassignOptionsQuery.data?.available_time_slots ?? [
+                      reassignTime || reassignModal.start_time,
+                    ]
+                  ).map((slot) => (
+                    <option key={slot} value={slot}>
+                      {slot}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="ops-reassign-table"
+                className="block text-xs font-medium text-stone-600 mb-1"
+              >
+                Chọn bàn mới (kiểm tra trùng lịch thực tế)
+              </label>
+              {reassignOptionsQuery.isLoading ? (
+                <div className="h-10 animate-pulse rounded-xl bg-stone-100" />
+              ) : reassignOptionsQuery.isError ? (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+                  {extractApiError(reassignOptionsQuery.error).message}
+                </div>
+              ) : (
+                <select
+                  id="ops-reassign-table"
+                  disabled={isMutating}
+                  value={reassignTableId}
+                  onChange={(e) => {
+                    setReassignTableId(e.target.value);
+                    setReassignError(null);
+                  }}
+                  className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none"
+                >
+                  {(reassignOptionsQuery.data?.tables ?? []).map((tbl) => {
+                    const suffix = !tbl.is_available
+                      ? ` — Không khả dụng (${tbl.conflict_reason ?? 'Đã bận'})`
+                      : tbl.is_current_table
+                        ? ' (Bàn hiện tại — Trống)'
+                        : ' — Trống';
+                    return (
+                      <option
+                        key={tbl.table_id}
+                        value={String(tbl.table_id)}
+                        disabled={!tbl.is_available}
+                      >
+                        {tbl.code} · {tbl.area_name} ({tbl.capacity} chỗ)
+                        {suffix}
+                      </option>
+                    );
+                  })}
+                </select>
+              )}
+              <p className="mt-1 text-[11px] text-stone-500">
+                Hệ thống tự chặn bàn/giờ trùng lịch, ghi nhật ký thay đổi và gửi
+                email thông báo tới khách hàng.
+              </p>
+            </div>
+
+            <div>
+              <label
+                htmlFor="ops-reassign-reason"
+                className="block text-xs font-medium text-stone-600 mb-1"
+              >
+                Lý do đổi bàn / giờ (tùy chọn)
+              </label>
+              <textarea
+                id="ops-reassign-reason"
+                rows={2}
+                maxLength={500}
+                value={reassignReason}
+                onChange={(e) => setReassignReason(e.target.value)}
+                placeholder="VD: Khách xin chuyển sang phòng máy lạnh hoặc dời lịch muộn 30 phút..."
+                className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            {reassignError && (
+              <div
+                role="alert"
+                data-testid="ops-reassign-error"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+              >
+                {reassignError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => {
+                  setReassignModal(null);
+                  setReassignError(null);
+                }}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                data-testid="ops-reassign-submit-btn"
+                disabled={isMutating || reassignOptionsQuery.isLoading}
+                onClick={handleSubmitReassign}
+                className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-dark transition-colors disabled:opacity-50"
+              >
+                {reassignMutation.isPending
+                  ? 'Đang cập nhật...'
+                  : 'Xác nhận đổi bàn / giờ'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Hủy đơn bởi Nhân viên (theo chính sách) / Ngoại lệ Quản lý (FR-08 — US-33) */}
+      {cancelModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="ops-cancel-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4"
+        >
+          <div className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div>
+              <h3 className="font-serif text-xl font-semibold text-stone-900">
+                Hủy đơn đặt chỗ
+              </h3>
+              <p className="mt-1 text-sm text-stone-600 leading-relaxed">
+                Đơn{' '}
+                <strong className="font-mono text-stone-900">
+                  {cancelModal.code}
+                </strong>{' '}
+                (Bàn {cancelModal.table_code} · {cancelModal.start_time} ngày{' '}
+                {formatYmdToVi(cancelModal.booking_date)}) sẽ chuyển sang{' '}
+                <strong>Đã hủy</strong> (trạng thái cuối) và giải phóng bàn ngay.
+              </p>
+            </div>
+
+            <div className="rounded-xl bg-cream/60 p-3.5 text-xs space-y-1">
+              <div className="flex justify-between">
+                <span className="text-stone-500">Tiền cọc đã thanh toán:</span>
+                <strong className="text-stone-900">
+                  {formatVND(cancelModal.deposit_paid)}
+                </strong>
+              </div>
+              <p className="text-stone-600 leading-relaxed">
+                Chính sách hoàn cọc chuẩn: trước 24h hoàn 100%, từ 2h–24h hoàn
+                50%, dưới 2h hoàn 0%.
+              </p>
+            </div>
+
+            {isManager ? (
+              <div
+                data-testid="ops-exception-cancel-section"
+                className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 space-y-3"
+              >
+                <label className="flex items-start gap-2.5 cursor-pointer">
+                  <input
+                    id="ops-cancel-exception-checkbox"
+                    data-testid="ops-exception-checkbox"
+                    type="checkbox"
+                    checked={cancelIsException}
+                    onChange={(e) => {
+                      setCancelIsException(e.target.checked);
+                      setCancelError(null);
+                    }}
+                    className="mt-0.5 h-4 w-4 rounded border-amber-400 text-brand focus:ring-brand"
+                  />
+                  <span className="text-xs text-amber-950">
+                    <strong className="block">
+                      Hủy ngoại lệ đơn đã cọc (Quyền Quản lý)
+                    </strong>
+                    Cho phép điều chỉnh tỷ lệ hoàn cọc ngoài khung giờ chính sách
+                    (VD: sự cố nhà hàng, bất khả kháng) và bắt buộc ghi rõ lý do.
+                  </span>
+                </label>
+
+                {cancelIsException && (
+                  <div className="space-y-2 border-t border-amber-200/80 pt-2.5">
+                    <label
+                      htmlFor="ops-cancel-override-percent"
+                      className="block text-xs font-medium text-amber-950"
+                    >
+                      Tỷ lệ hoàn cọc ngoại lệ (0–100%)
+                    </label>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {(['100', '50', '0'] as const).map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setCancelOverridePercent(preset)}
+                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition-colors ${
+                            cancelOverridePercent === preset
+                              ? 'bg-brand text-white'
+                              : 'border border-amber-300 bg-white text-amber-900 hover:bg-amber-100'
+                          }`}
+                        >
+                          Hoàn {preset}%
+                        </button>
+                      ))}
+                      <input
+                        id="ops-cancel-override-percent"
+                        data-testid="ops-override-refund-input"
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={cancelOverridePercent}
+                        onChange={(e) =>
+                          setCancelOverridePercent(e.target.value)
+                        }
+                        className="w-20 rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-stone-900 focus:border-brand focus:outline-none"
+                      />
+                    </div>
+                    {cancelModal.deposit_paid > 0 && (
+                      <p className="text-xs text-amber-900">
+                        Tiền hoàn dự kiến:{' '}
+                        <strong>
+                          {formatVND(
+                            Math.round(
+                              (cancelModal.deposit_paid *
+                                Math.min(
+                                  100,
+                                  Math.max(
+                                    0,
+                                    Number(cancelOverridePercent) || 0,
+                                  ),
+                                )) /
+                                100,
+                            ),
+                          )}
+                        </strong>
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div
+                data-testid="ops-staff-policy-notice"
+                className="rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-600"
+              >
+                Nhân viên hủy đơn sẽ áp dụng đúng chính sách hoàn cọc chuẩn. Hủy
+                ngoại lệ đơn đã cọc cần tài khoản <strong>Quản lý</strong> thực
+                hiện.
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="ops-cancel-reason"
+                className="block text-xs font-medium text-stone-700 mb-1"
+              >
+                Lý do hủy đơn <span className="text-rose-600">*</span>
+              </label>
+              <textarea
+                id="ops-cancel-reason"
+                data-testid="ops-cancel-reason-input"
+                rows={3}
+                maxLength={500}
+                value={cancelReason}
+                onChange={(e) => {
+                  setCancelReason(e.target.value);
+                  setCancelError(null);
+                }}
+                placeholder="VD: Khách gọi điện báo hủy do thay đổi kế hoạch / Sự cố khu vực sân vườn mưa lớn..."
+                className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            {cancelError && (
+              <div
+                role="alert"
+                data-testid="ops-cancel-error"
+                className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800"
+              >
+                {cancelError}
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => {
+                  setCancelModal(null);
+                  setCancelError(null);
+                }}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                data-testid="ops-cancel-submit-btn"
+                disabled={isMutating}
+                onClick={handleSubmitOpsCancel}
+                className="rounded-xl bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 transition-colors disabled:opacity-50"
+              >
+                {cancelOpsMutation.isPending
+                  ? 'Đang hủy đơn...'
+                  : cancelIsException && isManager
+                    ? 'Xác nhận Hủy ngoại lệ'
+                    : 'Xác nhận Hủy đơn'}
               </button>
             </div>
           </div>

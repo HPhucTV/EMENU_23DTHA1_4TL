@@ -353,6 +353,8 @@ export interface OpsReservationListItem extends ReservationDetail {
   can_check_in?: boolean;
   can_complete?: boolean;
   can_mark_no_show?: boolean;
+  can_reassign?: boolean;
+  can_cancel_by_ops?: boolean;
 }
 
 export interface OpsReservationFilterParams {
@@ -471,4 +473,87 @@ export interface OpsOverdueCheckinListResponse {
   noshow_grace_minutes: number;
   total: number;
   items: OpsReservationListItem[];
+}
+
+// =========================================================================
+// Đổi bàn / giờ, hủy bởi Nhân viên / ngoại lệ Quản lý & nhật ký (FR-08 — US-33)
+// =========================================================================
+
+export interface OpsReassignTableOption {
+  table_id: number;
+  code: string;
+  area_id: number;
+  area_name: string;
+  capacity: number;
+  can_combine: boolean;
+  is_current_table: boolean;
+  capacity_ok: boolean;
+  is_available: boolean;
+  conflict_reason: string | null;
+}
+
+export interface OpsReassignOptionsResponse {
+  checked_at: string;
+  reservation_id: number;
+  reservation_code: string;
+  reservation_status: ReservationStatus;
+  guest_count: number;
+  current_table_id: number;
+  current_table_code: string;
+  current_area_name: string;
+  current_booking_date: string;
+  current_start_time: string;
+  current_end_time: string;
+  can_change_time: boolean;
+  target_date: string;
+  target_time: string;
+  target_end_time: string;
+  available_time_slots: string[];
+  tables: OpsReassignTableOption[];
+}
+
+export interface OpsReassignReservationPayload {
+  table_id?: number;
+  date?: string;
+  time?: string;
+  reason?: string | null;
+}
+
+export interface OpsReassignReservationResponse {
+  message: string;
+  old_table_code: string;
+  new_table_code: string;
+  old_area_name: string;
+  new_area_name: string;
+  old_booking_date: string;
+  new_booking_date: string;
+  old_start_time: string;
+  new_start_time: string;
+  old_end_time: string;
+  new_end_time: string;
+  customer_notified: boolean;
+  detail: OpsReservationFullDetailResponse;
+}
+
+export interface OpsCancelReservationPayload {
+  reason: string;
+  is_exception?: boolean;
+  override_refund_percent?: number | null;
+}
+
+export interface OpsCancelReservationResponse {
+  message: string;
+  previous_status: ReservationStatus;
+  new_status: ReservationStatus;
+  is_exception: boolean;
+  table_released: boolean;
+  policy_refund_percent: number;
+  applied_refund_percent: number;
+  refund_amount: number;
+  refund_amount_formatted: string;
+  retained_amount: number;
+  retained_amount_formatted: string;
+  refund_request: RefundRequestBrief | null;
+  customer_notified: boolean;
+  detail: OpsReservationFullDetailResponse;
 }

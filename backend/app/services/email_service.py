@@ -631,6 +631,104 @@ def build_refund_notice_email(
     )
 
 
+def build_reservation_updated_email(
+    *,
+    to_email: str,
+    customer_name: str,
+    reservation_code: str,
+    old_booking_date_str: str,
+    old_start_time: str,
+    old_end_time: str,
+    old_area_name: str,
+    old_table_code: str,
+    new_booking_date_str: str,
+    new_start_time: str,
+    new_end_time: str,
+    new_area_name: str,
+    new_table_code: str,
+    guest_count: int,
+    updated_at_str: str,
+    change_reason: str | None = None,
+    my_bookings_url: str | None = None,
+) -> OutboxEmail:
+    """Soạn email thông báo thay đổi bàn / khung giờ đặt chỗ từ nhà hàng (FR-08, FR-10 — US-33)."""
+    settings = get_settings()
+    base_url = settings.frontend_base_url.rstrip("/")
+    manage_url = my_bookings_url or f"{base_url}/my-bookings"
+
+    subject = f"[Vườn Phố] Cập nhật bàn / giờ cho đơn đặt chỗ {reservation_code}"
+    safe_name = html.escape(customer_name)
+    safe_code = html.escape(reservation_code)
+    safe_reason = (
+        html.escape(change_reason)
+        if change_reason
+        else "Điều chỉnh sắp xếp phục vụ theo tình hình thực tế."
+    )
+    safe_manage_url = html.escape(manage_url, quote=True)
+
+    old_slot = f"{old_booking_date_str} · {old_start_time}–{old_end_time} (GMT+7)"
+    new_slot = f"{new_booking_date_str} · {new_start_time}–{new_end_time} (GMT+7)"
+    old_loc = f"{old_area_name} · Bàn {old_table_code}"
+    new_loc = f"{new_area_name} · Bàn {new_table_code}"
+
+    html_body = f"""
+    <div style="font-family: 'Be Vietnam Pro', Arial, sans-serif; background:#F8F7F3; padding:24px; color:#1C2420;">
+      <div style="max-width:600px; margin:0 auto; background:#FFFFFF; border-radius:16px; padding:32px; border:1px solid #E5E2DC;">
+        <p style="font-size:12px; letter-spacing:0.16em; text-transform:uppercase; color:#1E4332; margin:0 0 8px;">
+          {html.escape(settings.restaurant_name)} · Cập nhật đơn đặt chỗ
+        </p>
+        <h2 style="margin:0 0 12px; color:#1E4332;">Thông tin đặt bàn của bạn đã được cập nhật</h2>
+        <p style="margin:0 0 16px; font-size:14px;">Xin chào <strong>{safe_name}</strong>, nhà hàng vừa cập nhật bàn hoặc khung giờ cho đơn đặt chỗ <strong>{safe_code}</strong> ({guest_count} khách):</p>
+
+        <div style="background:#F8F7F3; border-radius:12px; padding:16px; border:1px solid #E5E2DC; margin-bottom:16px;">
+          <p style="margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:0.1em; color:#78716C; font-weight:700;">Thông tin trước khi đổi</p>
+          <p style="margin:0 0 4px; font-size:14px; color:#57534E; text-decoration:line-through;">{html.escape(old_slot)}</p>
+          <p style="margin:0; font-size:14px; color:#57534E; text-decoration:line-through;">{html.escape(old_loc)}</p>
+        </div>
+
+        <div style="background:#F0FDF4; border-radius:12px; padding:16px; border:1px solid #BBF7D0; margin-bottom:16px;">
+          <p style="margin:0 0 8px; font-size:12px; text-transform:uppercase; letter-spacing:0.1em; color:#15803D; font-weight:700;">Thông tin mới đã xác nhận</p>
+          <p style="margin:0 0 4px; font-size:15px; font-weight:700; color:#1C2420;">{html.escape(new_slot)}</p>
+          <p style="margin:0; font-size:15px; font-weight:700; color:#1E4332;">{html.escape(new_loc)}</p>
+        </div>
+
+        <table style="width:100%; border-collapse:collapse; font-size:14px;">
+          <tr><td style="padding:6px 0; color:#57534E;">Mã đặt chỗ</td><td style="padding:6px 0; text-align:right; font-weight:700; font-family:monospace;">{safe_code}</td></tr>
+          <tr><td style="padding:6px 0; color:#57534E;">Thời điểm cập nhật</td><td style="padding:6px 0; text-align:right;">{html.escape(updated_at_str)} (GMT+7)</td></tr>
+          <tr><td style="padding:6px 0; color:#57534E;">Lý do / ghi chú</td><td style="padding:6px 0; text-align:right;">{safe_reason}</td></tr>
+        </table>
+
+        <p style="margin:22px 0 0;">
+          <a href="{safe_manage_url}" style="display:inline-block; background:#1E4332; color:#FFFFFF; text-decoration:none; padding:12px 22px; border-radius:10px; font-weight:600; font-size:14px;">
+            Xem đơn tại Đặt chỗ của tôi →
+          </a>
+        </p>
+      </div>
+    </div>
+    """.strip()
+
+    text_body = (
+        f"Xin chào {customer_name},\n\n"
+        f"Nhà hàng {settings.restaurant_name} vừa cập nhật bàn / khung giờ cho đơn đặt chỗ {reservation_code} ({guest_count} khách).\n"
+        f"- Thông tin cũ: {old_slot} | {old_loc}\n"
+        f"- Thông tin mới: {new_slot} | {new_loc}\n"
+        f"- Thời điểm cập nhật: {updated_at_str} (GMT+7)\n"
+        f"- Lý do / ghi chú: {change_reason or 'Điều chỉnh sắp xếp phục vụ theo tình hình thực tế.'}\n\n"
+        f"Xem chi tiết tại: {manage_url}\n"
+        f"— {settings.restaurant_name} (TP.HCM · GMT+7)"
+    )
+
+    return OutboxEmail(
+        to_email=to_email,
+        to_name=customer_name,
+        subject=subject,
+        html_body=html_body,
+        text_body=text_body,
+        event_type="reservation_updated",
+        reservation_code=reservation_code,
+    )
+
+
 def send_verification_email(
     *, to_email: str, full_name: str, raw_token: str
 ) -> bool:
