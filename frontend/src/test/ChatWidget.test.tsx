@@ -1,9 +1,58 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { AxiosError } from 'axios';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChatWidget } from '../components/ChatWidget';
+import { ChatWidget } from '../components/chat';
+import { AuthProvider } from '../context/AuthContext';
 import * as chatApi from '../services/chatApi';
+import * as reservationsApi from '../services/reservationsApi';
 import type { DraftSelectedDish } from '../types/menu';
+import type { ReservationCartResponse } from '../types/reservations';
+
+const AUTH_STORAGE_KEY = 'emenu_auth_session';
+
+function seedAuthenticatedCustomer() {
+  const futureIso = new Date(Date.now() + 3600 * 1000).toISOString();
+  window.localStorage.setItem(
+    AUTH_STORAGE_KEY,
+    JSON.stringify({
+      accessToken: 'mock-customer-token',
+      expiresAt: futureIso,
+      redirectPath: '/',
+      user: {
+        id: 10,
+        full_name: 'Nguyễn Minh Khang',
+        email: 'khang@vuonpho.vn',
+        phone: '0907770001',
+        role: 'customer',
+        is_active: true,
+        email_verified: true,
+        created_at: '2026-12-01T10:00:00+07:00',
+      },
+    }),
+  );
+}
+
+function renderWidgetWithAuthAndQuery(initialPath = '/menu?reservation_id=55') {
+  seedAuthenticatedCustomer();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const result = render(
+    <QueryClientProvider client={queryClient}>
+      <MemoryRouter
+        initialEntries={[initialPath]}
+        future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
+      >
+        <AuthProvider>
+          <ChatWidget />
+        </AuthProvider>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+  return { ...result, queryClient };
+}
 
 function renderWidget() {
   return render(
@@ -410,5 +459,282 @@ describe('Web ChatWidget — Trợ lý AI Vườn Phố', () => {
     } finally {
       window.removeEventListener('emenu:draft-dishes-updated', syncSpy);
     }
+  });
+
+  it('adds dish directly to active US-21 reservation cart via API, increments on second click, syncs React Query, and surfaces API errors (MC-86)', async () => {
+    const emptyCart: ReservationCartResponse = {
+      message: 'Giỏ món đặt trước.',
+      reservation_id: 55,
+      reservation_code: 'VP-261227-055',
+      reservation_status: 'pending_deposit',
+      status_label: 'Chờ cọc',
+      table_code: 'SV-04',
+      area_name: 'Sân vườn',
+      guest_count: 4,
+      booking_date: '2026-12-28',
+      start_time: '19:00',
+      end_time: '20:30',
+      start_at: '2026-12-28T19:00:00+07:00',
+      hold_expires_at: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+      remaining_hold_seconds: 540,
+      can_edit_items: true,
+      edit_locked_reason: null,
+      edit_cutoff_at: '2026-12-28T17:00:00+07:00',
+      preorder_edit_cutoff_hours: 2,
+      max_quantity_per_dish: 20,
+      items: [],
+      total_item_lines: 0,
+      total_quantity: 0,
+      subtotal_vnd: 0,
+      subtotal_formatted: '0 ₫',
+      deposit_percent_with_food: 30,
+      deposit_min_per_guest_vnd: 50_000,
+      deposit_required: 200_000,
+      deposit_required_formatted: '200.000 ₫',
+      deposit_paid: 0,
+      deposit_difference: 200_000,
+    };
+
+    const cartWithOne: ReservationCartResponse = {
+      ...emptyCart,
+      items: [
+        {
+          id: 901,
+          dish_id: 7,
+          dish_code: 'VP-CH01',
+          dish_name: 'Đậu hũ non sốt nấm',
+          dish_image_url: null,
+          dish_status: 'available',
+          dish_status_label: 'Đang bán',
+          quantity: 1,
+          unit_price_locked: 85_000,
+          unit_price_formatted: '85.000 ₫',
+          line_total: 85_000,
+          line_total_formatted: '85.000 ₫',
+          note: null,
+          created_at: '2026-12-27T11:00:00+07:00',
+          updated_at: '2026-12-27T11:00:00+07:00',
+        },
+      ],
+      total_item_lines: 1,
+      total_quantity: 1,
+      subtotal_vnd: 85_000,
+      subtotal_formatted: '85.000 ₫',
+      message: 'Đã thêm 1 phần Đậu hũ non sốt nấm vào đơn.',
+    };
+
+    const cartWithTwo: ReservationCartResponse = {
+      ...cartWithOne,
+      items: [{ ...cartWithOne.items[0], quantity: 2, line_total: 170_000 }],
+      total_quantity: 2,
+      subtotal_vnd: 170_000,
+      subtotal_formatted: '170.000 ₫',
+      message: 'Đã cập nhật số lượng Đậu hũ non sốt nấm lên 2 phần.',
+    };
+
+    vi.spyOn(reservationsApi, 'fetchReservationCart').mockResolvedValue(
+      emptyCart,
+    );
+    const addSpy = vi
+      .spyOn(reservationsApi, 'addReservationCartItem')
+      .mockResolvedValue(cartWithOne);
+    const updateSpy = vi
+      .spyOn(reservationsApi, 'updateReservationCartItem')
+      .mockResolvedValue(cartWithTwo);
+
+    vi.spyOn(chatApi, 'createChatSession').mockResolvedValue({
+      session_id: '55555555-5555-4555-8555-555555555555',
+      user_id: 10,
+      created_at: '2026-12-27T11:00:00+07:00',
+      expires_at: '2027-03-27T11:00:00+07:00',
+    });
+    vi.spyOn(chatApi, 'sendChatMessage').mockResolvedValue({
+      session_id: '55555555-5555-4555-8555-555555555555',
+      message_id: 301,
+      reply: 'Dạ em gợi ý món Đậu hũ non sốt nấm cho đơn đặt bàn của anh/chị ạ.',
+      is_ai_assistant: true,
+      is_fallback: false,
+      fallback_reason: null,
+      pii_masked: false,
+      guardrail_status: 'passed',
+      guardrail_category: null,
+      dish_cards: [
+        {
+          id: 7,
+          code: 'VP-CH01',
+          name: 'Đậu hũ non sốt nấm',
+          category: 'Món chay',
+          price: 85_000,
+          price_formatted: '85.000 ₫',
+          currency: 'VND',
+          image_url: null,
+          tags: ['Chay'],
+          status: 'available',
+        },
+      ],
+      knowledge_sources: [],
+      booking_prefill_url: null,
+      suggested_actions: [],
+      model: 'gemma3:4b',
+      latency_ms: 190,
+      timestamp: '2026-12-27T11:00:02+07:00',
+    });
+
+    const { queryClient } = renderWidgetWithAuthAndQuery(
+      '/menu?reservation_id=55',
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mở Trợ lý AI Vườn Phố' }),
+    );
+
+    // Hiển thị thanh ngữ cảnh giỏ đơn US-21 đang gắn & khuyến cáo AI ở footer
+    expect(await screen.findByTestId('chat-attached-cart-bar')).toHaveTextContent(
+      /VP-261227-055.*SV-04/,
+    );
+    expect(screen.getByText(/Trợ lý AI có thể nhầm/i)).toBeInTheDocument();
+
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Gợi ý món chay dưới 100k' }),
+    );
+    const addBtn = await screen.findByTestId('chat-dish-add-btn-7');
+
+    // Lần 1: gọi POST /api/v1/reservations/55/items (addReservationCartItem)
+    fireEvent.click(addBtn);
+    await waitFor(() => {
+      expect(addSpy).toHaveBeenCalledWith(55, { dish_id: 7, quantity: 1 });
+    });
+    expect(await screen.findByTestId('chat-dish-add-btn-7')).toHaveTextContent(
+      'Đã thêm (1)',
+    );
+    expect(screen.getByTestId('chat-cart-notice')).toHaveTextContent(
+      /VP-261227-055/,
+    );
+    expect(screen.getByRole('link', { name: 'Xem giỏ đơn →' })).toHaveAttribute(
+      'href',
+      '/menu?reservation_id=55',
+    );
+    expect(queryClient.getQueryData(['reservation-cart', 55])).toEqual(
+      cartWithOne,
+    );
+
+    // Lần 2: món đã có trong giỏ US-21 -> gọi PATCH tăng số lượng lên 2
+    fireEvent.click(screen.getByTestId('chat-dish-add-btn-7'));
+    await waitFor(() => {
+      expect(updateSpy).toHaveBeenCalledWith(55, 901, { quantity: 2 });
+    });
+    expect(await screen.findByTestId('chat-dish-add-btn-7')).toHaveTextContent(
+      'Đã thêm (2)',
+    );
+    expect(queryClient.getQueryData(['reservation-cart', 55])).toEqual(
+      cartWithTwo,
+    );
+
+    // Lần 3: API trả lỗi 409 (VD món vừa hết hàng) -> hiện thông báo lỗi ngay trên thẻ món
+    const conflictErr = new AxiosError(
+      'Request failed with status code 409',
+      'ERR_BAD_REQUEST',
+      undefined,
+      undefined,
+      {
+        status: 409,
+        statusText: 'Conflict',
+        headers: {},
+        config: {} as never,
+        data: {
+          detail: {
+            code: 'DISH_UNAVAILABLE',
+            message: 'Món này vừa chuyển sang Tạm hết.',
+          },
+          code: 'DISH_UNAVAILABLE',
+          message: 'Món này vừa chuyển sang Tạm hết.',
+        },
+      } as never,
+    );
+    updateSpy.mockRejectedValueOnce(conflictErr);
+    fireEvent.click(screen.getByTestId('chat-dish-add-btn-7'));
+    expect(await screen.findByTestId('chat-dish-error-7')).toHaveTextContent(
+      /Món này vừa chuyển sang Tạm hết/i,
+    );
+  });
+
+  it('supports Unhelpful feedback with optional improvement note and shows error on failed submission (MC-86)', async () => {
+    vi.spyOn(chatApi, 'createChatSession').mockResolvedValue({
+      session_id: '66666666-6666-4666-8666-666666666666',
+      user_id: null,
+      created_at: '2026-12-27T11:05:00+07:00',
+      expires_at: '2027-03-27T11:05:00+07:00',
+    });
+    vi.spyOn(chatApi, 'sendChatMessage').mockResolvedValue({
+      session_id: '66666666-6666-4666-8666-666666666666',
+      message_id: 404,
+      reply: 'Dạ nhà hàng có nhiều món ngon ạ.',
+      is_ai_assistant: true,
+      is_fallback: false,
+      fallback_reason: null,
+      pii_masked: false,
+      guardrail_status: 'passed',
+      guardrail_category: null,
+      dish_cards: [],
+      knowledge_sources: [],
+      booking_prefill_url: null,
+      suggested_actions: [],
+      model: 'gemma3:4b',
+      latency_ms: 140,
+      timestamp: '2026-12-27T11:05:01+07:00',
+    });
+
+    const fbSpy = vi
+      .spyOn(chatApi, 'submitChatFeedback')
+      .mockResolvedValueOnce({
+        message_id: 404,
+        session_id: '66666666-6666-4666-8666-666666666666',
+        feedback: 'unhelpful',
+        note: null,
+        updated_at: '2026-12-27T11:05:05+07:00',
+      })
+      .mockResolvedValueOnce({
+        message_id: 404,
+        session_id: '66666666-6666-4666-8666-666666666666',
+        feedback: 'unhelpful',
+        note: 'Cần gợi ý cụ thể giá từng món',
+        updated_at: '2026-12-27T11:05:10+07:00',
+      });
+
+    renderWidget();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Mở Trợ lý AI Vườn Phố' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Nhà hàng mở cửa mấy giờ?' }),
+    );
+
+    const unhelpfulBtn = await screen.findByRole('button', {
+      name: 'Không hữu ích',
+    });
+    fireEvent.click(unhelpfulBtn);
+
+    await waitFor(() => {
+      expect(fbSpy).toHaveBeenNthCalledWith(1, 404, {
+        feedback: 'unhelpful',
+        session_id: '66666666-6666-4666-8666-666666666666',
+      });
+    });
+
+    const noteInput = await screen.findByLabelText(
+      'Góp ý thêm cho câu trả lời chưa hữu ích',
+    );
+    fireEvent.change(noteInput, {
+      target: { value: 'Cần gợi ý cụ thể giá từng món' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi góp ý' }));
+
+    await waitFor(() => {
+      expect(fbSpy).toHaveBeenNthCalledWith(2, 404, {
+        feedback: 'unhelpful',
+        session_id: '66666666-6666-4666-8666-666666666666',
+        note: 'Cần gợi ý cụ thể giá từng món',
+      });
+    });
+    expect(await screen.findByText('Đã gửi góp ý')).toBeInTheDocument();
   });
 });

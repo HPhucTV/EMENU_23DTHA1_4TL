@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { ChatWidget } from '../components/ChatWidget';
+import { ChatWidget } from '../components/chat';
 import { getRoleDisplayLabel, useAuth } from '../context/AuthContext';
 
 const NAV_ITEMS = [
