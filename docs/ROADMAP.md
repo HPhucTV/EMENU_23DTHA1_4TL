@@ -211,7 +211,7 @@
 **Task song song Sprint 5:**
 - [ ] `[PM]` Cập nhật EVM #2, kiểm tra `M4`, gắn tag `v0.2` & chốt phạm vi S6 (giữ/lùi `US-37`, `US-38` theo velocity) (`1.11.1.1–3`, `1.11.4.2–3`) — *PM/SM*
 - [ ] `[BA]` Duyệt tri thức Chatbot, test nghiệp vụ NV & soạn nháp bộ `30+` câu test AI (`US-40`) (`1.11.2.1.1`, `1.11.4.1`) — *PO/BA*
-- [ ] `[FS]` Hoàn thiện ReactJS `ChatWidget` (thẻ món `Thêm vào đơn`, feedback, fallback UI) (`1.11.2.3.1`) — *Dev Fullstack*
+- [x] `[FS]` Hoàn thiện ReactJS `ChatWidget` (thẻ món `Thêm vào đơn`, feedback, fallback UI) (`1.11.2.3.1`, `MC-86`) — *Dev Fullstack* *(tách module tại [frontend/src/components/chat/](../frontend/src/components/chat/): `ChatWidget.tsx`, `ChatDishCardItem.tsx`, `ChatFeedbackBar.tsx`, `ChatFallbackBanner.tsx`, `chatStorage.ts`; thêm món thẳng vào giỏ `US-21` qua API khi có đơn đang giữ chỗ và đồng bộ 2 chiều với `MenuPage`)*
 
 ---
 

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { DishCard } from '../components/DishCard';
+import { dispatchReservationCartUpdated } from '../components/chat';
 import { formatCountdownMMSS } from '../components/HoldCountdownBanner';
 import { useAuth } from '../context/AuthContext';
 import { formatVND } from '../lib/formatters';
@@ -263,6 +264,7 @@ export function MenuPage() {
         ['reservation-cart', updated.reservation_id],
         updated,
       );
+      dispatchReservationCartUpdated(updated);
     },
     onError: (error) => {
       setCartSuccessMessage(null);
@@ -293,6 +295,7 @@ export function MenuPage() {
         ['reservation-cart', updated.reservation_id],
         updated,
       );
+      dispatchReservationCartUpdated(updated);
     },
     onError: (error) => {
       setCartSuccessMessage(null);
@@ -313,6 +316,7 @@ export function MenuPage() {
         ['reservation-cart', updated.reservation_id],
         updated,
       );
+      dispatchReservationCartUpdated(updated);
     },
     onError: (error) => {
       setCartSuccessMessage(null);
