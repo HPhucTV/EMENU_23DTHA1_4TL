@@ -38,6 +38,7 @@ from app.services.email_service import (
     build_refund_notice_email,
     build_reservation_cancelled_email,
     build_reservation_confirmed_email,
+    build_reservation_updated_email,
     send_email_with_result,
 )
 
@@ -47,6 +48,7 @@ MAX_NOTIFICATION_RETRIES = MAX_EMAIL_RETRY_ATTEMPTS
 DISPATCHABLE_EMAIL_EVENTS: tuple[str, ...] = (
     "deposit_confirmed",
     "reservation_cancelled",
+    "reservation_updated",
     "refund_notice",
 )
 
@@ -272,6 +274,77 @@ def _compose_email_for_notification(
             refund_half_hours=refund_half_hours,
         )
 
+    if notif.event_type == "reservation_updated":
+        latest_reassign = db.scalar(
+            select(ReservationAuditLog)
+            .where(
+                ReservationAuditLog.reservation_id == reservation.id,
+                ReservationAuditLog.action == "reservation_reassigned",
+            )
+            .order_by(ReservationAuditLog.id.desc())
+            .limit(1)
+        )
+        old_val = (
+            latest_reassign.old_value
+            if latest_reassign is not None
+            and isinstance(latest_reassign.old_value, dict)
+            else {}
+        )
+        new_val = (
+            latest_reassign.new_value
+            if latest_reassign is not None
+            and isinstance(latest_reassign.new_value, dict)
+            else {}
+        )
+
+        def _fmt_iso_date(raw: object, fallback: str) -> str:
+            if isinstance(raw, str) and len(raw) >= 10:
+                parts = raw[:10].split("-")
+                if len(parts) == 3:
+                    return f"{parts[2]}/{parts[1]}/{parts[0]}"
+            return fallback
+
+        old_date_str = _fmt_iso_date(old_val.get("booking_date"), booking_date_str)
+        old_start_str = str(old_val.get("start_time") or start_time)
+        old_end_str = str(old_val.get("end_time") or end_time)
+        old_area_str = str(old_val.get("area_name") or area_name)
+        old_table_str = str(old_val.get("table_code") or table_code)
+
+        new_date_str = _fmt_iso_date(new_val.get("booking_date"), booking_date_str)
+        new_start_str = str(new_val.get("start_time") or start_time)
+        new_end_str = str(new_val.get("end_time") or end_time)
+        new_area_str = str(new_val.get("area_name") or area_name)
+        new_table_str = str(new_val.get("table_code") or table_code)
+
+        updated_at_vn = (
+            _as_gmt7(latest_reassign.created_at)
+            if latest_reassign is not None and latest_reassign.created_at is not None
+            else now_vn
+        )
+        change_reason = (
+            latest_reassign.reason
+            if latest_reassign is not None and latest_reassign.reason
+            else None
+        )
+        return build_reservation_updated_email(
+            to_email=recipient,
+            customer_name=customer_name,
+            reservation_code=reservation.code,
+            old_booking_date_str=old_date_str,
+            old_start_time=old_start_str,
+            old_end_time=old_end_str,
+            old_area_name=old_area_str,
+            old_table_code=old_table_str,
+            new_booking_date_str=new_date_str,
+            new_start_time=new_start_str,
+            new_end_time=new_end_str,
+            new_area_name=new_area_str,
+            new_table_code=new_table_str,
+            guest_count=reservation.guest_count,
+            updated_at_str=updated_at_vn.strftime("%H:%M ngày %d/%m/%Y"),
+            change_reason=change_reason,
+        )
+
     return None
 
 
@@ -493,7 +566,10 @@ def resend_notification(
     if notif.channel != "email" or notif.event_type not in DISPATCHABLE_EMAIL_EVENTS:
         raise NotificationServiceError(
             code="NOTIFICATION_EVENT_UNSUPPORTED",
-            message="Chỉ hỗ trợ gửi lại cho email xác nhận đặt cọc, hủy đặt chỗ hoặc thông báo hoàn cọc.",
+            message=(
+                "Chỉ hỗ trợ gửi lại cho email xác nhận đặt cọc, cập nhật bàn/giờ, "
+                "hủy đặt chỗ hoặc thông báo hoàn cọc."
+            ),
             status_code=400,
         )
     if notif.status == "sent":

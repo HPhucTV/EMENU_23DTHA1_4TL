@@ -1,14 +1,16 @@
-"""Dịch vụ vận hành Quản lý đơn đặt chỗ cho Nhân viên & Quản lý (FR-08 — US-31, US-32)."""
+"""Dịch vụ vận hành Quản lý đơn đặt chỗ cho Nhân viên & Quản lý (FR-08 — US-31, US-32, US-33)."""
 
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
+import logging
 import re
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.timezone import format_vnd, now_gmt7
+from app.core.timezone import VN_TZ, format_vnd, now_gmt7
 from app.models.core_models import (
     Area,
     DepositTransaction,
@@ -22,9 +24,15 @@ from app.models.core_models import (
 )
 from app.schemas.ops_reservation_schemas import (
     AUDIT_ACTION_LABELS,
+    OpsCancelReservationRequest,
+    OpsCancelReservationResponse,
     OpsCustomerSummary,
     OpsDepositSummary,
     OpsOverdueCheckinListResponse,
+    OpsReassignOptionsResponse,
+    OpsReassignReservationRequest,
+    OpsReassignReservationResponse,
+    OpsReassignTableOption,
     OpsReservationActionResponse,
     OpsReservationFullDetailResponse,
     OpsReservationListItem,
@@ -48,18 +56,36 @@ from app.schemas.reservation_schemas import (
     RESERVATION_STATUS_LABELS,
     ReservationItemDetail,
 )
-from app.services.availability_service import _as_gmt7, load_booking_rules
-from app.services.notification_service import _to_notification_log_item
+from app.services.availability_service import (
+    BLOCKING_RESERVATION_STATUSES,
+    AvailabilityError,
+    _as_gmt7,
+    _generate_day_slot_starts,
+    _parse_hhmm,
+    load_booking_rules,
+)
+from app.services.notification_service import (
+    _to_notification_log_item,
+    dispatch_pending_email_notifications,
+)
 from app.services.reservation_service import (
     DISH_STATUS_LABELS,
     ReservationServiceError,
+    _build_conflict_suggestions,
     _dialect_name,
+    _evaluate_refund_policy,
+    _generate_refund_txn_ref,
+    _is_duplicate_txn_ref_error,
+    _is_overlap_integrity_error,
     _load_preorder_configs,
     _load_reservation_enrichment_maps,
     _sqlite_transaction_guard,
+    _to_refund_request_brief,
     _to_reservation_detail,
     expire_overdue_holds,
 )
+
+logger = logging.getLogger(__name__)
 
 
 _PHONE_SEPARATOR_RE = re.compile(r"[\s.\-()]+")
@@ -166,6 +192,8 @@ def _to_ops_list_item(
         can_check_in=reservation.status == "confirmed",
         can_complete=reservation.status == "checked_in",
         can_mark_no_show=reservation.status == "confirmed",
+        can_reassign=reservation.status in ("pending_deposit", "confirmed", "checked_in"),
+        can_cancel_by_ops=reservation.status in ("pending_deposit", "confirmed"),
     )
 
 
@@ -1172,4 +1200,1066 @@ def list_ops_overdue_checkins(
         noshow_grace_minutes=noshow_grace_minutes,
         total=len(items),
         items=items,
+    )
+
+
+# =========================================================================
+# Đổi bàn / giờ, hủy bởi Nhân viên / ngoại lệ Quản lý & nhật ký (FR-08 — US-33)
+# =========================================================================
+
+
+def _find_overlapping_active_reservation(
+    db: Session,
+    *,
+    table_id: int,
+    slot_start: datetime,
+    slot_end: datetime,
+    now_vn: datetime,
+    exclude_reservation_id: int,
+) -> Reservation | None:
+    """Tìm đơn đang giữ bàn khác (`id != exclude_reservation_id`) trùng `[slot_start, slot_end)`."""
+    candidates = list(
+        db.scalars(
+            select(Reservation).where(
+                Reservation.table_id == table_id,
+                Reservation.id != exclude_reservation_id,
+                Reservation.status.in_(BLOCKING_RESERVATION_STATUSES),
+            )
+        ).all()
+    )
+    for other in candidates:
+        if other.status == "pending_deposit" and other.hold_expires_at is not None:
+            if _as_gmt7(other.hold_expires_at) <= now_vn:
+                continue
+        if other.start_at is None or other.end_at is None:
+            continue
+        other_start = _as_gmt7(other.start_at)
+        other_end = _as_gmt7(other.end_at)
+        if other_start < slot_end and slot_start < other_end:
+            return other
+    return None
+
+
+def _validate_ops_reassign_slot(
+    *,
+    target_date: date,
+    target_time_str: str,
+    rules_opening: str,
+    rules_closing: str,
+    slot_step_minutes: int,
+    serving_duration_minutes: int,
+    max_advance_days: int,
+    day_starts: list[datetime],
+    now_vn: datetime,
+) -> tuple[datetime, datetime]:
+    """Kiểm tra ngày/giờ mục tiêu khi Nhân viên/Quản lý đổi khung giờ (GMT+7)."""
+    try:
+        parsed_t = _parse_hhmm(target_time_str, field_label="Giờ hẹn mới")
+        open_t = _parse_hhmm(rules_opening, field_label="Giờ mở cửa")
+    except AvailabilityError as exc:
+        raise ReservationServiceError(
+            code=exc.code,
+            message=exc.message,
+            status_code=exc.status_code,
+        ) from exc
+
+    if not day_starts:
+        raise ReservationServiceError(
+            code="NO_OPERATING_SLOTS",
+            message="Cấu hình giờ mở cửa hiện tại không có khung giờ phục vụ hợp lệ.",
+            status_code=400,
+        )
+
+    minutes_from_open = (parsed_t.hour * 60 + parsed_t.minute) - (
+        open_t.hour * 60 + open_t.minute
+    )
+    if minutes_from_open % slot_step_minutes != 0:
+        raise ReservationServiceError(
+            code="INVALID_TIME_SLOT_STEP",
+            message=(
+                f"Khung giờ hẹn phải chia theo bước {slot_step_minutes} phút "
+                "(VD: 18:00, 18:30, 19:00)."
+            ),
+            status_code=400,
+        )
+
+    slot_start = datetime.combine(target_date, parsed_t, tzinfo=VN_TZ)
+    if slot_start not in day_starts:
+        last_slot_str = day_starts[-1].strftime("%H:%M")
+        raise ReservationServiceError(
+            code="OUTSIDE_OPERATING_HOURS",
+            message=(
+                f"Nhà hàng phục vụ từ {rules_opening} đến {rules_closing} "
+                f"(nhận khách đặt bàn đến {last_slot_str} cho lượt {serving_duration_minutes} phút)."
+            ),
+            status_code=400,
+        )
+
+    slot_end = slot_start + timedelta(minutes=serving_duration_minutes)
+    if slot_end <= now_vn:
+        raise ReservationServiceError(
+            code="BOOKING_TIME_IN_PAST",
+            message="Không thể đổi đơn sang khung giờ đã kết thúc trong quá khứ (GMT+7).",
+            status_code=400,
+        )
+
+    latest_allowed = now_vn + timedelta(days=max_advance_days)
+    if slot_start > latest_allowed:
+        raise ReservationServiceError(
+            code="BOOKING_WINDOW_OUT_OF_RANGE",
+            message=(
+                f"Chỉ cho phép đặt / dời lịch trước tối đa {max_advance_days} ngày (GMT+7)."
+            ),
+            status_code=400,
+        )
+
+    return slot_start, slot_end
+
+
+def get_ops_reassign_options(
+    db: Session,
+    *,
+    reservation_id: int,
+    target_date: date | None = None,
+    target_time: str | None = None,
+    now_override: datetime | None = None,
+) -> OpsReassignOptionsResponse:
+    """Liệt kê khung giờ hợp lệ và tình trạng từng bàn (loại trừ chính đơn đang đổi) cho modal Đổi bàn/giờ."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    rules = load_booking_rules(db)
+
+    expire_overdue_holds(db, now_override=now_vn, commit=True)
+
+    reservation = db.get(Reservation, reservation_id)
+    if reservation is None:
+        raise ReservationServiceError(
+            code="RESERVATION_NOT_FOUND",
+            message="Không tìm thấy đơn đặt chỗ yêu cầu.",
+            status_code=404,
+        )
+    _assert_not_terminal(reservation)
+
+    current_table = db.get(DiningTable, reservation.table_id)
+    if current_table is None:
+        raise ReservationServiceError(
+            code="TABLE_NOT_FOUND",
+            message="Không tìm thấy thông tin bàn hiện tại của đơn đặt chỗ.",
+            status_code=404,
+        )
+    current_area = db.get(Area, current_table.area_id)
+
+    cur_start = _as_gmt7(reservation.start_at)
+    cur_end = _as_gmt7(reservation.end_at)
+    can_change_time = reservation.status != "checked_in"
+
+    resolved_date = (
+        target_date if (can_change_time and target_date is not None) else cur_start.date()
+    )
+    day_starts = _generate_day_slot_starts(resolved_date, rules)
+    available_time_slots = [
+        dt.strftime("%H:%M")
+        for dt in day_starts
+        if dt + timedelta(minutes=rules.serving_duration_minutes) > now_vn
+    ]
+    if cur_start.date() == resolved_date:
+        cur_time_str = cur_start.strftime("%H:%M")
+        if cur_time_str not in available_time_slots:
+            available_time_slots = sorted({*available_time_slots, cur_time_str})
+
+    resolved_time_str = (
+        target_time.strip()
+        if (can_change_time and target_time and target_time.strip())
+        else cur_start.strftime("%H:%M")
+    )
+
+    if resolved_date == cur_start.date() and resolved_time_str == cur_start.strftime("%H:%M"):
+        slot_start, slot_end = cur_start, cur_end
+    else:
+        slot_start, slot_end = _validate_ops_reassign_slot(
+            target_date=resolved_date,
+            target_time_str=resolved_time_str,
+            rules_opening=rules.opening_hour,
+            rules_closing=rules.closing_hour,
+            slot_step_minutes=rules.slot_step_minutes,
+            serving_duration_minutes=rules.serving_duration_minutes,
+            max_advance_days=rules.max_advance_days,
+            day_starts=day_starts,
+            now_vn=now_vn,
+        )
+
+    active_areas = list(
+        db.scalars(
+            select(Area)
+            .where(Area.is_active.is_(True))
+            .order_by(Area.sort_order.asc(), Area.id.asc())
+        ).all()
+    )
+    areas_map = {a.id: a for a in active_areas}
+    active_tables = (
+        list(
+            db.scalars(
+                select(DiningTable)
+                .where(
+                    DiningTable.area_id.in_(list(areas_map.keys())),
+                    DiningTable.is_deleted.is_(False),
+                    DiningTable.status == "active",
+                )
+                .order_by(DiningTable.area_id.asc(), DiningTable.code.asc())
+            ).all()
+        )
+        if areas_map
+        else []
+    )
+
+    # Tải 1 lần toàn bộ đơn đang giữ chỗ khác để đánh giá trùng lịch không N+1
+    table_ids = [t.id for t in active_tables]
+    other_active_rows = (
+        list(
+            db.scalars(
+                select(Reservation).where(
+                    Reservation.table_id.in_(table_ids),
+                    Reservation.id != reservation.id,
+                    Reservation.status.in_(BLOCKING_RESERVATION_STATUSES),
+                )
+            ).all()
+        )
+        if table_ids
+        else []
+    )
+    conflicts_by_table: dict[int, Reservation] = {}
+    for other in other_active_rows:
+        if other.status == "pending_deposit" and other.hold_expires_at is not None:
+            if _as_gmt7(other.hold_expires_at) <= now_vn:
+                continue
+        if other.start_at is None or other.end_at is None:
+            continue
+        other_start = _as_gmt7(other.start_at)
+        other_end = _as_gmt7(other.end_at)
+        if other_start < slot_end and slot_start < other_end:
+            conflicts_by_table.setdefault(other.table_id, other)
+
+    options: list[OpsReassignTableOption] = []
+    for tbl in active_tables:
+        area = areas_map.get(tbl.area_id)
+        cap_ok = tbl.capacity >= reservation.guest_count
+        conflict_res = conflicts_by_table.get(tbl.id)
+        is_available = cap_ok and conflict_res is None
+        conflict_reason: str | None = None
+        if not cap_ok:
+            conflict_reason = (
+                f"Sức chứa {tbl.capacity} chỗ nhỏ hơn số khách ({reservation.guest_count})."
+            )
+        elif conflict_res is not None:
+            c_start = _as_gmt7(conflict_res.start_at).strftime("%H:%M")
+            c_end = _as_gmt7(conflict_res.end_at).strftime("%H:%M")
+            conflict_reason = f"Trùng đơn {conflict_res.code} ({c_start}–{c_end})."
+
+        options.append(
+            OpsReassignTableOption(
+                table_id=tbl.id,
+                code=tbl.code,
+                area_id=tbl.area_id,
+                area_name=area.name if area is not None else f"Khu vực #{tbl.area_id}",
+                capacity=tbl.capacity,
+                can_combine=tbl.can_combine,
+                is_current_table=(tbl.id == current_table.id),
+                capacity_ok=cap_ok,
+                is_available=is_available,
+                conflict_reason=conflict_reason,
+            )
+        )
+
+    return OpsReassignOptionsResponse(
+        checked_at=now_vn,
+        reservation_id=reservation.id,
+        reservation_code=reservation.code,
+        reservation_status=reservation.status,  # type: ignore[arg-type]
+        guest_count=reservation.guest_count,
+        current_table_id=current_table.id,
+        current_table_code=current_table.code,
+        current_area_name=(
+            current_area.name if current_area is not None else "Nhà hàng Vườn Phố"
+        ),
+        current_booking_date=cur_start.date(),
+        current_start_time=cur_start.strftime("%H:%M"),
+        current_end_time=cur_end.strftime("%H:%M"),
+        can_change_time=can_change_time,
+        target_date=resolved_date,
+        target_time=slot_start.strftime("%H:%M"),
+        target_end_time=slot_end.strftime("%H:%M"),
+        available_time_slots=available_time_slots,
+        tables=options,
+    )
+
+
+def _reschedule_pending_reminders(
+    db: Session,
+    *,
+    reservation_id: int,
+    new_start_vn: datetime,
+    now_vn: datetime,
+) -> None:
+    """Cập nhật lại thời điểm nhắc lịch 24h/2h khi nhân viên đổi khung giờ hẹn."""
+    pending_reminders = list(
+        db.scalars(
+            select(Notification).where(
+                Notification.reservation_id == reservation_id,
+                Notification.event_type.in_(("reminder_24h", "reminder_2h")),
+                Notification.status == "pending",
+            )
+        ).all()
+    )
+    for reminder in pending_reminders:
+        offset_hours = 24 if reminder.event_type == "reminder_24h" else 2
+        new_sched = new_start_vn - timedelta(hours=offset_hours)
+        if new_sched <= now_vn:
+            reminder.status = "skipped"
+            reminder.error_message = (
+                "Bỏ qua nhắc lịch do giờ hẹn mới đã cận kề sau khi đổi giờ."
+            )
+        else:
+            reminder.scheduled_at = new_sched
+
+
+def reassign_ops_reservation(
+    db: Session,
+    *,
+    actor: User,
+    reservation_id: int,
+    payload: OpsReassignReservationRequest,
+    now_override: datetime | None = None,
+) -> OpsReassignReservationResponse:
+    """Đổi bàn và/hoặc đổi ngày giờ cho đơn đặt chỗ, chống trùng tuyệt đối, ghi nhật ký & gửi email khách (US-33)."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    rules = load_booking_rules(db)
+    is_pg = _dialect_name(db) == "postgresql"
+
+    queued_email = False
+    old_table_code = ""
+    new_table_code = ""
+    old_area_name = ""
+    new_area_name = ""
+    old_booking_date = now_vn.date()
+    new_booking_date = now_vn.date()
+    old_start_time = ""
+    new_start_time = ""
+    old_end_time = ""
+    new_end_time = ""
+    response_message = ""
+
+    with _sqlite_transaction_guard(db):
+        locked_res: Reservation | None = None
+        old_table: DiningTable | None = None
+        target_table: DiningTable | None = None
+
+        for _ in range(3):
+            current_table_id = db.scalar(
+                select(Reservation.table_id).where(Reservation.id == reservation_id)
+            )
+            if current_table_id is None:
+                raise ReservationServiceError(
+                    code="RESERVATION_NOT_FOUND",
+                    message="Không tìm thấy đơn đặt chỗ yêu cầu.",
+                    status_code=404,
+                )
+
+            desired_table_id = payload.table_id or current_table_id
+            lock_table_ids = sorted({current_table_id, desired_table_id})
+
+            # Khóa bảng DiningTable theo thứ tự id ASC -> sau đó mới khóa Reservation (chống deadlock)
+            tbl_stmt = (
+                select(DiningTable)
+                .where(DiningTable.id.in_(lock_table_ids))
+                .order_by(DiningTable.id.asc())
+            )
+            res_stmt = select(Reservation).where(Reservation.id == reservation_id)
+            if is_pg:
+                tbl_stmt = tbl_stmt.with_for_update()
+                res_stmt = res_stmt.with_for_update()
+
+            locked_tables = {t.id: t for t in db.scalars(tbl_stmt).all()}
+            locked_res = db.scalar(res_stmt)
+
+            if locked_res is None:
+                db.rollback()
+                raise ReservationServiceError(
+                    code="RESERVATION_NOT_FOUND",
+                    message="Không tìm thấy đơn đặt chỗ yêu cầu.",
+                    status_code=404,
+                )
+            if locked_res.table_id != current_table_id:
+                db.rollback()
+                continue
+
+            old_table = locked_tables.get(current_table_id)
+            target_table = locked_tables.get(desired_table_id)
+            break
+        else:
+            raise ReservationServiceError(
+                code="RESERVATION_CONFLICT",
+                message="Đơn đặt chỗ đang được cập nhật đồng thời. Vui lòng thử lại.",
+                status_code=409,
+            )
+
+        assert locked_res is not None
+        if locked_res.status == "pending_deposit":
+            expired_res = expire_overdue_holds(
+                db, now_override=now_vn, reservation_id=locked_res.id, commit=False
+            )
+            if expired_res.expired_count > 0:
+                db.commit()
+                db.refresh(locked_res)
+
+        _assert_not_terminal(locked_res)
+
+        if old_table is None:
+            raise ReservationServiceError(
+                code="TABLE_NOT_FOUND",
+                message="Không tìm thấy thông tin bàn hiện tại của đơn đặt chỗ.",
+                status_code=404,
+            )
+        if target_table is None or target_table.is_deleted:
+            raise ReservationServiceError(
+                code="TABLE_NOT_FOUND",
+                message="Không tìm thấy bàn mục tiêu hoặc bàn đã bị xóa.",
+                status_code=404,
+            )
+        if target_table.status != "active":
+            raise ReservationServiceError(
+                code="TABLE_UNAVAILABLE",
+                message=f"Bàn {target_table.code} hiện đang ngưng sử dụng, không thể chuyển đơn sang bàn này.",
+                status_code=409,
+            )
+
+        target_area = db.get(Area, target_table.area_id)
+        if target_area is None or not target_area.is_active:
+            raise ReservationServiceError(
+                code="AREA_INACTIVE",
+                message=f"Khu vực của bàn {target_table.code} đang ngưng hoạt động.",
+                status_code=409,
+            )
+
+        if target_table.capacity < locked_res.guest_count:
+            raise ReservationServiceError(
+                code="TABLE_CAPACITY_INSUFFICIENT",
+                message=(
+                    f"Bàn {target_table.code} chỉ có sức chứa {target_table.capacity} chỗ, "
+                    f"không đủ cho {locked_res.guest_count} khách của đơn {locked_res.code}."
+                ),
+                status_code=400,
+            )
+
+        old_area = db.get(Area, old_table.area_id)
+        old_start_vn = _as_gmt7(locked_res.start_at)
+        old_end_vn = _as_gmt7(locked_res.end_at)
+        old_date = old_start_vn.date()
+        old_time_str = old_start_vn.strftime("%H:%M")
+
+        target_date = payload.booking_date or old_date
+        target_time_str = payload.time if payload.time is not None else old_time_str
+        time_changed = (target_date != old_date) or (target_time_str != old_time_str)
+
+        if time_changed and locked_res.status == "checked_in":
+            raise ReservationServiceError(
+                code="CANNOT_CHANGE_TIME_AFTER_CHECKIN",
+                message=(
+                    f"Đơn {locked_res.code} đã check-in (Đã đến), không thể đổi ngày/giờ hẹn. "
+                    "Bạn chỉ có thể đổi sang bàn khác trong cùng khung giờ."
+                ),
+                status_code=409,
+            )
+
+        if time_changed:
+            day_starts = _generate_day_slot_starts(target_date, rules)
+            new_start_vn, new_end_vn = _validate_ops_reassign_slot(
+                target_date=target_date,
+                target_time_str=target_time_str,
+                rules_opening=rules.opening_hour,
+                rules_closing=rules.closing_hour,
+                slot_step_minutes=rules.slot_step_minutes,
+                serving_duration_minutes=rules.serving_duration_minutes,
+                max_advance_days=rules.max_advance_days,
+                day_starts=day_starts,
+                now_vn=now_vn,
+            )
+        else:
+            new_start_vn = old_start_vn
+            new_end_vn = old_end_vn
+
+        if target_table.id == old_table.id and new_start_vn == old_start_vn:
+            raise ReservationServiceError(
+                code="NO_CHANGES_DETECTED",
+                message="Bàn và khung giờ mới trùng khớp với thông tin hiện tại của đơn.",
+                status_code=400,
+            )
+
+        # Tự hết hạn các đơn Chờ cọc quá 10p trên bàn đích trước khi kiểm tra trùng
+        expire_overdue_holds(
+            db,
+            now_override=now_vn,
+            table_ids=[target_table.id],
+            commit=False,
+        )
+
+        conflict_res = _find_overlapping_active_reservation(
+            db,
+            table_id=target_table.id,
+            slot_start=new_start_vn,
+            slot_end=new_end_vn,
+            now_vn=now_vn,
+            exclude_reservation_id=locked_res.id,
+        )
+        if conflict_res is not None:
+            suggestions, alt_tables = _build_conflict_suggestions(
+                db,
+                booking_date=new_start_vn.date(),
+                time_slot=new_start_vn.strftime("%H:%M"),
+                guests=locked_res.guest_count,
+                area_id=target_table.area_id,
+                now_vn=now_vn,
+            )
+            c_start = _as_gmt7(conflict_res.start_at).strftime("%H:%M")
+            c_end = _as_gmt7(conflict_res.end_at).strftime("%H:%M")
+            raise ReservationServiceError(
+                code="TABLE_SLOT_CONFLICT",
+                message=(
+                    f"Không thể đổi sang bàn {target_table.code} lúc "
+                    f"{new_start_vn.strftime('%H:%M')} ngày {new_start_vn.strftime('%d/%m/%Y')}: "
+                    f"đã trùng với đơn {conflict_res.code} ({c_start}–{c_end})."
+                ),
+                status_code=409,
+                alternative_tables=alt_tables,
+                suggestions=suggestions,
+            )
+
+        old_table_code = old_table.code
+        new_table_code = target_table.code
+        old_area_name = old_area.name if old_area is not None else f"Khu vực #{old_table.area_id}"
+        new_area_name = target_area.name
+        old_booking_date = old_date
+        new_booking_date = new_start_vn.date()
+        old_start_time = old_time_str
+        new_start_time = new_start_vn.strftime("%H:%M")
+        old_end_time = old_end_vn.strftime("%H:%M")
+        new_end_time = new_end_vn.strftime("%H:%M")
+
+        locked_res.table_id = target_table.id
+        locked_res.start_at = new_start_vn
+        locked_res.end_at = new_end_vn
+        locked_res.updated_at = now_vn
+
+        try:
+            with db.begin_nested():
+                db.flush()
+        except IntegrityError as exc:
+            if _is_overlap_integrity_error(exc):
+                suggestions, alt_tables = _build_conflict_suggestions(
+                    db,
+                    booking_date=new_booking_date,
+                    time_slot=new_start_time,
+                    guests=locked_res.guest_count,
+                    area_id=target_table.area_id,
+                    now_vn=now_vn,
+                )
+                raise ReservationServiceError(
+                    code="TABLE_SLOT_CONFLICT",
+                    message=(
+                        f"Bàn {new_table_code} vào khung giờ {new_start_time}–{new_end_time} "
+                        f"ngày {new_booking_date.strftime('%d/%m/%Y')} vừa bị trùng lịch. "
+                        "Vui lòng chọn bàn hoặc khung giờ khác."
+                    ),
+                    status_code=409,
+                    alternative_tables=alt_tables,
+                    suggestions=suggestions,
+                ) from exc
+            raise
+
+        if time_changed:
+            _reschedule_pending_reminders(
+                db,
+                reservation_id=locked_res.id,
+                new_start_vn=new_start_vn,
+                now_vn=now_vn,
+            )
+
+        change_parts: list[str] = []
+        if target_table.id != old_table.id:
+            change_parts.append(f"bàn {old_table_code} → {new_table_code}")
+        if time_changed:
+            change_parts.append(
+                f"giờ {old_booking_date.strftime('%d/%m/%Y')} {old_start_time}–{old_end_time} "
+                f"→ {new_booking_date.strftime('%d/%m/%Y')} {new_start_time}–{new_end_time}"
+            )
+        change_summary = ", ".join(change_parts)
+        audit_reason = (
+            payload.reason
+            or f"{actor.full_name} đổi {change_summary} cho đơn {locked_res.code}."
+        )
+
+        db.add(
+            ReservationAuditLog(
+                reservation_id=locked_res.id,
+                actor_id=actor.id,
+                action="reservation_reassigned",
+                old_value={
+                    "table_id": old_table.id,
+                    "table_code": old_table_code,
+                    "area_id": old_table.area_id,
+                    "area_name": old_area_name,
+                    "booking_date": old_booking_date.isoformat(),
+                    "start_time": old_start_time,
+                    "end_time": old_end_time,
+                    "start_at": old_start_vn.isoformat(),
+                    "end_at": old_end_vn.isoformat(),
+                },
+                new_value={
+                    "table_id": target_table.id,
+                    "table_code": new_table_code,
+                    "area_id": target_table.area_id,
+                    "area_name": new_area_name,
+                    "booking_date": new_booking_date.isoformat(),
+                    "start_time": new_start_time,
+                    "end_time": new_end_time,
+                    "start_at": new_start_vn.isoformat(),
+                    "end_at": new_end_vn.isoformat(),
+                },
+                reason=audit_reason,
+                created_at=now_vn,
+            )
+        )
+
+        recipient = (locked_res.customer_email or "").strip()
+        if recipient:
+            db.add(
+                Notification(
+                    reservation_id=locked_res.id,
+                    channel="email",
+                    recipient=recipient,
+                    event_type="reservation_updated",
+                    status="pending",
+                    retry_count=0,
+                    scheduled_at=now_vn,
+                    created_at=now_vn,
+                )
+            )
+            queued_email = True
+
+        response_message = (
+            f"Đã cập nhật đơn {locked_res.code} ({change_summary})."
+            + (
+                " Đã gửi email thông báo thay đổi cho khách hàng."
+                if queued_email
+                else ""
+            )
+        )
+        db.commit()
+
+    # Gửi email thông báo đổi bàn/giờ ngoài khóa giao dịch
+    customer_notified = False
+    if queued_email:
+        try:
+            dispatch_res = dispatch_pending_email_notifications(
+                db,
+                reservation_id=reservation_id,
+                now_override=now_vn,
+            )
+            customer_notified = dispatch_res.sent_count > 0
+        except Exception:  # noqa: BLE001
+            logger.exception(
+                "Lỗi khi gửi email thông báo đổi bàn/giờ cho đơn #%s",
+                reservation_id,
+            )
+
+    detail = get_ops_reservation_detail(
+        db, reservation_id=reservation_id, now_override=now_vn
+    )
+    return OpsReassignReservationResponse(
+        message=response_message,
+        old_table_code=old_table_code,
+        new_table_code=new_table_code,
+        old_area_name=old_area_name,
+        new_area_name=new_area_name,
+        old_booking_date=old_booking_date,
+        new_booking_date=new_booking_date,
+        old_start_time=old_start_time,
+        new_start_time=new_start_time,
+        old_end_time=old_end_time,
+        new_end_time=new_end_time,
+        customer_notified=customer_notified,
+        detail=detail,
+    )
+
+
+def cancel_ops_reservation(
+    db: Session,
+    *,
+    actor: User,
+    reservation_id: int,
+    payload: OpsCancelReservationRequest,
+    now_override: datetime | None = None,
+) -> OpsCancelReservationResponse:
+    """Hủy đơn bởi Nhân viên (theo chính sách hoàn cọc) hoặc hủy ngoại lệ bởi Quản lý kèm lý do & nhật ký (US-33)."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    configs = _load_preorder_configs(db)
+    wants_exception = bool(
+        payload.is_exception or payload.override_refund_percent is not None
+    )
+
+    queued_email = False
+    previous_status = ""
+    policy_refund_percent = 0
+    applied_refund_percent = 0
+    refund_amount = 0
+    retained_amount = 0
+    refund_brief = None
+    response_message = ""
+
+    with _sqlite_transaction_guard(db):
+        locked_res, locked_table = _lock_reservation_for_ops_transition(
+            db, reservation_id=reservation_id, now_vn=now_vn
+        )
+
+        # Kiểm tra quyền hủy ngoại lệ trước tiên: chỉ Quản lý được phép, chặn Nhân viên kèm audit log 403
+        if wants_exception and actor.role != "manager":
+            db.add(
+                ReservationAuditLog(
+                    reservation_id=locked_res.id,
+                    actor_id=actor.id,
+                    action="rbac_access_denied",
+                    old_value={
+                        "actor_role": actor.role,
+                        "reservation_status": locked_res.status,
+                    },
+                    new_value={
+                        "attempted_action": "ops_exception_cancel",
+                        "is_exception": payload.is_exception,
+                        "override_refund_percent": payload.override_refund_percent,
+                    },
+                    reason=(
+                        f"Truy cập ngoài quyền: {actor.full_name} ({actor.role}) "
+                        f"cố thực hiện hủy ngoại lệ cho đơn {locked_res.code}."
+                    ),
+                    created_at=now_vn,
+                )
+            )
+            db.commit()
+            raise ReservationServiceError(
+                code="FORBIDDEN",
+                message=(
+                    "Chỉ Quản lý mới có quyền thực hiện hủy ngoại lệ hoặc điều chỉnh "
+                    "mức hoàn cọc ngoài chính sách."
+                ),
+                status_code=403,
+            )
+
+        _assert_not_terminal(locked_res)
+
+        if locked_res.status == "checked_in":
+            raise ReservationServiceError(
+                code="INVALID_STATUS_TRANSITION",
+                message=(
+                    f"Khách của đơn {locked_res.code} đã check-in (Đã đến), "
+                    "không thể hủy đơn. Hãy thực hiện Hoàn thành phục vụ."
+                ),
+                status_code=409,
+            )
+
+        cleaned_reason = (payload.reason or "").strip()
+        if len(cleaned_reason) < 3:
+            raise ReservationServiceError(
+                code="REASON_REQUIRED",
+                message="Vui lòng nhập lý do hủy đơn (tối thiểu 3 ký tự) để lưu nhật ký vận hành.",
+                status_code=400,
+            )
+
+        start_at_vn = _as_gmt7(locked_res.start_at)
+        if now_vn >= start_at_vn and not wants_exception:
+            raise ReservationServiceError(
+                code="RESERVATION_ALREADY_STARTED",
+                message=(
+                    f"Đơn {locked_res.code} đã đến hoặc qua giờ hẹn "
+                    f"({start_at_vn.strftime('%H:%M ngày %d/%m/%Y')}, GMT+7). "
+                    "Nhân viên hãy đánh dấu Không đến hoặc đề nghị Quản lý thực hiện hủy ngoại lệ kèm lý do."
+                ),
+                status_code=409,
+            )
+
+        (
+            remaining_minutes,
+            _,
+            policy_refund_percent,
+            _,
+            _,
+            policy_refund_amount,
+            _,
+            _,
+            _,
+            _,
+        ) = _evaluate_refund_policy(
+            start_at_vn,
+            now_vn=now_vn,
+            deposit_paid=locked_res.deposit_paid,
+            configs=configs,
+        )
+
+        if wants_exception and payload.override_refund_percent is not None:
+            applied_refund_percent = payload.override_refund_percent
+            refund_amount = (
+                round(locked_res.deposit_paid * applied_refund_percent / 100)
+                if locked_res.deposit_paid > 0
+                else 0
+            )
+        else:
+            applied_refund_percent = policy_refund_percent
+            refund_amount = policy_refund_amount
+
+        retained_amount = max(0, locked_res.deposit_paid - refund_amount)
+
+        previous_status = locked_res.status
+        old_refund_amount = locked_res.refund_amount
+        table_code = locked_table.code
+
+        locked_res.status = "cancelled"
+        locked_res.hold_expires_at = None
+        locked_res.cancel_reason = cleaned_reason
+        locked_res.cancelled_at = now_vn
+        locked_res.refund_amount = old_refund_amount + refund_amount
+        locked_res.updated_at = now_vn
+
+        refund_txn: DepositTransaction | None = None
+        if refund_amount > 0:
+            existing_refund = db.scalar(
+                select(DepositTransaction)
+                .where(
+                    DepositTransaction.reservation_id == locked_res.id,
+                    DepositTransaction.txn_type == "refund",
+                )
+                .order_by(DepositTransaction.id.desc())
+                .limit(1)
+            )
+            if existing_refund is not None:
+                refund_txn = existing_refund
+            else:
+                orig_deposit = db.scalar(
+                    select(DepositTransaction)
+                    .where(
+                        DepositTransaction.reservation_id == locked_res.id,
+                        DepositTransaction.txn_type == "deposit",
+                        DepositTransaction.status == "success",
+                    )
+                    .order_by(DepositTransaction.id.desc())
+                    .limit(1)
+                )
+                provider = orig_deposit.provider if orig_deposit is not None else "vnpay"
+                orig_txn_ref = orig_deposit.txn_ref if orig_deposit is not None else None
+                refund_meta: dict[str, object] = {
+                    "source": (
+                        "manager_exception_cancel"
+                        if wants_exception
+                        else "ops_policy_cancel"
+                    ),
+                    "is_exception": wants_exception,
+                    "policy_refund_percent": policy_refund_percent,
+                    "refund_percent": applied_refund_percent,
+                    "remaining_minutes_before_start": remaining_minutes,
+                    "deposit_paid_basis": locked_res.deposit_paid,
+                    "refund_full_hours": configs["refund_full_hours"],
+                    "refund_half_hours": configs["refund_half_hours"],
+                    "original_deposit_txn_ref": orig_txn_ref,
+                    "cancel_reason": cleaned_reason,
+                    "requested_by_user_id": actor.id,
+                    "requested_by_role": actor.role,
+                    "requested_at": now_vn.isoformat(),
+                }
+                for attempt in range(3):
+                    candidate_txn = DepositTransaction(
+                        reservation_id=locked_res.id,
+                        provider=provider,
+                        txn_ref=_generate_refund_txn_ref(locked_res.id, now_vn),
+                        provider_txn_id=None,
+                        amount=refund_amount,
+                        txn_type="refund",
+                        status="need_refund",
+                        hmac_verified=False,
+                        response_code=None,
+                        raw_callback_meta=refund_meta,
+                        processed_at=None,
+                        created_at=now_vn,
+                    )
+                    try:
+                        with db.begin_nested():
+                            db.add(candidate_txn)
+                            db.flush()
+                        refund_txn = candidate_txn
+                        break
+                    except IntegrityError as exc:
+                        if _is_duplicate_txn_ref_error(exc) and attempt < 2:
+                            continue
+                        raise
+
+                if refund_txn is not None:
+                    db.add(
+                        ReservationAuditLog(
+                            reservation_id=locked_res.id,
+                            actor_id=actor.id,
+                            action="refund_request_created",
+                            old_value=None,
+                            new_value={
+                                "refund_txn_id": refund_txn.id,
+                                "txn_ref": refund_txn.txn_ref,
+                                "amount": refund_txn.amount,
+                                "refund_percent": applied_refund_percent,
+                                "policy_refund_percent": policy_refund_percent,
+                                "is_exception": wants_exception,
+                                "status": refund_txn.status,
+                                "original_deposit_txn_ref": orig_txn_ref,
+                            },
+                            reason=(
+                                f"Tạo yêu cầu hoàn cọc {refund_txn.txn_ref} "
+                                f"({format_vnd(refund_txn.amount)} — {applied_refund_percent}%"
+                                + (" [ngoại lệ Quản lý]" if wants_exception else "")
+                                + ")."
+                            ),
+                            created_at=now_vn,
+                        )
+                    )
+
+        role_label = USER_ROLE_LABELS.get(actor.role, actor.role)
+        audit_action = (
+            "reservation_cancelled_exception"
+            if wants_exception
+            else "reservation_cancelled"
+        )
+        db.add(
+            ReservationAuditLog(
+                reservation_id=locked_res.id,
+                actor_id=actor.id,
+                action=audit_action,
+                old_value={
+                    "status": previous_status,
+                    "table_code": table_code,
+                    "deposit_paid": locked_res.deposit_paid,
+                    "refund_amount": old_refund_amount,
+                },
+                new_value={
+                    "status": "cancelled",
+                    "cancelled_at": now_vn.isoformat(),
+                    "cancel_reason": cleaned_reason,
+                    "table_released": True,
+                    "cancelled_by_role": actor.role,
+                    "is_exception": wants_exception,
+                    "policy_refund_percent": policy_refund_percent,
+                    "refund_percent": applied_refund_percent,
+                    "refund_amount": refund_amount,
+                    "retained_amount": retained_amount,
+                    "total_refund_amount": locked_res.refund_amount,
+                    "refund_txn_ref": refund_txn.txn_ref if refund_txn else None,
+                },
+                reason=(
+                    f"{role_label} {actor.full_name} "
+                    + ("hủy ngoại lệ " if wants_exception else "hủy ")
+                    + f"đơn {locked_res.code} và giải phóng bàn {table_code}. "
+                    + f"Hoàn cọc: {applied_refund_percent}% ({format_vnd(refund_amount)}). "
+                    + f"Lý do: {cleaned_reason}"
+                ),
+                created_at=now_vn,
+            )
+        )
+
+        _skip_pending_reminders(
+            db,
+            reservation_id=locked_res.id,
+            reason_note="Bỏ qua nhắc lịch do đơn đặt chỗ đã bị hủy bởi nhà hàng.",
+        )
+
+        recipient = (locked_res.customer_email or "").strip()
+        if recipient:
+            db.add(
+                Notification(
+                    reservation_id=locked_res.id,
+                    channel="email",
+                    recipient=recipient,
+                    event_type="reservation_cancelled",
+                    status="pending",
+                    retry_count=0,
+                    scheduled_at=now_vn,
+                    created_at=now_vn,
+                )
+            )
+            if refund_amount > 0:
+                db.add(
+                    Notification(
+                        reservation_id=locked_res.id,
+                        channel="email",
+                        recipient=recipient,
+                        event_type="refund_notice",
+                        status="pending",
+                        retry_count=0,
+                        scheduled_at=now_vn,
+                        created_at=now_vn,
+                    )
+                )
+            queued_email = True
+
+        db.commit()
+        db.refresh(locked_res)
+        if refund_txn is not None:
+            db.refresh(refund_txn)
+            refund_brief = _to_refund_request_brief(refund_txn, reservation=locked_res)
+
+        if wants_exception:
+            response_message = (
+                f"Quản lý đã hủy ngoại lệ đơn {locked_res.code} và giải phóng bàn {table_code}. "
+                f"Mức hoàn cọc áp dụng: {applied_refund_percent}% ({format_vnd(refund_amount)})."
+            )
+        elif refund_brief is not None:
+            response_message = (
+                f"Đã hủy đơn {locked_res.code} và giải phóng bàn {table_code}. "
+                f"Yêu cầu hoàn cọc {refund_brief.txn_ref} ({format_vnd(refund_amount)} — "
+                f"{applied_refund_percent}%) đã được tạo."
+            )
+        elif locked_res.deposit_paid > 0:
+            response_message = (
+                f"Đã hủy đơn {locked_res.code} và giải phóng bàn {table_code}. "
+                "Theo chính sách hiện hành, đơn này hoàn cọc 0%."
+            )
+        else:
+            response_message = (
+                f"Đã hủy đơn {locked_res.code} và giải phóng bàn {table_code} "
+                "(đơn chưa thanh toán cọc)."
+            )
+
+    customer_notified = False
+    if queued_email:
+        try:
+            dispatch_res = dispatch_pending_email_notifications(
+                db,
+                reservation_id=reservation_id,
+                now_override=now_vn,
+            )
+            customer_notified = dispatch_res.sent_count > 0
+        except Exception:  # noqa: BLE001
+            logger.exception(
+                "Lỗi khi gửi email hủy đặt chỗ cho đơn #%s",
+                reservation_id,
+            )
+
+    detail = get_ops_reservation_detail(
+        db, reservation_id=reservation_id, now_override=now_vn
+    )
+    return OpsCancelReservationResponse(
+        message=response_message,
+        previous_status=previous_status,  # type: ignore[arg-type]
+        new_status="cancelled",
+        is_exception=wants_exception,
+        table_released=True,
+        policy_refund_percent=policy_refund_percent,
+        applied_refund_percent=applied_refund_percent,
+        refund_amount=refund_amount,
+        refund_amount_formatted=format_vnd(refund_amount),
+        retained_amount=retained_amount,
+        retained_amount_formatted=format_vnd(retained_amount),
+        refund_request=refund_brief,
+        customer_notified=customer_notified,
+        detail=detail,
     )

@@ -8,17 +8,17 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-29` / `MC-39`**, **`US-30` / `MC-40`**, **`US-31` / `MC-41`** và **`US-32` / `MC-42`**; kế tiếp `US-33`)* |
-| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-33` (Đổi bàn/giờ, hủy ngoại lệ bởi QL, nhật ký) |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`), Chatbot AI **`US-29` (`MC-39`)** & **`US-30` (`MC-40`)**, vận hành **`US-31` (`MC-41`)** và **`US-32` (`MC-42`, `FR-08`)**: API `POST /api/v1/reservations/ops/{id}/check-in`, `/complete`, `/no-show`, `GET /ops/overdue-checkins` & lọc `overdue_only` ([ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py), [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py)); nâng cấp [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) bám sát Figma `06_quan_ly_dat_cho.png` (banner nhắc quá `15 phút` tự làm mới `30s`, thao tác nhanh Check-in/Hoàn thành, hộp thoại xác nhận Hoàn thành & Không đến, khóa trạng thái cuối và đồng bộ sơ đồ bàn `US-23`) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-29..US-32`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất toàn bộ 5/5 User Story Sprint 5: **`US-29` / `MC-39`**, **`US-30` / `MC-40`**, **`US-31` / `MC-41`**, **`US-32` / `MC-42`** và **`US-33` / `MC-43`**)* |
+| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — tổng hợp EVM #2, nghiệm thu BA & gắn tag `v0.2`; chuẩn bị Sprint 6 (`US-34..US-38`) |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`) và toàn bộ 5 User Story Sprint 5 (`US-29..US-33`). Mới nhất **`US-33` (`MC-43`, `FR-08`)**: API `GET /api/v1/reservations/ops/{id}/reassign-options`, `POST /ops/{id}/reassign`, `POST /ops/{id}/cancel` ([ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py), [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py)); mẫu Email cập nhật bàn/giờ `reservation_updated` ([email_service.py](../backend/app/services/email_service.py), [notification_service.py](../backend/app/services/notification_service.py)); modal **Đổi bàn / giờ** (kiểm tra trùng lịch thực tế, vô hiệu hóa bàn bận) & modal **Hủy đơn** (theo chính sách cho NV, tùy chọn hủy ngoại lệ + % hoàn cọc chỉ hiện với Quản lý) trên [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-29..US-33`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Merge PR `MC-42` vào `develop`; triển khai tiếp **`US-33`** (Đổi bàn/giờ chống trùng, hủy ngoại lệ chỉ Quản lý + lý do & nhật ký gửi thông báo khách).
-   - `[PM]` Theo dõi EVM #2 giữa kỳ, kiểm soát tiến độ `M4` (`Tag v0.2`).
-   - `[BA]` Nghiệm thu kịch bản `US-29`/`US-30` trên Staging, kiểm thử nghiệp vụ vận hành `US-31` + `US-32` (Check-in, Hoàn thành, nhắc quá 15p, Không đến & chặn trạng thái cuối) và chuẩn bị bộ `30+` câu test AI (`US-40`).
+   - `[FS]` Merge PR `MC-42` và mở/merge PR `MC-43` (`US-33`) vào `develop`; chuẩn bị các đầu việc Dev Fullstack của Sprint 6 (`US-36` Báo cáo thống kê, `US-37` Tổng hợp món cho bếp, `US-38` Nhắc lịch 24h/2h).
+   - `[PM]` Theo dõi EVM #2 giữa kỳ, kiểm soát tiêu chí `M4` và gắn `Tag v0.2`.
+   - `[BA]` Nghiệm thu kịch bản `US-29`/`US-30` trên Staging, kiểm thử nghiệp vụ vận hành `US-31`–`US-33` (Check-in, Hoàn thành, Không đến, Đổi bàn/giờ chống trùng, Hủy ngoại lệ bởi Quản lý & nhật ký email) và chuẩn bị bộ `30+` câu test AI (`US-40`).
 
 ---
 
@@ -41,6 +41,35 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-27 11:02 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-43-us-33-dổi-ban-giờ-hủy-bởi-nhan-vien-nhật-ky` | Jira: `MC-43`
+- **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-33]` Đổi bàn/giờ, hủy bởi nhân viên, nhật ký** (`FR-08`, `WBS 1.11.3.3`, Sprint 5, `5 SP`: chặn đổi sang bàn hoặc giờ trùng; hủy đơn đã cọc theo chính sách, ngoại lệ chỉ Quản lý kèm lý do; ghi nhật ký người thực hiện, thời điểm `GMT+7`, giá trị cũ và mới; thông báo khách qua Email khi thay đổi/hủy).
+- **Đã hoàn thành:**
+  - **Email & Hàng đợi Thông báo (`FR-10` — `reservation_updated`):**
+    - Bổ sung mẫu Email HTML + văn bản `build_reservation_updated_email()` tại [email_service.py](../backend/app/services/email_service.py) hiển thị nổi bật thông tin cũ vs thông tin mới (ngày, khung giờ `GMT+7`, khu vực, bàn), mã đặt chỗ và lý do cập nhật.
+    - Mở rộng `DISPATCHABLE_EMAIL_EVENTS` và `_compose_email_for_notification()` tại [notification_service.py](../backend/app/services/notification_service.py) để tự động gửi & hỗ trợ gửi lại sự kiện `reservation_updated` từ dữ liệu `old_value`/`new_value` của `ReservationAuditLog`.
+  - **Back-end Vận hành (`FR-08` — RBAC `require_staff_or_manager` + Quản lý cho ngoại lệ):**
+    - Mở rộng [ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py): thêm `can_reassign`, `can_cancel_by_ops` vào `OpsReservationListItem`; thêm nhãn `reservation_cancelled_exception` trong `AUDIT_ACTION_LABELS`; bổ sung `OpsReassignTableOption`, `OpsReassignOptionsResponse`, `OpsReassignReservationRequest`, `OpsReassignReservationResponse`, `OpsCancelReservationRequest`, `OpsCancelReservationResponse`.
+    - Mở rộng [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py):
+      - `get_ops_reassign_options()`: trả danh sách khung giờ hợp lệ và bàn hoạt động (`is_deleted=False`, `status='active'`) kèm trạng thái `is_available`, `capacity_ok`, `conflict_reason` (loại trừ chính đơn đang đổi để không tự báo trùng).
+      - `reassign_ops_reservation()`: khóa bảng `DiningTable` theo thứ tự chuẩn **`id ASC → Reservation`** chống deadlock; chặn tuyệt đối trạng thái cuối (`409`), bàn ngưng hoạt động/đã xóa, thiếu sức chứa (`400`), đổi giờ sau khi `checked_in` (`409`, nhưng vẫn cho phép chuyển sang bàn khác cùng khung giờ) và trùng bàn/giờ (`409 TABLE_SLOT_CONFLICT` kèm gợi ý + bắt `IntegrityError` `23P01`/trigger); tự điều chỉnh lại lịch nhắc `reminder_24h`/`reminder_2h`; ghi `ReservationAuditLog(action="reservation_reassigned")` đầy đủ `actor_id`, `created_at` (`GMT+7`), `old_value`, `new_value`, `reason`; xếp hàng và gửi email `reservation_updated` ngoài khóa DB.
+      - `cancel_ops_reservation()`: khóa `DiningTable → Reservation`; kiểm soát quyền hủy ngoại lệ (`is_exception=True` hoặc `override_refund_percent != None`) ngay tầng dịch vụ — **chặn Nhân viên `403 FORBIDDEN` kèm `ReservationAuditLog(action="rbac_access_denied")`**; bắt buộc `reason` tối thiểu `3` ký tự (`400 REASON_REQUIRED`); chặn `4` trạng thái cuối và `checked_in` (`409`); Nhân viên hủy áp dụng đúng 3 mốc chính sách `100%/50%/0%` từ `business_configs`, Quản lý hủy ngoại lệ có thể tùy chỉnh `0–100%` hoàn cọc và hủy cả đơn `confirmed` đã qua giờ hẹn khi có sự cố; tự tạo `DepositTransaction(txn_type="refund", status="need_refund")` nếu `refund_amount > 0`, bỏ qua nhắc lịch đang chờ, ghi `ReservationAuditLog` (`reservation_cancelled` / `reservation_cancelled_exception`) và gửi Email `reservation_cancelled` (+ `refund_notice`) ngoài khóa DB.
+    - Mở 3 endpoint mới tại [reservations_router.py](../backend/app/api/v1/reservations_router.py): `GET /api/v1/reservations/ops/{reservation_id}/reassign-options`, `POST /api/v1/reservations/ops/{reservation_id}/reassign`, `POST /api/v1/reservations/ops/{reservation_id}/cancel`.
+  - **Front-end (bám sát Figma `06_quan_ly_dat_cho.png`):**
+    - Mở rộng [reservations.ts](../frontend/src/types/reservations.ts) & [reservationsApi.ts](../frontend/src/services/reservationsApi.ts) với `fetchOpsReassignOptions`, `reassignOpsReservation`, `cancelOpsReservation`.
+    - Nâng cấp [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx): bổ sung nút **`Đổi bàn / giờ`** và **`Hủy đơn`** trên panel chi tiết cho các đơn chưa ở trạng thái cuối; dựng modal **Đổi bàn / giờ** (tải bàn khả dụng realtime dùng `keepPreviousData`, vô hiệu hóa bàn bận/thiếu chỗ kèm lý do, khóa chọn ngày/giờ khi `checked_in`); dựng modal **Hủy đơn** (bắt buộc nhập lý do tối thiểu 3 ký tự, chỉ hiển thị tùy chọn **"Hủy ngoại lệ đơn đã cọc (Quyền Quản lý)"** & tỷ lệ hoàn `0–100%` kèm số tiền dự kiến khi `user.role === 'manager'`); Việt hóa nhãn hiển thị giá trị cũ/mới trong tab Nhật ký và đồng bộ lại `ops-reservations`, `ops-overdue-checkins`, `ops-table-status-map`.
+  - **Kiểm thử & Tài liệu:** Tạo [test_ops_reassign_and_cancel.py](../backend/tests/core/test_ops_reassign_and_cancel.py) (`6` bộ test toàn diện phủ đổi bàn/giờ, dời giờ cùng bàn không tự xung đột, chặn trùng `409` + gợi ý, sức chứa/ngưng dùng/`checked_in`, hủy 3 mốc chính sách, chặn Nhân viên hủy ngoại lệ `403` + `rbac_access_denied`, Quản lý hủy ngoại lệ kèm lý do, trạng thái cuối, RBAC & OpenAPI); mở rộng [OperationsReservationsPage.test.tsx](../frontend/src/test/OperationsReservationsPage.test.tsx) (`8` bộ test); tick `[x]` `US-33` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Khi Nhân viên đổi giờ (`reassign`), không áp dụng ràng buộc `min_advance_hours = 2h` của khách tự đặt online mà chỉ chặn khung giờ đã kết thúc trong quá khứ (`slot_end <= now_vn`) và ngoài giờ phục vụ/`max_advance_days`, giúp lễ tân linh hoạt hỗ trợ khách đến sớm/trễ trong ngày.
+  - Bắt buộc nhập `reason` (`>= 3` ký tự) cho mọi thao tác hủy đơn từ màn hình vận hành (cả hủy chuẩn của Nhân viên lẫn hủy ngoại lệ của Quản lý) để bảo đảm đầy đủ dấu vết kiểm toán.
+- **Vấn đề / Blocker:** Không có blocker. Lưu ý nhánh `MC-43` đang tách nối tiếp trên commit `MC-42` (`807cf70`).
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core/test_ops_reassign_and_cancel.py tests/core/test_ops_status_transitions.py tests/core/test_ops_reservations.py tests/core/test_email_notifications.py -v`: **`20/20` passed** (kết hợp lượt chạy toàn bộ `tests/core` trước đó: **`95 passed, 1 skipped`**; `1` test PG16 bỏ qua trên SQLite). *(Không chạm phân vùng AI.)*
+  - Front-end `npm.cmd run test` (`vitest run`): **`16/16` file, `62/62` passed** (gồm `8/8` test `OperationsReservationsPage.test.tsx`).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi, `4.49s`)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-43-us-33-dổi-ban-giờ-hủy-bởi-nhan-vien-nhật-ky` và mở PR `[MC-43] [US-33] Đổi bàn/giờ, hủy bởi nhân viên, ngoại lệ quản lý & nhật ký (FR-08)` vào `develop` (sau khi PR `MC-42` được duyệt & merge).
+  2. Chuyển sang các User Story Sprint 6 (`US-36`, `US-37`, `US-38`).
 
 ### [2026-12-27 10:21 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-42-us-32-check-in-hoan-thanh-danh-dấu-khong-dến` | Jira: `MC-42`
 - **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-32]` Check-in, hoàn thành, đánh dấu không đến** (`FR-08`, `WBS 1.11.3.2`, Sprint 5, `5 SP`: Check-in chuyển `Đã đến`, hoàn thành chuyển `Hoàn thành`; nhắc khi quá giờ hẹn `15 phút` chưa check-in; đánh dấu `Không đến`; chặn thao tác trên đơn ở trạng thái cuối).

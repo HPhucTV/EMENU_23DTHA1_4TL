@@ -607,4 +607,274 @@ describe('US-31 & US-32 OperationsReservationsPage (FR-08)', () => {
     expect(screen.queryByTestId('ops-checkin-btn')).not.toBeInTheDocument();
     expect(screen.queryByTestId('ops-noshow-btn')).not.toBeInTheDocument();
   });
+
+  it('opens Reassign modal, disables conflicting tables, submits table/time change and shows feedback (US-33)', async () => {
+    vi.spyOn(reservationsApi, 'fetchOpsReassignOptions').mockResolvedValue({
+      checked_at: '2026-12-23T18:50:00+07:00',
+      reservation_id: 18,
+      reservation_code: 'VP-261223-018',
+      reservation_status: 'confirmed',
+      guest_count: 4,
+      current_table_id: 4,
+      current_table_code: 'SV-04',
+      current_area_name: 'Sân vườn',
+      current_booking_date: '2026-12-23',
+      current_start_time: '19:00',
+      current_end_time: '20:30',
+      can_change_time: true,
+      target_date: '2026-12-23',
+      target_time: '19:30',
+      target_end_time: '21:00',
+      available_time_slots: ['19:00', '19:30', '20:00'],
+      tables: [
+        {
+          table_id: 4,
+          code: 'SV-04',
+          area_id: 1,
+          area_name: 'Sân vườn',
+          capacity: 4,
+          can_combine: true,
+          is_current_table: true,
+          capacity_ok: true,
+          is_available: true,
+          conflict_reason: null,
+        },
+        {
+          table_id: 5,
+          code: 'SV-05',
+          area_id: 1,
+          area_name: 'Sân vườn',
+          capacity: 4,
+          can_combine: false,
+          is_current_table: false,
+          capacity_ok: true,
+          is_available: false,
+          conflict_reason: 'Trùng đơn VP-261223-099 (19:00–20:30).',
+        },
+        {
+          table_id: 9,
+          code: 'VIP-01',
+          area_id: 2,
+          area_name: 'Phòng riêng VIP',
+          capacity: 8,
+          can_combine: false,
+          is_current_table: false,
+          capacity_ok: true,
+          is_available: true,
+          conflict_reason: null,
+        },
+      ],
+    });
+
+    const reassignedDetail: OpsReservationFullDetailResponse = {
+      ...MOCK_OPS_DETAIL,
+      reservation: {
+        ...MOCK_OPS_DETAIL.reservation,
+        table_id: 9,
+        table_code: 'VIP-01',
+        area_id: 2,
+        area_name: 'Phòng riêng VIP',
+        start_time: '19:30',
+        end_time: '21:00',
+      },
+      table: {
+        ...MOCK_OPS_DETAIL.table,
+        table_id: 9,
+        table_code: 'VIP-01',
+        table_capacity: 8,
+        area_id: 2,
+        area_name: 'Phòng riêng VIP',
+      },
+    };
+    const reassignSpy = vi
+      .spyOn(reservationsApi, 'reassignOpsReservation')
+      .mockResolvedValue({
+        message:
+          'Đã cập nhật đơn VP-261223-018 (bàn SV-04 → VIP-01, giờ 23/12/2026 19:00–20:30 → 23/12/2026 19:30–21:00). Đã gửi email thông báo thay đổi cho khách hàng.',
+        old_table_code: 'SV-04',
+        new_table_code: 'VIP-01',
+        old_area_name: 'Sân vườn',
+        new_area_name: 'Phòng riêng VIP',
+        old_booking_date: '2026-12-23',
+        new_booking_date: '2026-12-23',
+        old_start_time: '19:00',
+        new_start_time: '19:30',
+        old_end_time: '20:30',
+        new_end_time: '21:00',
+        customer_notified: true,
+        detail: reassignedDetail,
+      });
+
+    renderOpsPage('staff');
+
+    fireEvent.click(await screen.findByTestId('ops-reassign-btn'));
+    expect(await screen.findByTestId('ops-reassign-modal')).toBeInTheDocument();
+
+    // Bàn trùng SV-05 bị vô hiệu hóa
+    const busyOption = (await screen.findByRole('option', {
+      name: /SV-05.*Trùng đơn VP-261223-099/i,
+    })) as HTMLOptionElement;
+    expect(busyOption.disabled).toBe(true);
+
+    // Chọn giờ 19:30 và bàn VIP-01, nhập lý do và gửi
+    fireEvent.change(screen.getByLabelText(/Khung giờ mới/i), {
+      target: { value: '19:30' },
+    });
+    fireEvent.change(await screen.findByLabelText(/Chọn bàn mới/i), {
+      target: { value: '9' },
+    });
+    fireEvent.change(screen.getByLabelText(/Lý do đổi bàn/i), {
+      target: { value: 'Khách yêu cầu phòng riêng' },
+    });
+    fireEvent.click(screen.getByTestId('ops-reassign-submit-btn'));
+
+    await waitFor(() => {
+      expect(reassignSpy).toHaveBeenCalledWith(18, {
+        table_id: 9,
+        date: '2026-12-23',
+        time: '19:30',
+        reason: 'Khách yêu cầu phòng riêng',
+      });
+    });
+
+    expect(await screen.findByTestId('ops-action-feedback')).toHaveTextContent(
+      /SV-04 → VIP-01/i,
+    );
+    expect(screen.getByText('VIP-01 · Phòng riêng VIP')).toBeInTheDocument();
+  });
+
+  it('allows staff policy cancel with mandatory reason while hiding Manager exception toggle (US-33)', async () => {
+    const cancelledDetail: OpsReservationFullDetailResponse = {
+      ...MOCK_OPS_DETAIL,
+      reservation: {
+        ...MOCK_OPS_DETAIL.reservation,
+        status: 'cancelled',
+        status_label: 'Đã hủy',
+        cancel_reason: 'Khách báo hủy qua điện thoại',
+        is_terminal: true,
+        can_check_in: false,
+        can_complete: false,
+        can_mark_no_show: false,
+        can_reassign: false,
+        can_cancel_by_ops: false,
+      },
+    };
+    const cancelSpy = vi
+      .spyOn(reservationsApi, 'cancelOpsReservation')
+      .mockResolvedValue({
+        message: 'Đã hủy đơn VP-261223-018 và giải phóng bàn SV-04.',
+        previous_status: 'confirmed',
+        new_status: 'cancelled',
+        is_exception: false,
+        table_released: true,
+        policy_refund_percent: 50,
+        applied_refund_percent: 50,
+        refund_amount: 82_500,
+        refund_amount_formatted: '82.500 VNĐ',
+        retained_amount: 82_500,
+        retained_amount_formatted: '82.500 VNĐ',
+        refund_request: null,
+        customer_notified: true,
+        detail: cancelledDetail,
+      });
+
+    renderOpsPage('staff');
+
+    fireEvent.click(await screen.findByTestId('ops-cancel-btn'));
+    expect(await screen.findByTestId('ops-cancel-modal')).toBeInTheDocument();
+
+    // Nhân viên không thấy tùy chọn hủy ngoại lệ của Quản lý
+    expect(
+      screen.queryByTestId('ops-exception-cancel-section'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByTestId('ops-staff-policy-notice')).toBeInTheDocument();
+
+    // Bắt buộc nhập lý do tối thiểu 3 ký tự
+    fireEvent.click(screen.getByTestId('ops-cancel-submit-btn'));
+    expect(await screen.findByTestId('ops-cancel-error')).toHaveTextContent(
+      /tối thiểu 3 ký tự/i,
+    );
+    expect(cancelSpy).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByTestId('ops-cancel-reason-input'), {
+      target: { value: 'Khách báo hủy qua điện thoại' },
+    });
+    fireEvent.click(screen.getByTestId('ops-cancel-submit-btn'));
+
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledWith(18, {
+        reason: 'Khách báo hủy qua điện thoại',
+        is_exception: false,
+        override_refund_percent: undefined,
+      });
+    });
+
+    expect(
+      await screen.findByTestId('terminal-status-lock-notice'),
+    ).toHaveTextContent(/Đã hủy/i);
+    expect(screen.queryByTestId('ops-reassign-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('ops-cancel-btn')).not.toBeInTheDocument();
+  });
+
+  it('shows Manager exception cancel controls with custom refund percent and submits with reason (US-33)', async () => {
+    const cancelledDetail: OpsReservationFullDetailResponse = {
+      ...MOCK_OPS_DETAIL,
+      reservation: {
+        ...MOCK_OPS_DETAIL.reservation,
+        status: 'cancelled',
+        status_label: 'Đã hủy',
+        cancel_reason: 'Sự cố điện đột xuất tại nhà hàng',
+        is_terminal: true,
+        can_reassign: false,
+        can_cancel_by_ops: false,
+      },
+    };
+    const cancelSpy = vi
+      .spyOn(reservationsApi, 'cancelOpsReservation')
+      .mockResolvedValue({
+        message:
+          'Quản lý đã hủy ngoại lệ đơn VP-261223-018 và giải phóng bàn SV-04. Mức hoàn cọc áp dụng: 100% (165.000 VNĐ).',
+        previous_status: 'confirmed',
+        new_status: 'cancelled',
+        is_exception: true,
+        table_released: true,
+        policy_refund_percent: 0,
+        applied_refund_percent: 100,
+        refund_amount: 165_000,
+        refund_amount_formatted: '165.000 VNĐ',
+        retained_amount: 0,
+        retained_amount_formatted: '0 VNĐ',
+        refund_request: null,
+        customer_notified: true,
+        detail: cancelledDetail,
+      });
+
+    renderOpsPage('manager');
+
+    fireEvent.click(await screen.findByTestId('ops-cancel-btn'));
+    expect(
+      await screen.findByTestId('ops-exception-cancel-section'),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('ops-exception-checkbox'));
+    fireEvent.change(screen.getByTestId('ops-override-refund-input'), {
+      target: { value: '100' },
+    });
+    fireEvent.change(screen.getByTestId('ops-cancel-reason-input'), {
+      target: { value: 'Sự cố điện đột xuất tại nhà hàng' },
+    });
+    fireEvent.click(screen.getByTestId('ops-cancel-submit-btn'));
+
+    await waitFor(() => {
+      expect(cancelSpy).toHaveBeenCalledWith(18, {
+        reason: 'Sự cố điện đột xuất tại nhà hàng',
+        is_exception: true,
+        override_refund_percent: 100,
+      });
+    });
+
+    expect(await screen.findByTestId('ops-action-feedback')).toHaveTextContent(
+      /hủy ngoại lệ/i,
+    );
+  });
 });

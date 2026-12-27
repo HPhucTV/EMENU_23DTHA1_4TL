@@ -5,7 +5,12 @@ import type {
   AvailableTableItem,
 } from '../types/availability';
 import type {
+  OpsCancelReservationPayload,
+  OpsCancelReservationResponse,
   OpsOverdueCheckinListResponse,
+  OpsReassignOptionsResponse,
+  OpsReassignReservationPayload,
+  OpsReassignReservationResponse,
   OpsReservationActionResponse,
   OpsReservationFilterParams,
   OpsReservationFullDetailResponse,
@@ -222,6 +227,43 @@ export async function markOpsReservationNoShow(
 ): Promise<OpsReservationActionResponse> {
   const response = await httpClient.post<OpsReservationActionResponse>(
     `/api/v1/reservations/ops/${reservationId}/no-show`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function fetchOpsReassignOptions(
+  reservationId: number,
+  params: { date?: string; time?: string } = {},
+): Promise<OpsReassignOptionsResponse> {
+  const queryParams: Record<string, string> = {};
+  if (params.date) queryParams.date = params.date;
+  if (params.time) queryParams.time = params.time;
+
+  const response = await httpClient.get<OpsReassignOptionsResponse>(
+    `/api/v1/reservations/ops/${reservationId}/reassign-options`,
+    { params: queryParams },
+  );
+  return response.data;
+}
+
+export async function reassignOpsReservation(
+  reservationId: number,
+  payload: OpsReassignReservationPayload,
+): Promise<OpsReassignReservationResponse> {
+  const response = await httpClient.post<OpsReassignReservationResponse>(
+    `/api/v1/reservations/ops/${reservationId}/reassign`,
+    payload,
+  );
+  return response.data;
+}
+
+export async function cancelOpsReservation(
+  reservationId: number,
+  payload: OpsCancelReservationPayload,
+): Promise<OpsCancelReservationResponse> {
+  const response = await httpClient.post<OpsCancelReservationResponse>(
+    `/api/v1/reservations/ops/${reservationId}/cancel`,
     payload,
   );
   return response.data;

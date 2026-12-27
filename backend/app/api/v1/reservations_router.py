@@ -10,7 +10,12 @@ from app.core.database import get_db
 from app.core.deps import get_current_user, require_manager, require_staff_or_manager
 from app.models.core_models import User
 from app.schemas.ops_reservation_schemas import (
+    OpsCancelReservationRequest,
+    OpsCancelReservationResponse,
     OpsOverdueCheckinListResponse,
+    OpsReassignOptionsResponse,
+    OpsReassignReservationRequest,
+    OpsReassignReservationResponse,
     OpsReservationActionResponse,
     OpsReservationFullDetailResponse,
     OpsReservationListResponse,
@@ -35,12 +40,15 @@ from app.schemas.reservation_schemas import (
     ReservationStatus,
 )
 from app.services.ops_reservation_service import (
+    cancel_ops_reservation,
     check_in_ops_reservation,
     complete_ops_reservation,
+    get_ops_reassign_options,
     get_ops_reservation_detail,
     list_ops_overdue_checkins,
     list_ops_reservations,
     mark_ops_reservation_no_show,
+    reassign_ops_reservation,
 )
 from app.services.reservation_service import (
     ReservationServiceError,
@@ -394,6 +402,115 @@ def mark_ops_reservation_no_show_endpoint(
 ) -> OpsReservationActionResponse | JSONResponse:
     try:
         return mark_ops_reservation_no_show(
+            db,
+            actor=actor,
+            reservation_id=reservation_id,
+            payload=payload,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.get(
+    "/ops/{reservation_id}/reassign-options",
+    response_model=OpsReassignOptionsResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Chưa đăng nhập"},
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép xem lựa chọn đổi bàn / khung giờ",
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "Không tìm thấy đơn đặt chỗ"},
+        status.HTTP_409_CONFLICT: {"description": "Đơn đang ở trạng thái cuối"},
+    },
+    summary="Lấy danh sách khung giờ hợp lệ và bàn khả dụng để đổi bàn / giờ cho đơn (Nhân viên / Quản lý — US-33)",
+)
+def get_ops_reassign_options_endpoint(
+    reservation_id: int,
+    target_date: date | None = Query(
+        default=None,
+        alias="date",
+        description="Ngày muốn đổi sang YYYY-MM-DD (GMT+7). Bỏ trống lấy ngày hiện tại của đơn.",
+    ),
+    target_time: str | None = Query(
+        default=None,
+        alias="time",
+        description="Giờ muốn đổi sang HH:MM. Bỏ trống lấy giờ hiện tại của đơn.",
+    ),
+    _actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsReassignOptionsResponse | JSONResponse:
+    try:
+        return get_ops_reassign_options(
+            db,
+            reservation_id=reservation_id,
+            target_date=target_date,
+            target_time=target_time,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/ops/{reservation_id}/reassign",
+    response_model=OpsReassignReservationResponse,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {
+            "description": "Khung giờ, sức chứa bàn không hợp lệ hoặc không có thay đổi",
+        },
+        status.HTTP_401_UNAUTHORIZED: {"description": "Chưa đăng nhập"},
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép đổi bàn / giờ",
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "Không tìm thấy đơn đặt chỗ hoặc bàn"},
+        status.HTTP_409_CONFLICT: {
+            "description": "Trùng bàn / khung giờ, bàn ngưng hoạt động hoặc đơn ở trạng thái cuối",
+        },
+    },
+    summary="Đổi bàn và/hoặc khung giờ cho đơn đặt chỗ, chặn trùng, ghi nhật ký & gửi email thông báo khách (US-33)",
+)
+def reassign_ops_reservation_endpoint(
+    reservation_id: int,
+    payload: OpsReassignReservationRequest,
+    actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsReassignReservationResponse | JSONResponse:
+    try:
+        return reassign_ops_reservation(
+            db,
+            actor=actor,
+            reservation_id=reservation_id,
+            payload=payload,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/ops/{reservation_id}/cancel",
+    response_model=OpsCancelReservationResponse,
+    responses={
+        status.HTTP_400_BAD_REQUEST: {
+            "description": "Thiếu lý do hủy đơn (tối thiểu 3 ký tự)",
+        },
+        status.HTTP_401_UNAUTHORIZED: {"description": "Chưa đăng nhập"},
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên/Quản lý được hủy; hủy ngoại lệ đơn đã cọc chỉ Quản lý",
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "Không tìm thấy đơn đặt chỗ"},
+        status.HTTP_409_CONFLICT: {
+            "description": "Đơn đang ở trạng thái cuối, đã check-in hoặc đã qua giờ hẹn",
+        },
+    },
+    summary="Hủy đơn bởi Nhân viên (theo chính sách) hoặc hủy ngoại lệ bởi Quản lý kèm lý do & nhật ký (US-33)",
+)
+def cancel_ops_reservation_endpoint(
+    reservation_id: int,
+    payload: OpsCancelReservationRequest,
+    actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsCancelReservationResponse | JSONResponse:
+    try:
+        return cancel_ops_reservation(
             db,
             actor=actor,
             reservation_id=reservation_id,

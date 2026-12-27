@@ -1,15 +1,16 @@
-"""Pydantic schemas cho phân hệ Vận hành quản lý đơn đặt chỗ (FR-08 — US-31, US-32)."""
+"""Pydantic schemas cho phân hệ Vận hành quản lý đơn đặt chỗ (FR-08 — US-31, US-32, US-33)."""
 
 from __future__ import annotations
 
 from datetime import date, datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.notification_schemas import NotificationLogItem
 from app.schemas.payment_schemas import DepositTransactionDetail
 from app.schemas.reservation_schemas import (
+    RefundRequestBrief,
     ReservationDetail,
     ReservationItemDetail,
     ReservationStatus,
@@ -45,6 +46,7 @@ AUDIT_ACTION_LABELS: dict[str, str] = {
     "deposit_payment_failed": "Thanh toán cọc thất bại / hủy",
     "deposit_payment_need_refund": "Cần hoàn cọc (bàn không còn trống)",
     "reservation_cancelled": "Hủy đơn đặt chỗ",
+    "reservation_cancelled_exception": "Hủy ngoại lệ đơn đã cọc (Quản lý)",
     "refund_request_created": "Tạo yêu cầu hoàn cọc",
     "notification_email_sent": "Đã gửi email thông báo",
     "notification_email_failed": "Gửi email thông báo thất bại",
@@ -86,6 +88,8 @@ class OpsReservationListItem(ReservationDetail):
     can_check_in: bool = False
     can_complete: bool = False
     can_mark_no_show: bool = False
+    can_reassign: bool = False
+    can_cancel_by_ops: bool = False
 
 
 class OpsReservationListResponse(BaseModel):
@@ -231,3 +235,154 @@ class OpsOverdueCheckinListResponse(BaseModel):
     noshow_grace_minutes: int = 15
     total: int = 0
     items: list[OpsReservationListItem] = Field(default_factory=list)
+
+
+# =========================================================================
+# Đổi bàn / giờ, hủy bởi Nhân viên / ngoại lệ Quản lý & nhật ký (FR-08 — US-33)
+# =========================================================================
+
+
+class OpsReassignTableOption(BaseModel):
+    """Thông tin khả dụng của một bàn cho khung giờ mục tiêu khi Nhân viên đổi bàn/giờ."""
+
+    table_id: int
+    code: str
+    area_id: int
+    area_name: str
+    capacity: int
+    can_combine: bool = False
+    is_current_table: bool = False
+    capacity_ok: bool = True
+    is_available: bool = True
+    conflict_reason: str | None = None
+
+
+class OpsReassignOptionsResponse(BaseModel):
+    """Danh sách khung giờ hợp lệ và tình trạng khả dụng từng bàn để đổi bàn/giờ cho đơn."""
+
+    checked_at: datetime
+    reservation_id: int
+    reservation_code: str
+    reservation_status: ReservationStatus
+    guest_count: int
+    current_table_id: int
+    current_table_code: str
+    current_area_name: str
+    current_booking_date: date
+    current_start_time: str
+    current_end_time: str
+    can_change_time: bool = True
+    target_date: date
+    target_time: str
+    target_end_time: str
+    available_time_slots: list[str] = Field(default_factory=list)
+    tables: list[OpsReassignTableOption] = Field(default_factory=list)
+
+
+class OpsReassignReservationRequest(BaseModel):
+    """Yêu cầu đổi bàn và/hoặc đổi ngày giờ của Nhân viên hoặc Quản lý (US-33)."""
+
+    model_config = ConfigDict(populate_by_name=True)
+
+    table_id: int | None = Field(
+        default=None,
+        ge=1,
+        description="Mã bàn mới (bỏ trống để giữ nguyên bàn hiện tại và chỉ đổi giờ).",
+    )
+    booking_date: date | None = Field(
+        default=None,
+        alias="date",
+        description="Ngày dùng bữa mới YYYY-MM-DD (GMT+7). Bỏ trống để giữ nguyên ngày hiện tại.",
+    )
+    time: str | None = Field(
+        default=None,
+        min_length=4,
+        max_length=5,
+        description="Giờ bắt đầu mới HH:MM theo bước 30 phút (bỏ trống để giữ nguyên giờ hiện tại).",
+    )
+    reason: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Lý do đổi bàn / khung giờ (hiển thị trong nhật ký & email gửi khách).",
+    )
+
+    @field_validator("time")
+    @classmethod
+    def clean_time(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.strip().split())
+        return cleaned or None
+
+
+class OpsReassignReservationResponse(BaseModel):
+    """Phản hồi sau khi Nhân viên/Quản lý đổi bàn hoặc khung giờ thành công."""
+
+    message: str
+    old_table_code: str
+    new_table_code: str
+    old_area_name: str
+    new_area_name: str
+    old_booking_date: date
+    new_booking_date: date
+    old_start_time: str
+    new_start_time: str
+    old_end_time: str
+    new_end_time: str
+    customer_notified: bool = False
+    detail: OpsReservationFullDetailResponse
+
+
+class OpsCancelReservationRequest(BaseModel):
+    """Yêu cầu hủy đơn bởi Nhân viên (theo chính sách) hoặc hủy ngoại lệ bởi Quản lý (US-33)."""
+
+    reason: str | None = Field(
+        default=None,
+        max_length=500,
+        description="Lý do hủy đơn (bắt buộc nhập tối thiểu 3 ký tự để lưu nhật ký).",
+    )
+    is_exception: bool = Field(
+        default=False,
+        description="Bật hủy ngoại lệ đơn đã cọc (chỉ Quản lý được phép, bắt buộc kèm lý do).",
+    )
+    override_refund_percent: int | None = Field(
+        default=None,
+        ge=0,
+        le=100,
+        description="Tỷ lệ hoàn cọc ngoại lệ 0–100% (chỉ Quản lý được phép áp dụng).",
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def clean_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.strip().split())
+        return cleaned or None
+
+
+class OpsCancelReservationResponse(BaseModel):
+    """Phản hồi sau khi Nhân viên/Quản lý hủy đơn đặt chỗ và ghi nhật ký."""
+
+    message: str
+    previous_status: ReservationStatus
+    new_status: ReservationStatus
+    is_exception: bool = False
+    table_released: bool = True
+    policy_refund_percent: int = 0
+    applied_refund_percent: int = 0
+    refund_amount: int = 0
+    refund_amount_formatted: str = "0 VNĐ"
+    retained_amount: int = 0
+    retained_amount_formatted: str = "0 VNĐ"
+    refund_request: RefundRequestBrief | None = None
+    customer_notified: bool = False
+    detail: OpsReservationFullDetailResponse
