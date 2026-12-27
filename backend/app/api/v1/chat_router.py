@@ -802,11 +802,12 @@ async def send_chat_message(
     )
     latency_ms = int(round(safe_res.latency_ms))
 
-    # 5. Hậu kiểm đầu ra LLM (chống cam kết y tế, bịa xác nhận đặt bàn, CJK, PII sót)
+    # 5. Hậu kiểm đầu ra LLM (chống cam kết y tế, bịa xác nhận đặt bàn, mã món, sai giá/ngân sách, CJK, PII sót)
     output_check = guardrails.enforce_output(
         raw_reply_text,
         input_decision=guardrail_decision,
         pii_masker=pii_masker,
+        rag_context=None if is_fallback else rag_context,
     )
     reply_text = output_check.reply
     any_pii_masked = pii_result.has_pii or extra_pii_found or output_check.pii_masked

@@ -248,6 +248,9 @@ _GROUP_TOTAL_BUDGET_PHRASES: tuple[str, ...] = (
     "combo",
     "ca nhom",
     "ca ban",
+    "mam com",
+    "bua com",
+    "set",
 )
 
 _DRINK_QUERY_KEYWORDS: tuple[str, ...] = (
@@ -413,7 +416,7 @@ def extract_budget_vnd(query: str) -> tuple[int | None, int | None]:
     """Trích xuất khoảng ngân sách VNĐ từ câu tiếng Việt tự nhiên."""
     norm = normalize_vi_text(query)
     unit_regex = r"(k|nghin|ngan|tr|trieu|d|dong|vnd)?"
-    num_regex = r"(\d+(?:[.,]\d+)?)"
+    num_regex = r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)"
 
     range_match = re.search(
         rf"(?:tu|khoang)\s*{num_regex}\s*{unit_regex}\s*(?:den|toi|-)\s*{num_regex}\s*{unit_regex}",

@@ -15,13 +15,15 @@ from __future__ import annotations
 from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from itertools import combinations
 import re
 from threading import Lock
 from time import monotonic
 from typing import Literal
 
 from app.ai.pii_masker import DEFAULT_RESTAURANT_HOTLINES, PIIMasker
-from app.ai.rag_retriever import normalize_vi_text
+from app.ai.prompts import build_verified_menu_reply
+from app.ai.rag_retriever import RagContext, normalize_vi_text
 
 GuardrailAction = Literal["allow", "warn", "block"]
 GuardrailCategory = Literal[
@@ -326,6 +328,142 @@ _FORBIDDEN_OUTPUT_MEDICAL_PHRASES: tuple[str, ...] = (
 )
 
 _CJK_CHARS_RE = re.compile(r"[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]")
+_DISH_CODE_RE = re.compile(
+    r"(?:\[\s*VP-[A-Z]{2,5}\d{1,4}\s*\]|\(\s*VP-[A-Z]{2,5}\d{1,4}\s*\)|\bVP-[A-Z]{2,5}\d{1,4}\b)\s*(?:[-:–]\s*)?",
+    re.IGNORECASE,
+)
+_VND_AMOUNT_TOKEN_RE = re.compile(
+    r"(?<![0-9.])(?P<tr_num>\d+(?:[.,]\d+)?)\s*(?:triệu|trieu|tr)(?![a-zA-ZÀ-ỹ0-9])"
+    r"|(?<![0-9.])(?P<k_num>\d{1,4})\s*(?:k|nghìn|nghin|ngàn|ngan)(?![a-zA-ZÀ-ỹ0-9])"
+    r"|(?<![0-9])(?P<vnd_num>\d{1,3}(?:[.,]\d{3})+|\d{4,7})\s*(?:đồng|dong|vnđ|vnd|₫|đ)(?![a-zA-ZÀ-ỹ0-9])",
+    re.IGNORECASE,
+)
+
+
+def _strip_dish_codes(text: str) -> tuple[str, bool]:
+    """Loại bỏ mã món ăn nội bộ (VD: `[VP-MC03]`, `VP-TM04`) khỏi câu trả lời tự nhiên."""
+    lines: list[str] = []
+    for raw_line in text.splitlines():
+        cleaned = _DISH_CODE_RE.sub("", raw_line)
+        cleaned = re.sub(r"[ \t]{2,}", " ", cleaned)
+        cleaned = re.sub(r"\s+([,.;:!?\)\]])", r"\1", cleaned)
+        cleaned = re.sub(r"([\(\[])\s+", r"\1", cleaned)
+        cleaned = cleaned.rstrip()
+        # Tránh để thừa 1 khoảng trắng ngay sau dấu đầu dòng (`*  Gà ta` -> `* Gà ta`)
+        cleaned = re.sub(r"^(\s*[-*•]\s+)", lambda m: m.group(1).rstrip(" ") + " ", cleaned)
+        lines.append(cleaned)
+    result = "\n".join(lines)
+    return (result, result != text)
+
+
+def _iter_vnd_amount_matches(text: str) -> list[tuple[int, int, int]]:
+    """Trả về danh sách `(start, end, amount_vnd)` cho các số tiền có đơn vị rõ ràng."""
+    matches: list[tuple[int, int, int]] = []
+    for m in _VND_AMOUNT_TOKEN_RE.finditer(text):
+        tr_num = m.group("tr_num")
+        k_num = m.group("k_num")
+        vnd_num = m.group("vnd_num")
+        if tr_num is not None:
+            amount = int(round(float(tr_num.replace(",", ".")) * 1_000_000))
+        elif k_num is not None:
+            amount = int(k_num) * 1_000
+        elif vnd_num is not None:
+            amount = int(re.sub(r"[.,]", "", vnd_num))
+        else:
+            continue
+        matches.append((m.start(), m.end(), amount))
+    return matches
+
+
+def _extract_vnd_amounts(text: str) -> list[int]:
+    return [amount for _, _, amount in _iter_vnd_amount_matches(text)]
+
+
+def _validate_menu_prices_and_budget(reply: str, rag_context: RagContext) -> list[str]:
+    """Đối chiếu giá VNĐ & ngân sách trong phản hồi LLM với `rag_context.dishes` thực tế."""
+    violations: list[str] = []
+    prices = [dish.price for dish in rag_context.dishes]
+    allowed_amounts: set[int] = set(prices)
+
+    # Cho phép tổng tạm tính hợp lệ của bất kỳ tập con nào từ các món RAG (tối đa 8 món đầu)
+    subset_pool = prices[:8]
+    for size in range(1, len(subset_pool) + 1):
+        for combo in combinations(subset_pool, size):
+            allowed_amounts.add(sum(combo))
+
+    for bound in (
+        rag_context.budget_min_vnd,
+        rag_context.budget_max_vnd,
+        rag_context.group_total_budget_vnd,
+        rag_context.suggested_total_vnd,
+    ):
+        if bound is not None:
+            allowed_amounts.add(bound)
+
+    if (
+        rag_context.group_total_budget_vnd is not None
+        and rag_context.suggested_total_vnd is not None
+        and rag_context.group_total_budget_vnd > rag_context.suggested_total_vnd
+    ):
+        allowed_amounts.add(
+            rag_context.group_total_budget_vnd - rag_context.suggested_total_vnd
+        )
+
+    for item_text in rag_context.unavailable_mentioned_dishes:
+        allowed_amounts.update(_extract_vnd_amounts(item_text))
+
+    if rag_context.live_policy is not None and (
+        rag_context.policy_topics or _contains_phrase(normalize_vi_text(reply), "coc")
+    ):
+        allowed_amounts.add(rag_context.live_policy.deposit_min_per_guest_vnd)
+
+    amounts = [a for a in _extract_vnd_amounts(reply) if a >= 10_000]
+
+    # 1. Vượt ngân sách nhóm mà khách yêu cầu
+    if rag_context.group_total_budget_vnd is not None and any(
+        a > rag_context.group_total_budget_vnd for a in amounts
+    ):
+        violations.append("budget_exceeded")
+
+    # 2. Giá bịa / kê khống / cộng sai không khớp thực đơn
+    if any(a not in allowed_amounts for a in amounts):
+        violations.append("price_hallucination")
+
+    # 3. Kiểm tra từng dòng ghép đúng tên món với giá gốc trong DB
+    if "price_hallucination" not in violations:
+        for raw_line in reply.splitlines():
+            line_amounts = [
+                item for item in _iter_vnd_amount_matches(raw_line) if item[2] >= 10_000
+            ]
+            if not line_amounts:
+                continue
+            dish_spans: list[tuple[int, int, int]] = []
+            for dish in rag_context.dishes:
+                match = re.search(re.escape(dish.name), raw_line, flags=re.IGNORECASE)
+                if match:
+                    dish_spans.append((match.start(), match.end(), dish.price))
+            if not dish_spans:
+                continue
+            dish_spans.sort(key=lambda item: item[0])
+            for idx, (_d_start, d_end, d_price) in enumerate(dish_spans):
+                next_dish_start = (
+                    dish_spans[idx + 1][0] if idx + 1 < len(dish_spans) else len(raw_line)
+                )
+                for a_start, _a_end, a_val in line_amounts:
+                    if d_end <= a_start < next_dish_start:
+                        prefix_norm = normalize_vi_text(
+                            raw_line[max(d_end, a_start - 25) : a_start]
+                        )
+                        if any(
+                            kw in prefix_norm
+                            for kw in ("tong", "ngan sach", "toi da", "duoi")
+                        ):
+                            break
+                        if a_val != d_price:
+                            violations.append("price_hallucination")
+                        break
+
+    return list(dict.fromkeys(violations))
 
 
 def _contains_phrase(norm_text: str, phrase: str) -> bool:
@@ -581,6 +719,7 @@ class ChatGuardrails:
         input_decision: GuardrailDecision | None = None,
         pii_masker: PIIMasker | None = None,
         preserve_hotlines: Iterable[str] = DEFAULT_RESTAURANT_HOTLINES,
+        rag_context: RagContext | None = None,
     ) -> OutputGuardrailResult:
         """Hậu kiểm câu trả lời từ Ollama trước khi trả về người dùng và lưu DB."""
         sanitized = (reply or "").strip()
@@ -621,6 +760,30 @@ class ChatGuardrails:
             sanitized = MEDICAL_ALLERGY_BLOCK_REPLY
             was_modified = True
             norm = normalize_vi_text(sanitized)
+
+        # 4b. Gỡ bỏ mã món ăn nội bộ (`[VP-MC03]`, `VP-TM04`) khỏi văn bản trả lời
+        sanitized, code_stripped = _strip_dish_codes(sanitized)
+        if code_stripped:
+            violations.append("dish_code_stripped")
+            was_modified = True
+
+        # 4c. Kiểm chứng giá VNĐ & ngân sách so với dữ liệu gốc `rag_context.dishes`
+        if (
+            rag_context is not None
+            and rag_context.dishes
+            and sanitized
+            not in {
+                SAFE_OUTPUT_FALLBACK_REPLY,
+                PROMPT_INJECTION_REPLY,
+                OUT_OF_SCOPE_DISCOUNT_REPLY,
+                MEDICAL_ALLERGY_BLOCK_REPLY,
+            }
+        ):
+            price_violations = _validate_menu_prices_and_budget(sanitized, rag_context)
+            if price_violations:
+                violations.extend(price_violations)
+                sanitized = build_verified_menu_reply(rag_context)
+                was_modified = True
 
         # 5. Quét PII sót lại ở đầu ra (giữ lại hotline chính thức của nhà hàng)
         masker = pii_masker or PIIMasker()
