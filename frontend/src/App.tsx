@@ -12,6 +12,9 @@ import { HomePage } from './pages/HomePage';
 import { LoginPage } from './pages/LoginPage';
 import { MenuManagementPage } from './pages/MenuManagementPage';
 import { MenuPage } from './pages/MenuPage';
+import { MyBookingsPage } from './pages/MyBookingsPage';
+import { OperationsReservationsPage } from './pages/OperationsReservationsPage';
+import { PaymentReturnPage } from './pages/PaymentReturnPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
@@ -48,15 +51,12 @@ export function App() {
                   </RoleProtectedRoute>
                 }
               />
+              <Route path="/payment/vnpay-return" element={<PaymentReturnPage />} />
               <Route
                 path="/my-bookings"
                 element={
                   <RoleProtectedRoute allowedRoles={['customer', 'staff', 'manager']}>
-                    <PlaceholderPage
-                      title="Đặt chỗ của tôi"
-                      storyRef="Sprint 4 • US-26"
-                      description="Quản lý cuộc hẹn sắp tới, xem mức hoàn cọc theo chính sách (100% / 50% / 0%) và hủy đặt chỗ."
-                    />
+                    <MyBookingsPage />
                   </RoleProtectedRoute>
                 }
               />
@@ -88,11 +88,9 @@ export function App() {
               <Route
                 path="reservations"
                 element={
-                  <PlaceholderPage
-                    title="Quản lý đặt chỗ hôm nay"
-                    storyRef="Sprint 5 • US-31..US-33"
-                    description="Điểm điều hướng mặc định của vai trò Nhân viên (staff): xử lý check-in, hoàn thành, đánh dấu không đến và đổi bàn."
-                  />
+                  <RoleProtectedRoute allowedRoles={['staff', 'manager']}>
+                    <OperationsReservationsPage />
+                  </RoleProtectedRoute>
                 }
               />
               <Route

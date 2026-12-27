@@ -1,0 +1,80 @@
+name: Deploy Staging (develop)
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging-develop
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-staging:
+    name: Trigger Staging Auto-Deploy & Smoke Test
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - name: Checkout develop source
+        uses: actions/checkout@v4
+
+      - name: Verify production Frontend build for Staging
+        working-directory: frontend
+        env:
+          TZ: Asia/Ho_Chi_Minh
+          VITE_API_BASE_URL: ${{ vars.STAGING_API_URL }}
+        run: |
+          npm ci
+          npm run build
+
+      - name: Trigger Render Backend Staging Deploy Hook
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "${RENDER_DEPLOY_HOOK_URL}" ]; then
+            echo "RENDER_DEPLOY_HOOK_URL chưa cấu hình — Render Blueprint (render.yaml) tự lắng nghe push nhánh develop."
+            exit 0
+          fi
+          curl -fsSL -X POST "${RENDER_DEPLOY_HOOK_URL}"
+          echo "Đã kích hoạt deploy Back-end Staging trên Render."
+
+      - name: Trigger Vercel Frontend Staging Deploy Hook
+        env:
+          VERCEL_DEPLOY_HOOK_URL: ${{ secrets.VERCEL_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "${VERCEL_DEPLOY_HOOK_URL}" ]; then
+            echo "VERCEL_DEPLOY_HOOK_URL chưa cấu hình — Vercel Git integration tự deploy nhánh develop."
+            exit 0
+          fi
+          curl -fsSL -X POST "${VERCEL_DEPLOY_HOOK_URL}"
+          echo "Đã kích hoạt deploy Front-end Staging trên Vercel."
+
+      - name: Run Staging Smoke Verification (when URLs configured)
+        env:
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+          STAGING_FRONTEND_URL: ${{ vars.STAGING_FRONTEND_URL }}
+        run: |
+          if [ -z "${STAGING_API_URL}" ]; then
+            echo "STAGING_API_URL chưa cấu hình trên GitHub Repository Variables — bỏ qua smoke-test live."
+            exit 0
+          fi
+          python3 -m pip install --quiet httpx
+          python3 -m scripts.verify_staging \
+            --api-url "${STAGING_API_URL}" \
+            --frontend-url "${STAGING_FRONTEND_URL}"
+        working-directory: backend
+
+      - name: Publish Staging Deploy Summary
+        if: always()
+        env:
+          STAGING_API_URL: ${{ vars.STAGING_API_URL }}
+          STAGING_FRONTEND_URL: ${{ vars.STAGING_FRONTEND_URL }}
+        run: |
+          echo "### Staging Deployment Summary (Branch: develop)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Frontend URL: ${STAGING_FRONTEND_URL:-*(chưa gắn biến STAGING_FRONTEND_URL)*}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Backend API URL: ${STAGING_API_URL:-*(chưa gắn biến STAGING_API_URL)*}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Auto-deploy config: \`render.yaml\` + \`frontend/vercel.json\` + \`backend/Dockerfile.prod\`" >> "$GITHUB_STEP_SUMMARY"

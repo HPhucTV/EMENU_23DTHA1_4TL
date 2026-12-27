@@ -1,12 +1,12 @@
 """Nghiệp vụ Quản lý Khu vực và Bàn ăn (FR-04 — US-13)."""
 
-from datetime import datetime
+from datetime import date, datetime, timedelta
 import unicodedata
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, joinedload
 
-from app.core.timezone import VN_TZ, now_gmt7
+from app.core.timezone import VN_TZ, format_vnd, now_gmt7
 from app.models.core_models import (
     Area,
     DiningTable,
@@ -14,6 +14,7 @@ from app.models.core_models import (
     ReservationAuditLog,
     User,
 )
+from app.schemas.reservation_schemas import RESERVATION_STATUS_LABELS
 from app.schemas.table_schemas import (
     AreaActionResponse,
     AreaCreateRequest,
@@ -23,13 +24,26 @@ from app.schemas.table_schemas import (
     AreaLayoutUpdateResponse,
     AreaListResponse,
     AreaUpdateRequest,
+    StatusMapTimeSlotOption,
     TableActionResponse,
     TableBookableCheckResponse,
     TableCreateRequest,
     TableItem,
     TableListResponse,
+    TableOperationalStatus,
+    TableReservationBrief,
     TableStatus,
+    TableStatusCounts,
+    TableStatusItem,
+    TableStatusMapResponse,
     TableUpdateRequest,
+)
+from app.services.availability_service import (
+    AvailabilityError,
+    _as_gmt7,
+    _generate_day_slot_starts,
+    _parse_hhmm,
+    load_booking_rules,
 )
 
 # Các trạng thái đơn còn hiệu lực giữ bàn (chặn xóa / ngưng sử dụng bàn trong tương lai)
@@ -1015,4 +1029,253 @@ def update_area_layout(
         area_name=area.name,
         updated_count=len(payload.positions),
         items=refreshed_layout.items,
+    )
+
+
+# ============================================================
+# Xem trạng thái bàn 5 mức theo ngày & khung giờ — FR-04 (US-23)
+# ============================================================
+
+OPERATIONAL_STATUS_LABELS: dict[TableOperationalStatus, str] = {
+    "available": "Trống",
+    "holding": "Đang giữ",
+    "booked": "Đã đặt",
+    "occupied": "Đang phục vụ",
+    "inactive": "Ngưng sử dụng",
+}
+
+_RESERVATION_TO_OPERATIONAL: dict[str, tuple[int, TableOperationalStatus]] = {
+    "pending_deposit": (1, "holding"),
+    "confirmed": (2, "booked"),
+    "checked_in": (3, "occupied"),
+}
+
+
+def _pick_default_slot_start(
+    day_starts: list[datetime], *, now_vn: datetime, target_date: date
+) -> datetime:
+    """Chọn khung giờ mặc định cho nhân viên: khung gần giờ hiện tại nhất nếu là hôm nay, ngược lại 19:00."""
+    if not day_starts:
+        return datetime(
+            target_date.year, target_date.month, target_date.day, 19, 0, tzinfo=VN_TZ
+        )
+    if target_date == now_vn.date():
+        # Ưu tiên khung giờ đang diễn ra (start <= now < start + step) hoặc gần nhất
+        return min(
+            day_starts,
+            key=lambda dt: abs((dt - now_vn).total_seconds()),
+        )
+    for dt in day_starts:
+        if dt.hour == 19 and dt.minute == 0:
+            return dt
+    return day_starts[0]
+
+
+def _format_deposit_status_label(res: Reservation) -> str:
+    if res.deposit_paid > 0:
+        return f"Đã nhận {format_vnd(res.deposit_paid)}"
+    if res.status == "pending_deposit" and res.deposit_required > 0:
+        return f"Chờ cọc {format_vnd(res.deposit_required)}"
+    if res.deposit_required > 0:
+        return f"Cần cọc {format_vnd(res.deposit_required)}"
+    return "Không yêu cầu cọc"
+
+
+def _to_reservation_brief(
+    res: Reservation, *, now_vn: datetime
+) -> TableReservationBrief:
+    start_vn = _as_gmt7(res.start_at)
+    end_vn = _as_gmt7(res.end_at)
+    hold_exp = (
+        _as_gmt7(res.hold_expires_at) if res.hold_expires_at is not None else None
+    )
+    remaining_seconds = (
+        max(0, int((hold_exp - now_vn).total_seconds()))
+        if res.status == "pending_deposit" and hold_exp is not None
+        else 0
+    )
+    return TableReservationBrief(
+        id=res.id,
+        code=res.code,
+        status=res.status,
+        status_label=RESERVATION_STATUS_LABELS.get(res.status, res.status),
+        customer_name=res.customer_name,
+        customer_phone=res.customer_phone,
+        guest_count=res.guest_count,
+        start_time=start_vn.strftime("%H:%M"),
+        end_time=end_vn.strftime("%H:%M"),
+        start_at=start_vn,
+        end_at=end_vn,
+        hold_expires_at=hold_exp,
+        remaining_hold_seconds=remaining_seconds,
+        deposit_required=res.deposit_required,
+        deposit_paid=res.deposit_paid,
+        deposit_status_label=_format_deposit_status_label(res),
+        note=res.note,
+    )
+
+
+def get_table_status_map(
+    db: Session,
+    *,
+    target_date: date | None = None,
+    time_slot: str | None = None,
+    area_id: int | None = None,
+    now_override: datetime | None = None,
+) -> TableStatusMapResponse:
+    """Tính trạng thái 5 mức của bàn theo ngày & khung giờ (Trống, Đang giữ, Đã đặt, Đang phục vụ, Ngưng sử dụng)."""
+    now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
+    rules = load_booking_rules(db)
+    resolved_date = target_date or now_vn.date()
+    duration = timedelta(minutes=rules.serving_duration_minutes)
+    day_starts = _generate_day_slot_starts(resolved_date, rules)
+
+    if time_slot is not None and time_slot.strip():
+        try:
+            parsed_t = _parse_hhmm(time_slot, field_label="Giờ xem trạng thái")
+        except AvailabilityError as exc:
+            raise TableValidationError(
+                code=exc.code,
+                message=exc.message,
+                field_errors={"time": exc.message},
+            ) from exc
+        slot_start = datetime.combine(resolved_date, parsed_t, tzinfo=VN_TZ)
+    else:
+        slot_start = _pick_default_slot_start(
+            day_starts, now_vn=now_vn, target_date=resolved_date
+        )
+    slot_end = slot_start + duration
+
+    selected_area: Area | None = None
+    if area_id is not None:
+        selected_area = db.get(Area, area_id)
+        if selected_area is None:
+            raise TableResourceNotFoundError(
+                code="AREA_NOT_FOUND",
+                message="Không tìm thấy khu vực cần xem trạng thái bàn.",
+            )
+
+    table_stmt = (
+        select(DiningTable)
+        .join(Area, DiningTable.area_id == Area.id)
+        .options(joinedload(DiningTable.area))
+        .where(DiningTable.is_deleted.is_(False))
+        .order_by(Area.sort_order.asc(), DiningTable.code.asc())
+    )
+    if selected_area is not None:
+        table_stmt = table_stmt.where(DiningTable.area_id == selected_area.id)
+
+    tables = list(db.scalars(table_stmt).all())
+    table_ids = [t.id for t in tables]
+
+    future_counts, total_counts = _get_table_reservation_stats(
+        db, table_ids=table_ids
+    )
+
+    # Tải toàn bộ đơn đang hiệu lực trên các bàn này (so sánh GMT+7 bằng Python để đồng nhất SQLite & PostgreSQL)
+    reservations_by_table: dict[int, list[Reservation]] = {}
+    if table_ids:
+        active_rows = db.scalars(
+            select(Reservation).where(
+                Reservation.table_id.in_(table_ids),
+                Reservation.status.in_(ACTIVE_RESERVATION_STATUSES),
+            )
+        ).all()
+        for res in active_rows:
+            if res.status == "pending_deposit" and res.hold_expires_at is not None:
+                if _as_gmt7(res.hold_expires_at) <= now_vn:
+                    continue
+            reservations_by_table.setdefault(res.table_id, []).append(res)
+
+    counts = {
+        "available": 0,
+        "holding": 0,
+        "booked": 0,
+        "occupied": 0,
+        "inactive": 0,
+    }
+    status_items: list[TableStatusItem] = []
+
+    for tbl in tables:
+        base_item = _to_table_item(
+            tbl,
+            future_reservation_count=future_counts.get(tbl.id, 0),
+            total_reservation_count=total_counts.get(tbl.id, 0),
+        )
+        table_reservations = reservations_by_table.get(tbl.id, [])
+        day_count = sum(
+            1
+            for res in table_reservations
+            if _as_gmt7(res.start_at).date() == resolved_date
+        )
+
+        # Kiểm tra các đơn giao khung giờ [slot_start, slot_end) (half-open)
+        overlapping: list[Reservation] = [
+            res
+            for res in table_reservations
+            if _as_gmt7(res.start_at) < slot_end and slot_start < _as_gmt7(res.end_at)
+        ]
+
+        chosen_res: Reservation | None = None
+        if overlapping:
+            overlapping.sort(
+                key=lambda r: (
+                    -_RESERVATION_TO_OPERATIONAL.get(r.status, (0, "available"))[0],
+                    _as_gmt7(r.start_at),
+                    r.id,
+                )
+            )
+            chosen_res = overlapping[0]
+
+        area_active = tbl.area.is_active if tbl.area is not None else False
+        if tbl.status != "active" or not area_active:
+            op_status: TableOperationalStatus = "inactive"
+        elif chosen_res is not None:
+            op_status = _RESERVATION_TO_OPERATIONAL.get(
+                chosen_res.status, (0, "available")
+            )[1]
+        else:
+            op_status = "available"
+
+        counts[op_status] += 1
+        status_items.append(
+            TableStatusItem(
+                **base_item.model_dump(),
+                operational_status=op_status,
+                operational_status_label=OPERATIONAL_STATUS_LABELS[op_status],
+                current_reservation=(
+                    _to_reservation_brief(chosen_res, now_vn=now_vn)
+                    if chosen_res is not None
+                    else None
+                ),
+                day_reservation_count=day_count,
+            )
+        )
+
+    slot_options = [
+        StatusMapTimeSlotOption(
+            start_time=dt.strftime("%H:%M"),
+            end_time=(dt + duration).strftime("%H:%M"),
+            label=f"{dt.strftime('%H:%M')}–{(dt + duration).strftime('%H:%M')}",
+        )
+        for dt in day_starts
+    ]
+
+    return TableStatusMapResponse(
+        date=resolved_date,
+        start_time=slot_start.strftime("%H:%M"),
+        end_time=slot_end.strftime("%H:%M"),
+        start_at=slot_start,
+        end_at=slot_end,
+        serving_duration_minutes=rules.serving_duration_minutes,
+        slot_step_minutes=rules.slot_step_minutes,
+        timezone=rules.timezone,
+        checked_at=now_vn,
+        area_id=selected_area.id if selected_area is not None else None,
+        area_name=selected_area.name if selected_area is not None else None,
+        area_code=selected_area.code if selected_area is not None else None,
+        total_tables=len(status_items),
+        counts=TableStatusCounts(**counts),
+        time_slots=slot_options,
+        items=status_items,
     )

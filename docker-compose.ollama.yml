@@ -1,0 +1,55 @@
+services:
+  ollama:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    container_name: emenu_ollama
+    restart: unless-stopped
+    ports:
+      - "${OLLAMA_BIND_HOST:-127.0.0.1}:${OLLAMA_PORT:-11434}:11434"
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      OLLAMA_HOST: 0.0.0.0:11434
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-10m}
+      OLLAMA_NUM_PARALLEL: ${OLLAMA_NUM_PARALLEL:-2}
+      OLLAMA_MAX_LOADED_MODELS: ${OLLAMA_MAX_LOADED_MODELS:-1}
+      OLLAMA_FLASH_ATTENTION: "1"
+    volumes:
+      - ollama_models:/root/.ollama
+      - ./ollama/scripts:/scripts:ro
+    mem_limit: ${OLLAMA_MEMORY_LIMIT:-6g}
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    networks:
+      - emenu_network
+
+  ollama-init:
+    image: ollama/ollama:${OLLAMA_IMAGE_TAG:-latest}
+    container_name: emenu_ollama_init
+    restart: "no"
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      OLLAMA_HOST: http://ollama:11434
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma3:4b}
+      OLLAMA_FALLBACK_MODEL: ${OLLAMA_FALLBACK_MODEL:-llama3.1:8b}
+      OLLAMA_PULL_FALLBACK: ${OLLAMA_PULL_FALLBACK:-false}
+      OLLAMA_WARMUP: ${OLLAMA_WARMUP:-true}
+      OLLAMA_KEEP_ALIVE: ${OLLAMA_KEEP_ALIVE:-10m}
+    volumes:
+      - ./ollama/scripts:/scripts:ro
+    entrypoint: ["/bin/sh", "-c", "tr -d '\\r' < /scripts/init_ollama.sh | /bin/sh"]
+    networks:
+      - emenu_network
+
+volumes:
+  ollama_models:
+    name: emenu_ollama_models
+
+networks:
+  emenu_network:
+    name: emenu_network

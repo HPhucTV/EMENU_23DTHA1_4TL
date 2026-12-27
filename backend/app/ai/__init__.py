@@ -38,9 +38,11 @@ from app.ai.guardrails import (
 )
 from app.ai.ollama_client import (
     OllamaChatResult,
+    OllamaCircuitBreaker,
     OllamaClient,
     OllamaError,
     OllamaHealthStatus,
+    OllamaSafeChatResult,
     OllamaTimeoutError,
     OllamaUnavailableError,
 )
@@ -57,15 +59,21 @@ from app.ai.pii_masker import (
 from app.ai.prompts import (
     build_chat_messages,
     build_fallback_reply,
+    build_live_policy_text,
+    build_missing_data_reply,
     build_rag_context_text,
     build_system_prompt,
 )
 from app.ai.rag_retriever import (
+    LiveSystemPolicy,
     RagContext,
     RagRetriever,
     RetrievedDish,
     RetrievedDoc,
+    extract_budget_info,
     extract_budget_vnd,
+    extract_guest_count_for_menu,
+    load_live_system_policy,
     normalize_vi_text,
 )
 
@@ -80,6 +88,7 @@ __all__ = [
     "GuardrailAction",
     "GuardrailCategory",
     "GuardrailDecision",
+    "LiveSystemPolicy",
     "MASK_EMAIL",
     "MASK_NAME",
     "MASK_PHONE",
@@ -90,9 +99,11 @@ __all__ = [
     "OUT_OF_SCOPE_TOPIC_REPLY",
     "OUT_OF_SCOPE_VAT_REPLY",
     "OllamaChatResult",
+    "OllamaCircuitBreaker",
     "OllamaClient",
     "OllamaError",
     "OllamaHealthStatus",
+    "OllamaSafeChatResult",
     "OllamaTimeoutError",
     "OllamaUnavailableError",
     "OutputGuardrailResult",
@@ -111,9 +122,14 @@ __all__ = [
     "build_booking_prefill_url",
     "build_chat_messages",
     "build_fallback_reply",
+    "build_live_policy_text",
+    "build_missing_data_reply",
     "build_rag_context_text",
     "build_system_prompt",
     "extract_area_preference",
+    "extract_budget_info",
+    "extract_guest_count_for_menu",
+    "load_live_system_policy",
     "extract_budget_vnd",
     "extract_guest_count",
     "extract_note_hint",

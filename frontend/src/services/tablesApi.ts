@@ -9,6 +9,7 @@ import type {
   TableListResponse,
   TablePayload,
   TablePositionUpdate,
+  TableStatusMapResponse,
 } from '../types/tables';
 
 export async function fetchAreas(
@@ -107,6 +108,18 @@ export async function fetchAreaLayout(
 ): Promise<AreaLayoutResponse> {
   const { data } = await httpClient.get<AreaLayoutResponse>(
     `/api/v1/tables/areas/${areaId}/layout`,
+  );
+  return data;
+}
+
+export async function fetchTableStatusMap(params: {
+  date?: string;
+  time?: string;
+  area_id?: number;
+}): Promise<TableStatusMapResponse> {
+  const { data } = await httpClient.get<TableStatusMapResponse>(
+    '/api/v1/tables/status-map',
+    { params },
   );
   return data;
 }

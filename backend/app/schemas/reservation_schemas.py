@@ -117,12 +117,28 @@ class ReservationDetail(BaseModel):
     remaining_hold_seconds: int = 0
     temp_hold_minutes: int = 10
     note: str | None = None
+    cancel_reason: str | None = None
+    cancelled_at: datetime | None = None
     source: ReservationSource = "web"
     total_food_amount: int = 0
+    total_food_amount_formatted: str = "0 VNĐ"
     deposit_required: int = 0
     deposit_required_formatted: str = "0 VNĐ"
     deposit_paid: int = 0
+    deposit_paid_formatted: str = "0 VNĐ"
     refund_amount: int = 0
+    refund_amount_formatted: str = "0 VNĐ"
+    item_lines_count: int = 0
+    total_item_quantity: int = 0
+    latest_payment_provider_label: str | None = None
+    latest_payment_status_label: str | None = None
+    refund_request_status: str | None = None
+    refund_request_status_label: str | None = None
+    refund_request_ref: str | None = None
+    can_cancel: bool = False
+    can_edit_items: bool = False
+    edit_cutoff_at: datetime | None = None
+    noshow_grace_minutes: int = 15
     created_at: datetime
     updated_at: datetime
 
@@ -372,4 +388,112 @@ class ReservationPreDepositSummaryResponse(BaseModel):
     deposit_paid: int = 0
     deposit_difference: int = 0
     cancellation_policy: CancellationPolicySummary
+
+
+# =========================================================
+# Đặt chỗ của tôi, hủy đơn & yêu cầu hoàn cọc (FR-09 — US-26)
+# =========================================================
+
+MAX_CANCEL_REASON_LENGTH = 500
+
+
+class ReservationCancelRequest(BaseModel):
+    """Yêu cầu khách hàng xác nhận hủy đơn đặt chỗ kèm lý do tùy chọn."""
+
+    reason: str | None = Field(
+        default=None,
+        description="Lý do hủy đặt chỗ (tùy chọn, tối đa 500 ký tự).",
+    )
+
+    @field_validator("reason")
+    @classmethod
+    def validate_reason(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = " ".join(value.strip().split())
+        if not cleaned:
+            return None
+        if len(cleaned) > MAX_CANCEL_REASON_LENGTH:
+            raise ValueError(
+                f"Lý do hủy đặt chỗ tối đa {MAX_CANCEL_REASON_LENGTH} ký tự."
+            )
+        return cleaned
+
+
+class ReservationCancelPreviewResponse(BaseModel):
+    """Thông tin xem trước mức hoàn cọc theo chính sách trước khi khách xác nhận hủy."""
+
+    reservation_id: int
+    reservation_code: str
+    reservation_status: ReservationStatus
+    status_label: str
+    can_cancel: bool
+    cannot_cancel_reason: str | None = None
+    table_code: str
+    area_name: str
+    booking_date: date
+    start_time: str
+    end_time: str
+    start_at: datetime
+    checked_at: datetime
+    remaining_minutes: int = 0
+    remaining_label: str
+    deposit_required: int = 0
+    deposit_required_formatted: str = "0 VNĐ"
+    deposit_paid: int = 0
+    deposit_paid_formatted: str = "0 VNĐ"
+    refund_percent: int = 0
+    refund_tier_label: str
+    refund_tier_description: str
+    refund_amount: int = 0
+    refund_amount_formatted: str = "0 VNĐ"
+    retained_amount: int = 0
+    retained_amount_formatted: str = "0 VNĐ"
+    will_create_refund_request: bool = False
+    is_forfeiting_deposit: bool = False
+    policy: CancellationPolicySummary
+    notice: str
+
+
+class RefundRequestBrief(BaseModel):
+    """Bản ghi yêu cầu hoàn cọc (`txn_type='refund'`) tạo cho Quản lý xử lý."""
+
+    id: int
+    txn_ref: str
+    reservation_id: int
+    reservation_code: str
+    customer_name: str | None = None
+    customer_phone: str | None = None
+    provider: str
+    provider_label: str
+    amount: int
+    amount_formatted: str
+    refund_percent: int | None = None
+    status: str
+    status_label: str
+    reason: str | None = None
+    original_deposit_txn_ref: str | None = None
+    created_at: datetime
+    processed_at: datetime | None = None
+
+
+class ReservationCancelResponse(BaseModel):
+    """Kết quả sau khi hủy đơn đặt chỗ, giải phóng bàn và tạo yêu cầu hoàn cọc (nếu có)."""
+
+    message: str
+    reservation: ReservationDetail
+    table_released: bool = True
+    refund_percent: int = 0
+    refund_amount: int = 0
+    refund_amount_formatted: str = "0 VNĐ"
+    retained_amount: int = 0
+    retained_amount_formatted: str = "0 VNĐ"
+    refund_request: RefundRequestBrief | None = None
+
+
+class RefundRequestListResponse(BaseModel):
+    """Danh sách yêu cầu hoàn cọc chờ/đã xử lý dành cho Quản lý."""
+
+    total: int
+    items: list[RefundRequestBrief] = Field(default_factory=list)
 
