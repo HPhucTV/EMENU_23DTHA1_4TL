@@ -337,6 +337,7 @@ export interface OpsReservationSummary {
   no_show_count: number;
   expired_count: number;
   overdue_checkin_count: number;
+  noshow_grace_minutes?: number;
   total_deposit_paid: number;
   total_deposit_paid_formatted: string;
   successful_deposit_count: number;
@@ -348,6 +349,10 @@ export interface OpsReservationListItem extends ReservationDetail {
   completed_at: string | null;
   is_overdue_checkin: boolean;
   overdue_minutes: number;
+  is_terminal?: boolean;
+  can_check_in?: boolean;
+  can_complete?: boolean;
+  can_mark_no_show?: boolean;
 }
 
 export interface OpsReservationFilterParams {
@@ -357,6 +362,7 @@ export interface OpsReservationFilterParams {
   code?: string;
   phone?: string;
   q?: string;
+  overdue_only?: boolean;
   page?: number;
   page_size?: number;
 }
@@ -369,6 +375,7 @@ export interface OpsReservationListResponse {
   code: string | null;
   phone: string | null;
   q: string | null;
+  overdue_only?: boolean;
   page: number;
   page_size: number;
   total: number;
@@ -436,4 +443,32 @@ export interface OpsReservationFullDetailResponse {
   deposit_summary: OpsDepositSummary;
   audit_logs: ReservationAuditLogItem[];
   notifications: NotificationLogItem[];
+}
+
+// =========================================================
+// Check-in, Hoàn thành & Đánh dấu Không đến (FR-08 — US-32)
+// =========================================================
+
+export type OpsStatusActionType = 'check_in' | 'complete' | 'no_show';
+
+export interface OpsStatusActionPayload {
+  note?: string | null;
+}
+
+export interface OpsReservationActionResponse {
+  message: string;
+  action: OpsStatusActionType;
+  previous_status: ReservationStatus;
+  new_status: ReservationStatus;
+  table_released: boolean;
+  detail: OpsReservationFullDetailResponse;
+}
+
+export interface OpsOverdueCheckinListResponse {
+  checked_at: string;
+  booking_date: string | null;
+  area_id: number | null;
+  noshow_grace_minutes: number;
+  total: number;
+  items: OpsReservationListItem[];
 }

@@ -10,8 +10,11 @@ from app.core.database import get_db
 from app.core.deps import get_current_user, require_manager, require_staff_or_manager
 from app.models.core_models import User
 from app.schemas.ops_reservation_schemas import (
+    OpsOverdueCheckinListResponse,
+    OpsReservationActionResponse,
     OpsReservationFullDetailResponse,
     OpsReservationListResponse,
+    OpsStatusActionRequest,
 )
 from app.schemas.payment_schemas import DepositTransactionStatus
 from app.schemas.reservation_schemas import (
@@ -32,8 +35,12 @@ from app.schemas.reservation_schemas import (
     ReservationStatus,
 )
 from app.services.ops_reservation_service import (
+    check_in_ops_reservation,
+    complete_ops_reservation,
     get_ops_reservation_detail,
+    list_ops_overdue_checkins,
     list_ops_reservations,
+    mark_ops_reservation_no_show,
 )
 from app.services.reservation_service import (
     ReservationServiceError,
@@ -208,6 +215,10 @@ def list_ops_reservations_endpoint(
         max_length=100,
         description="Tìm nhanh theo mã đơn, số điện thoại hoặc tên khách hàng.",
     ),
+    overdue_only: bool = Query(
+        default=False,
+        description="Chỉ lọc các đơn Đã xác nhận đã trễ quá ngưỡng check-in (mặc định 15 phút).",
+    ),
     page: int = Query(default=1, ge=1, description="Số trang (mặc định 1)."),
     page_size: int = Query(
         default=10,
@@ -226,8 +237,43 @@ def list_ops_reservations_endpoint(
         code=code,
         phone=phone,
         q=q,
+        overdue_only=overdue_only,
         page=page,
         page_size=page_size,
+    )
+
+
+@router.get(
+    "/ops/overdue-checkins",
+    response_model=OpsOverdueCheckinListResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {
+            "description": "Chưa đăng nhập",
+        },
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép xem danh sách nhắc quá hạn check-in",
+        },
+    },
+    summary="Danh sách đơn Đã xác nhận quá giờ hẹn 15 phút chưa check-in cần nhắc xử lý (Nhân viên / Quản lý — US-32)",
+)
+def list_ops_overdue_checkins_endpoint(
+    booking_date: date | None = Query(
+        default=None,
+        alias="date",
+        description="Lọc theo ngày dùng bữa YYYY-MM-DD (GMT+7). Bỏ trống để kiểm tra toàn bộ các ngày.",
+    ),
+    area_id: int | None = Query(
+        default=None,
+        ge=1,
+        description="Lọc theo mã khu vực (tùy chọn).",
+    ),
+    _actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsOverdueCheckinListResponse:
+    return list_ops_overdue_checkins(
+        db,
+        booking_date=booking_date,
+        area_id=area_id,
     )
 
 
@@ -256,6 +302,102 @@ def get_ops_reservation_detail_endpoint(
         return get_ops_reservation_detail(
             db,
             reservation_id=reservation_id,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/ops/{reservation_id}/check-in",
+    response_model=OpsReservationActionResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Chưa đăng nhập"},
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép check-in đơn đặt chỗ",
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "Không tìm thấy đơn đặt chỗ"},
+        status.HTTP_409_CONFLICT: {
+            "description": "Đơn đang ở trạng thái cuối hoặc không ở trạng thái Đã xác nhận",
+        },
+    },
+    summary="Check-in khách đến: chuyển đơn Đã xác nhận -> Đã đến (Nhân viên / Quản lý — US-32)",
+)
+def check_in_ops_reservation_endpoint(
+    reservation_id: int,
+    payload: OpsStatusActionRequest | None = Body(default=None),
+    actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsReservationActionResponse | JSONResponse:
+    try:
+        return check_in_ops_reservation(
+            db,
+            actor=actor,
+            reservation_id=reservation_id,
+            payload=payload,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/ops/{reservation_id}/complete",
+    response_model=OpsReservationActionResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Chưa đăng nhập"},
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép đánh dấu hoàn thành đơn",
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "Không tìm thấy đơn đặt chỗ"},
+        status.HTTP_409_CONFLICT: {
+            "description": "Đơn đang ở trạng thái cuối hoặc chưa check-in (Đã đến)",
+        },
+    },
+    summary="Hoàn thành phục vụ: chuyển đơn Đã đến -> Hoàn thành và giải phóng bàn (Nhân viên / Quản lý — US-32)",
+)
+def complete_ops_reservation_endpoint(
+    reservation_id: int,
+    payload: OpsStatusActionRequest | None = Body(default=None),
+    actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsReservationActionResponse | JSONResponse:
+    try:
+        return complete_ops_reservation(
+            db,
+            actor=actor,
+            reservation_id=reservation_id,
+            payload=payload,
+        )
+    except ReservationServiceError as exc:
+        return _error_response(exc)
+
+
+@router.post(
+    "/ops/{reservation_id}/no-show",
+    response_model=OpsReservationActionResponse,
+    responses={
+        status.HTTP_401_UNAUTHORIZED: {"description": "Chưa đăng nhập"},
+        status.HTTP_403_FORBIDDEN: {
+            "description": "Chỉ Nhân viên và Quản lý được phép đánh dấu Không đến",
+        },
+        status.HTTP_404_NOT_FOUND: {"description": "Không tìm thấy đơn đặt chỗ"},
+        status.HTTP_409_CONFLICT: {
+            "description": "Đơn đang ở trạng thái cuối hoặc không ở trạng thái Đã xác nhận",
+        },
+    },
+    summary="Đánh dấu Không đến (No-show): chuyển đơn Đã xác nhận -> Không đến, hoàn cọc 0% và giải phóng bàn (US-32)",
+)
+def mark_ops_reservation_no_show_endpoint(
+    reservation_id: int,
+    payload: OpsStatusActionRequest | None = Body(default=None),
+    actor: User = Depends(require_staff_or_manager),
+    db: Session = Depends(get_db),
+) -> OpsReservationActionResponse | JSONResponse:
+    try:
+        return mark_ops_reservation_no_show(
+            db,
+            actor=actor,
+            reservation_id=reservation_id,
+            payload=payload,
         )
     except ReservationServiceError as exc:
         return _error_response(exc)

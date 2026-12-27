@@ -4,22 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 23/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 27/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-31` / `MC-41`**; kế tiếp `US-32`, `US-33`)* |
-| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-32` (Check-in/Hoàn thành/No-show), `US-33` (Đổi bàn/giờ, hủy ngoại lệ, nhật ký) cùng `US-29`/`US-30` của phân hệ AI |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`) và **`US-31` (`MC-41`)**: bổ sung API vận hành `GET /api/v1/reservations/ops` & `/ops/{id}` ([ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py), [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py)) và trang [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) bám sát Figma `06_quan_ly_dat_cho.png` (4 thẻ KPI, lọc 5 tiêu chí ngày/trạng thái/khu vực/mã đơn/SĐT, chi tiết khách/bàn/món giá chốt/khoản cọc/lịch sử thay đổi & thông báo Email, RBAC chỉ Nhân viên & Quản lý) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-31` `MC-41`, chuyển Sprint 5 sang `Đang thực hiện`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-31` / `MC-41`** và **`US-32` / `MC-42`**; kế tiếp `US-33`)* |
+| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-33` (Đổi bàn/giờ, hủy ngoại lệ bởi QL, nhật ký) cùng `US-29`/`US-30` của phân hệ AI |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`), **`US-31` (`MC-41`)** và **`US-32` (`MC-42`, `FR-08`)**: API `POST /api/v1/reservations/ops/{id}/check-in`, `/complete`, `/no-show`, `GET /ops/overdue-checkins` & lọc `overdue_only` ([ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py), [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py)); nâng cấp [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) bám sát Figma `06_quan_ly_dat_cho.png` (banner nhắc quá `15 phút` tự làm mới `30s`, thao tác nhanh Check-in/Hoàn thành, hộp thoại xác nhận Hoàn thành & Không đến, khóa trạng thái cuối và đồng bộ sơ đồ bàn `US-23`) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-32` `MC-42`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Commit, push nhánh `MC-41-us-31-danh-sach-lọc-va-chi-tiết-dơn-dặt-chỗ` mở PR vào `develop`; triển khai tiếp **`US-32`** (Check-in, hoàn thành, cảnh báo quá 15p & đánh dấu No-show) và **`US-33`** (Đổi bàn/giờ, hủy ngoại lệ bởi QL & nhật ký).
+   - `[FS]` Commit, push nhánh `MC-42-us-32-check-in-hoan-thanh-danh-dấu-khong-dến` mở PR vào `develop` *(lưu ý nhánh đang tách nối tiếp trên commit `MC-41` `061653a`)*; triển khai tiếp **`US-33`** (Đổi bàn/giờ chống trùng, hủy ngoại lệ chỉ Quản lý + lý do & nhật ký gửi thông báo khách).
    - `[PM]` Theo dõi EVM #2 giữa kỳ, kiểm soát tiến độ `M4` (`Tag v0.2`).
    - `[AI]` Hoàn thiện `US-29` & `US-30` (tư vấn món realtime từ DB kèm `dish_cards[]`).
-   - `[BA]` Kiểm thử nghiệp vụ danh sách/lọc/chi tiết vận hành `US-31` và chuẩn bị bộ `30+` câu test AI (`US-40`).
+   - `[BA]` Kiểm thử nghiệp vụ vận hành `US-31` + `US-32` (Check-in, Hoàn thành, nhắc quá 15p, Không đến & chặn trạng thái cuối) và chuẩn bị bộ `30+` câu test AI (`US-40`).
 
 ---
 
@@ -42,6 +42,37 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-27 10:21 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-42-us-32-check-in-hoan-thanh-danh-dấu-khong-dến` | Jira: `MC-42`
+- **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-32]` Check-in, hoàn thành, đánh dấu không đến** (`FR-08`, `WBS 1.11.3.2`, Sprint 5, `5 SP`: Check-in chuyển `Đã đến`, hoàn thành chuyển `Hoàn thành`; nhắc khi quá giờ hẹn `15 phút` chưa check-in; đánh dấu `Không đến`; chặn thao tác trên đơn ở trạng thái cuối).
+- **Đã hoàn thành:**
+  - **Back-end (`FR-08` — RBAC `require_staff_or_manager`):**
+    - Mở rộng [ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py): thêm `OpsStatusActionType`, `TERMINAL_RESERVATION_STATUSES` (`completed`, `cancelled`, `no_show`, `expired`), `OpsStatusActionRequest`, `OpsReservationActionResponse`, `OpsOverdueCheckinListResponse`; bổ sung `noshow_grace_minutes` vào `OpsReservationSummary`, `overdue_only` vào `OpsReservationListResponse`, và cờ khả năng thao tác (`is_terminal`, `can_check_in`, `can_complete`, `can_mark_no_show`) vào `OpsReservationListItem`.
+    - Mở rộng [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py):
+      - `check_in_ops_reservation()`, `complete_ops_reservation()`, `mark_ops_reservation_no_show()` chạy trong khóa hàng theo thứ tự chuẩn **`DiningTable → Reservation`** (`FOR UPDATE` trên PG / `_sqlite_transaction_guard` trên SQLite), tự quét `expire_overdue_holds` nếu là `pending_deposit` quá hạn.
+      - Ép máy trạng thái chặt: `check-in` (`confirmed → checked_in`, lưu `checked_in_at` `GMT+7`, bỏ qua nhắc lịch đang chờ, đồng bộ sơ đồ bàn `US-23` sang `occupied`); `complete` (`checked_in → completed`, lưu `completed_at` `GMT+7`, giải phóng bàn); `no-show` (`confirmed → no_show`, hoàn cọc `0%`, giải phóng bàn, bỏ qua nhắc lịch, ghi nhận `is_overdue_at_mark` / `overdue_minutes` / `deposit_forfeited` vào `ReservationAuditLog` — không ghi đè `cancel_reason`).
+      - Chặn tuyệt đối cả `4` trạng thái cuối (`completed`, `cancelled`, `no_show`, `expired`) bằng `409 RESERVATION_TERMINAL_STATUS` và các chuyển trạng thái sai luồng bằng `409 INVALID_STATUS_TRANSITION`.
+      - `list_ops_overdue_checkins()` & bộ lọc `overdue_only=true` trên `list_ops_reservations()` đọc động `noshow_grace_minutes` (mặc định `15 phút`) từ `business_configs`, sắp xếp đơn trễ lâu nhất lên đầu.
+    - Mở 4 endpoint mới tại [reservations_router.py](../backend/app/api/v1/reservations_router.py) (đều bảo vệ bằng `require_staff_or_manager`): `GET /api/v1/reservations/ops/overdue-checkins`, `POST /api/v1/reservations/ops/{reservation_id}/check-in`, `POST /api/v1/reservations/ops/{reservation_id}/complete`, `POST /api/v1/reservations/ops/{reservation_id}/no-show`, và thêm query `overdue_only` cho `GET /api/v1/reservations/ops`.
+  - **Front-end (bám sát Figma `06_quan_ly_dat_cho.png`):**
+    - Mở rộng [reservations.ts](../frontend/src/types/reservations.ts) & [reservationsApi.ts](../frontend/src/services/reservationsApi.ts) thêm `fetchOpsOverdueCheckins`, `checkInOpsReservation`, `completeOpsReservation`, `markOpsReservationNoShow` và tham số `overdue_only`.
+    - Nâng cấp [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx):
+      - Banner nhắc nổi bật (`overdue-checkin-alert`, tự làm mới `30s`) khi có đơn `Đã xác nhận` quá `noshow_grace_minutes` (`15 phút`) chưa check-in, kèm nút lọc nhanh `Chỉ xem đơn quá hạn` và chip bấm chọn ngay từng đơn trễ.
+      - Cột `Thao tác` trên bảng hiển thị nút nhanh `Check-in` (cho `Đã xác nhận`) và `Hoàn thành` (cho `Đã đến`) đúng Figma `06_quan_ly_dat_cho.png`.
+      - Panel chi tiết hiển thị mốc giờ `Đã check-in` / `Hoàn thành`, nút `Check-in khách`, `Hoàn thành phục vụ`, `Đánh dấu Không đến (No-show)` (mở hộp thoại xác nhận có ghi chú tùy chọn & cảnh báo nếu đánh dấu sớm trước ngưỡng 15p), và hộp khóa chỉ đọc (`terminal-status-lock-notice`, ẩn toàn bộ nút thao tác) cho `4` trạng thái cuối.
+      - Invalidate đồng bộ `['ops-reservations']`, `['ops-overdue-checkins']` và `['ops-table-status-map']` (`US-23`) ngay sau mỗi thao tác.
+  - **Kiểm thử & Tài liệu:** Tạo [test_ops_status_transitions.py](../backend/tests/core/test_ops_status_transitions.py) (`5` bộ test phủ trọn vòng đời + đồng bộ sơ đồ bàn + nhắc `15p` động + `no_show` + chặn `4` trạng thái cuối/sai luồng + RBAC + OpenAPI) và mở rộng [OperationsReservationsPage.test.tsx](../frontend/src/test/OperationsReservationsPage.test.tsx) (`5` bộ test); tick `[x]` `US-32` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Theo đặc tả `FR-08`, ngưỡng `noshow_grace_minutes` (`15 phút`) đóng vai trò **nhắc nhở vận hành** (không chặn cứng thao tác `no-show` nếu khách báo không đến sớm hoặc trong buổi UAT/demo), đồng thời hiển thị cảnh báo xác nhận trong hộp thoại UI và ghi rõ `is_overdue_at_mark` vào `ReservationAuditLog`.
+  - Lưu lý do `no-show` vào `ReservationAuditLog.reason` (không ghi vào `reservations.cancel_reason`) để tránh hiển thị nhầm nhãn `"Lý do hủy"` cho đơn `Không đến`.
+- **Vấn đề / Blocker:** Không có blocker. Lưu ý nhánh `MC-42` đang tách nối tiếp trên commit `MC-41` (`061653a`).
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core -v` (`88 passed, 1 skipped` + `1` lỗi key `tables` → `items` trong test mới), sau khi sửa key `items`/`operational_status` chạy lại `tests/core/test_ops_status_transitions.py tests/core/test_ops_reservations.py -v`: **`9 passed`** (tổng bộ Core tương ứng **`89 passed, 1 skipped`**; `1` test PG16 bỏ qua trên SQLite). *(Không chạm phân vùng AI nên không chạy `tests/ai`.)*
+  - Front-end `npm.cmd run test` (`vitest run`): **`15/15` file, `56/56` passed** (gồm `5/5` test `OperationsReservationsPage.test.tsx`).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi, `5.88s`)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-42-us-32-check-in-hoan-thanh-danh-dấu-khong-dến` và mở PR `[MC-42] [US-32] Check-in, hoàn thành, cảnh báo quá 15p & đánh dấu Không đến (FR-08)` vào `develop`.
+  2. Triển khai **`US-33` (Đổi bàn/giờ chống trùng, hủy ngoại lệ bởi Quản lý có lý do, nhật ký & thông báo khách)**.
 
 ### [2026-12-23 09:20 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-41-us-31-danh-sach-lọc-va-chi-tiết-dơn-dặt-chỗ` | Jira: `MC-41`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-41` lên `origin/develop` (`1d9fa1c`) và triển khai **`[US-31]` Danh sách, lọc và chi tiết đơn đặt chỗ** (`FR-08`, `WBS 1.11.3.1`, Sprint 5, `5 SP`: lọc theo ngày, trạng thái, khu vực, mã đơn, số điện thoại; xem chi tiết gồm khách, bàn, món, khoản cọc, lịch sử thay đổi; chỉ Nhân viên và Quản lý truy cập).

@@ -1,18 +1,24 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ENV } from '../config/env';
 import { formatDateTimeGMT7, formatVND } from '../lib/formatters';
 import { extractApiError } from '../services/authApi';
 import {
+  checkInOpsReservation,
+  completeOpsReservation,
+  fetchOpsOverdueCheckins,
   fetchOpsReservationDetail,
   fetchOpsReservations,
+  markOpsReservationNoShow,
 } from '../services/reservationsApi';
 import { fetchAreas } from '../services/tablesApi';
 import type { DepositTransactionStatus } from '../types/payments';
 import type {
   NotificationStatus,
+  OpsReservationActionResponse,
   OpsReservationFilterParams,
+  OpsReservationListItem,
   ReservationAuditLogItem,
   ReservationStatus,
 } from '../types/reservations';
@@ -32,6 +38,12 @@ const STATUS_TABS: Array<{
 ];
 
 const PAGE_SIZE = 10;
+const TERMINAL_STATUSES = new Set<ReservationStatus>([
+  'completed',
+  'cancelled',
+  'no_show',
+  'expired',
+]);
 
 function getTodayGMT7Ymd(): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
@@ -128,6 +140,7 @@ function formatAuditTransition(log: ReservationAuditLogItem): string | null {
 
 export function OperationsReservationsPage() {
   const [searchParams] = useSearchParams();
+  const queryClient = useQueryClient();
   const todayYmd = useMemo(() => getTodayGMT7Ymd(), []);
 
   const initialDate = searchParams.get('date') ?? todayYmd;
@@ -142,11 +155,19 @@ export function OperationsReservationsPage() {
   const [areaIdFilter, setAreaIdFilter] = useState<string>('');
   const [codeFilter, setCodeFilter] = useState<string>('');
   const [phoneFilter, setPhoneFilter] = useState<string>('');
+  const [overdueOnly, setOverdueOnly] = useState<boolean>(false);
   const [page, setPage] = useState<number>(1);
   const [selectedReservationId, setSelectedReservationId] = useState<
     number | null
   >(initialSelectedId);
   const [detailTab, setDetailTab] = useState<'overview' | 'audit'>('overview');
+  const [actionFeedback, setActionFeedback] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    type: 'complete' | 'no_show';
+    reservation: OpsReservationListItem;
+  } | null>(null);
+  const [actionNote, setActionNote] = useState<string>('');
 
   const filterParams: OpsReservationFilterParams = useMemo(
     () => ({
@@ -155,10 +176,19 @@ export function OperationsReservationsPage() {
       area_id: areaIdFilter ? Number(areaIdFilter) : undefined,
       code: codeFilter.trim() || undefined,
       phone: phoneFilter.trim() || undefined,
+      overdue_only: overdueOnly || undefined,
       page,
       page_size: PAGE_SIZE,
     }),
-    [selectedDate, statusFilter, areaIdFilter, codeFilter, phoneFilter, page],
+    [
+      selectedDate,
+      statusFilter,
+      areaIdFilter,
+      codeFilter,
+      phoneFilter,
+      overdueOnly,
+      page,
+    ],
   );
 
   const areasQuery = useQuery({
@@ -169,6 +199,17 @@ export function OperationsReservationsPage() {
   const listQuery = useQuery({
     queryKey: ['ops-reservations', filterParams],
     queryFn: () => fetchOpsReservations(filterParams),
+    refetchInterval: 30_000,
+  });
+
+  const overdueQuery = useQuery({
+    queryKey: ['ops-overdue-checkins', selectedDate, areaIdFilter],
+    queryFn: () =>
+      fetchOpsOverdueCheckins({
+        date: selectedDate || undefined,
+        area_id: areaIdFilter ? Number(areaIdFilter) : undefined,
+      }),
+    refetchInterval: 30_000,
   });
 
   const listItems = listQuery.data?.items ?? [];
@@ -192,19 +233,98 @@ export function OperationsReservationsPage() {
     enabled: selectedReservationId !== null,
   });
 
+  const handleTransitionSuccess = (response: OpsReservationActionResponse) => {
+    setActionError(null);
+    setActionFeedback(response.message);
+    setConfirmModal(null);
+    setActionNote('');
+    setSelectedReservationId(response.detail.reservation.id);
+    queryClient.setQueryData(
+      ['ops-reservation-detail', response.detail.reservation.id],
+      response.detail,
+    );
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['ops-reservations'] }),
+      queryClient.invalidateQueries({ queryKey: ['ops-overdue-checkins'] }),
+      queryClient.invalidateQueries({ queryKey: ['ops-table-status-map'] }),
+    ]);
+  };
+
+  const handleTransitionError = (error: unknown) => {
+    setActionFeedback(null);
+    setActionError(extractApiError(error).message);
+    setConfirmModal(null);
+    void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['ops-reservations'] }),
+      queryClient.invalidateQueries({ queryKey: ['ops-overdue-checkins'] }),
+      selectedReservationId !== null
+        ? queryClient.invalidateQueries({
+            queryKey: ['ops-reservation-detail', selectedReservationId],
+          })
+        : Promise.resolve(),
+    ]);
+  };
+
+  const checkInMutation = useMutation({
+    mutationFn: ({
+      reservationId,
+      note,
+    }: {
+      reservationId: number;
+      note?: string;
+    }) => checkInOpsReservation(reservationId, note ? { note } : {}),
+    onSuccess: handleTransitionSuccess,
+    onError: handleTransitionError,
+  });
+
+  const completeMutation = useMutation({
+    mutationFn: ({
+      reservationId,
+      note,
+    }: {
+      reservationId: number;
+      note?: string;
+    }) => completeOpsReservation(reservationId, note ? { note } : {}),
+    onSuccess: handleTransitionSuccess,
+    onError: handleTransitionError,
+  });
+
+  const noShowMutation = useMutation({
+    mutationFn: ({
+      reservationId,
+      note,
+    }: {
+      reservationId: number;
+      note?: string;
+    }) => markOpsReservationNoShow(reservationId, note ? { note } : {}),
+    onSuccess: handleTransitionSuccess,
+    onError: handleTransitionError,
+  });
+
+  const isMutating =
+    checkInMutation.isPending ||
+    completeMutation.isPending ||
+    noShowMutation.isPending;
+
   const areas = areasQuery.data?.items ?? [];
   const summary = listQuery.data?.summary;
   const totalFiltered = listQuery.data?.total ?? 0;
   const totalPages = listQuery.data?.total_pages ?? 1;
   const currentPage = listQuery.data?.page ?? page;
   const detail = detailQuery.data ?? null;
+  const overdueItems = overdueQuery.data?.items ?? [];
+  const graceMinutes =
+    overdueQuery.data?.noshow_grace_minutes ??
+    summary?.noshow_grace_minutes ??
+    15;
 
   const hasCustomFilter = Boolean(
     selectedDate !== todayYmd ||
       statusFilter ||
       areaIdFilter ||
       codeFilter.trim() ||
-      phoneFilter.trim(),
+      phoneFilter.trim() ||
+      overdueOnly,
   );
 
   const handleResetFilters = () => {
@@ -213,7 +333,33 @@ export function OperationsReservationsPage() {
     setAreaIdFilter('');
     setCodeFilter('');
     setPhoneFilter('');
+    setOverdueOnly(false);
     setPage(1);
+  };
+
+  const handleOpenConfirmModal = (
+    type: 'complete' | 'no_show',
+    reservation: OpsReservationListItem,
+  ) => {
+    setActionError(null);
+    setActionFeedback(null);
+    setActionNote('');
+    setSelectedReservationId(reservation.id);
+    setConfirmModal({ type, reservation });
+  };
+
+  const handleConfirmModalSubmit = () => {
+    if (!confirmModal) return;
+    const trimmed = actionNote.trim();
+    const args = {
+      reservationId: confirmModal.reservation.id,
+      note: trimmed || undefined,
+    };
+    if (confirmModal.type === 'complete') {
+      completeMutation.mutate(args);
+    } else {
+      noShowMutation.mutate(args);
+    }
   };
 
   const listHeading = selectedDate
@@ -246,6 +392,7 @@ export function OperationsReservationsPage() {
             type="button"
             onClick={() => {
               void listQuery.refetch();
+              void overdueQuery.refetch();
               if (selectedReservationId !== null) {
                 void detailQuery.refetch();
               }
@@ -288,7 +435,7 @@ export function OperationsReservationsPage() {
           <p className="mt-1 text-xs text-stone-500">
             {summary && summary.overdue_checkin_count > 0 ? (
               <span className="font-medium text-amber-700">
-                {summary.overdue_checkin_count} đơn trễ quá 15 phút
+                {summary.overdue_checkin_count} đơn trễ quá {graceMinutes} phút
               </span>
             ) : (
               'Đang chờ khách đến'
@@ -320,6 +467,104 @@ export function OperationsReservationsPage() {
           </p>
         </div>
       </div>
+
+      {/* Nhắc xử lý đơn Đã xác nhận quá 15 phút chưa check-in (US-32 AC #2) */}
+      {overdueItems.length > 0 && (
+        <div
+          role="alert"
+          data-testid="overdue-checkin-alert"
+          className="rounded-2xl border border-amber-300 bg-amber-50/90 p-4 sm:p-5 shadow-sm space-y-3"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-sm font-semibold text-amber-950">
+                Nhắc xử lý: Có {overdueItems.length} đơn đã quá {graceMinutes}{' '}
+                phút sau giờ hẹn nhưng chưa check-in
+              </p>
+              <p className="mt-0.5 text-xs text-amber-800">
+                Vui lòng liên hệ khách, thực hiện Check-in nếu khách vừa đến
+                hoặc đánh dấu Không đến để giải phóng bàn.
+              </p>
+            </div>
+            <button
+              type="button"
+              data-testid="toggle-overdue-only-btn"
+              onClick={() => {
+                setOverdueOnly((prev) => !prev);
+                setStatusFilter('');
+                setPage(1);
+              }}
+              className={`rounded-xl px-3.5 py-2 text-xs font-semibold transition-colors ${
+                overdueOnly
+                  ? 'bg-amber-900 text-white'
+                  : 'border border-amber-400 bg-white text-amber-900 hover:bg-amber-100'
+              }`}
+            >
+              {overdueOnly ? 'Hiển thị tất cả đơn' : 'Chỉ xem đơn quá hạn'}
+            </button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {overdueItems.slice(0, 6).map((ov) => (
+              <button
+                key={ov.id}
+                type="button"
+                onClick={() => {
+                  setSelectedReservationId(ov.id);
+                  setDetailTab('overview');
+                  setActionError(null);
+                }}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-medium transition-colors ${
+                  selectedReservationId === ov.id
+                    ? 'border-amber-700 bg-amber-200/80 text-amber-950'
+                    : 'border-amber-200 bg-white text-amber-900 hover:border-amber-400'
+                }`}
+              >
+                <span className="font-mono font-semibold">{ov.code}</span>
+                <span>· Bàn {ov.table_code}</span>
+                <span className="font-semibold text-orange-700">
+                  (Trễ {ov.overdue_minutes}p)
+                </span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Phản hồi sau thao tác Check-in / Hoàn thành / Không đến */}
+      {actionFeedback && (
+        <div
+          role="status"
+          data-testid="ops-action-feedback"
+          className="flex items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
+        >
+          <span>✓ {actionFeedback}</span>
+          <button
+            type="button"
+            onClick={() => setActionFeedback(null)}
+            className="text-xs font-semibold text-emerald-800 hover:underline"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {actionError && (
+        <div
+          role="alert"
+          data-testid="ops-action-error"
+          className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-xs font-semibold text-rose-800 hover:underline"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
 
       {/* Bố cục 2 cột: Danh sách & Bộ lọc (trái) + Chi tiết đơn (phải) */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12 items-start">
@@ -475,6 +720,7 @@ export function OperationsReservationsPage() {
                     aria-selected={isActive}
                     onClick={() => {
                       setStatusFilter(tab.value);
+                      setOverdueOnly(false);
                       setPage(1);
                     }}
                     className={`rounded-xl px-3.5 py-2 text-xs font-medium transition-colors ${
@@ -522,6 +768,7 @@ export function OperationsReservationsPage() {
                     setAreaIdFilter('');
                     setCodeFilter('');
                     setPhoneFilter('');
+                    setOverdueOnly(false);
                     setPage(1);
                   }}
                   className="mt-4 inline-flex rounded-xl border border-brand px-4 py-2 text-xs font-semibold text-brand hover:bg-brand-soft transition-colors"
@@ -595,21 +842,54 @@ export function OperationsReservationsPage() {
                             )}
                           </td>
                           <td className="py-3.5 pl-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedReservationId(item.id);
-                                setDetailTab('overview');
-                              }}
-                              className={`text-xs font-semibold transition-colors ${
-                                isSelected
-                                  ? 'text-brand underline'
-                                  : 'text-stone-600 hover:text-brand'
-                              }`}
-                            >
-                              Chi tiết
-                            </button>
+                            {item.status === 'confirmed' ? (
+                              <button
+                                type="button"
+                                data-testid={`row-checkin-btn-${item.id}`}
+                                disabled={isMutating}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActionError(null);
+                                  setActionFeedback(null);
+                                  setSelectedReservationId(item.id);
+                                  checkInMutation.mutate({
+                                    reservationId: item.id,
+                                  });
+                                }}
+                                className="rounded-lg bg-brand/10 px-2.5 py-1 text-xs font-semibold text-brand hover:bg-brand hover:text-white transition-colors disabled:opacity-50"
+                              >
+                                Check-in
+                              </button>
+                            ) : item.status === 'checked_in' ? (
+                              <button
+                                type="button"
+                                data-testid={`row-complete-btn-${item.id}`}
+                                disabled={isMutating}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOpenConfirmModal('complete', item);
+                                }}
+                                className="rounded-lg bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800 hover:bg-sky-700 hover:text-white transition-colors disabled:opacity-50"
+                              >
+                                Hoàn thành
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedReservationId(item.id);
+                                  setDetailTab('overview');
+                                }}
+                                className={`text-xs font-semibold transition-colors ${
+                                  isSelected
+                                    ? 'text-brand underline'
+                                    : 'text-stone-600 hover:text-brand'
+                                }`}
+                              >
+                                Chi tiết
+                              </button>
+                            )}
                           </td>
                         </tr>
                       );
@@ -734,10 +1014,142 @@ export function OperationsReservationsPage() {
                   </div>
 
                   {detail.reservation.is_overdue_checkin && (
-                    <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900">
-                      Cảnh báo: Khách đã trễ {detail.reservation.overdue_minutes} phút so với giờ hẹn ({detail.reservation.start_time}) và chưa check-in.
+                    <div
+                      data-testid="detail-overdue-warning"
+                      className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2 text-xs font-medium text-amber-900"
+                    >
+                      Nhắc xử lý: Khách đã trễ {detail.reservation.overdue_minutes}{' '}
+                      phút so với giờ hẹn ({detail.reservation.start_time}, quá mốc{' '}
+                      {detail.reservation.noshow_grace_minutes ?? graceMinutes} phút)
+                      và chưa check-in.
                     </div>
                   )}
+
+                  {(detail.reservation.checked_in_at ||
+                    detail.reservation.completed_at) && (
+                    <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-stone-500">
+                      {detail.reservation.checked_in_at && (
+                        <span>
+                          Đã check-in:{' '}
+                          <strong className="text-stone-700">
+                            {formatDateTimeGMT7(detail.reservation.checked_in_at)}
+                          </strong>
+                        </span>
+                      )}
+                      {detail.reservation.completed_at && (
+                        <span>
+                          Hoàn thành:{' '}
+                          <strong className="text-stone-700">
+                            {formatDateTimeGMT7(detail.reservation.completed_at)}
+                          </strong>
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Khối nút thao tác vận hành Check-in / Hoàn thành / Không đến (US-32 — Figma 06) */}
+                  {(() => {
+                    const isTerminal =
+                      detail.reservation.is_terminal ??
+                      TERMINAL_STATUSES.has(detail.reservation.status);
+                    const canCheckIn =
+                      detail.reservation.can_check_in ??
+                      detail.reservation.status === 'confirmed';
+                    const canComplete =
+                      detail.reservation.can_complete ??
+                      detail.reservation.status === 'checked_in';
+                    const canMarkNoShow =
+                      detail.reservation.can_mark_no_show ??
+                      detail.reservation.status === 'confirmed';
+
+                    if (isTerminal) {
+                      return (
+                        <div
+                          data-testid="terminal-status-lock-notice"
+                          className="mt-3 rounded-xl border border-stone-200 bg-stone-50 px-3.5 py-2.5 text-xs text-stone-600"
+                        >
+                          Đơn đang ở trạng thái cuối (
+                          <strong className="text-stone-800">
+                            {detail.reservation.status_label}
+                          </strong>
+                          ) — không thể thao tác thay đổi trạng thái.
+                        </div>
+                      );
+                    }
+
+                    if (detail.reservation.status === 'pending_deposit') {
+                      return (
+                        <div className="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/50 px-3.5 py-2.5 text-xs text-amber-900">
+                          Đơn đang chờ khách thanh toán cọc — chỉ có thể check-in
+                          hoặc đánh dấu Không đến sau khi đơn chuyển sang Đã xác nhận.
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div className="mt-4 space-y-2">
+                        {canCheckIn && (
+                          <button
+                            type="button"
+                            data-testid="ops-checkin-btn"
+                            disabled={isMutating}
+                            onClick={() => {
+                              setActionError(null);
+                              setActionFeedback(null);
+                              checkInMutation.mutate({
+                                reservationId: detail.reservation.id,
+                              });
+                            }}
+                            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark transition-colors disabled:opacity-50"
+                          >
+                            {checkInMutation.isPending
+                              ? 'Đang check-in...'
+                              : 'Check-in khách'}
+                          </button>
+                        )}
+
+                        {canComplete && (
+                          <button
+                            type="button"
+                            data-testid="ops-complete-btn"
+                            disabled={isMutating}
+                            onClick={() =>
+                              handleOpenConfirmModal(
+                                'complete',
+                                detail.reservation,
+                              )
+                            }
+                            className="w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-dark transition-colors disabled:opacity-50"
+                          >
+                            {completeMutation.isPending
+                              ? 'Đang hoàn thành...'
+                              : 'Hoàn thành phục vụ'}
+                          </button>
+                        )}
+
+                        {canMarkNoShow && (
+                          <button
+                            type="button"
+                            data-testid="ops-noshow-btn"
+                            disabled={isMutating}
+                            onClick={() =>
+                              handleOpenConfirmModal(
+                                'no_show',
+                                detail.reservation,
+                              )
+                            }
+                            className={`w-full rounded-xl px-4 py-2 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                              detail.reservation.is_overdue_checkin
+                                ? 'border border-orange-300 bg-orange-50 text-orange-900 hover:bg-orange-100'
+                                : 'border border-stone-200 bg-white text-stone-700 hover:border-orange-300 hover:text-orange-800'
+                            }`}
+                          >
+                            Đánh dấu Không đến (No-show)
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
 
                   {/* Chuyển tab Thông tin chi tiết / Lịch sử thay đổi */}
                   <div className="mt-4 flex gap-2">
@@ -1054,6 +1466,124 @@ export function OperationsReservationsPage() {
           </div>
         </aside>
       </div>
+
+      {/* Hộp thoại xác nhận cho thao tác chuyển trạng thái cuối: Hoàn thành / Không đến */}
+      {confirmModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="ops-status-confirm-modal"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/50 p-4"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl space-y-4">
+            <div>
+              <h3 className="font-serif text-xl font-semibold text-stone-900">
+                {confirmModal.type === 'complete'
+                  ? 'Xác nhận hoàn thành phục vụ'
+                  : 'Xác nhận đánh dấu Không đến'}
+              </h3>
+              <p className="mt-1.5 text-sm text-stone-600 leading-relaxed">
+                {confirmModal.type === 'complete' ? (
+                  <>
+                    Đơn{' '}
+                    <strong className="font-mono text-stone-900">
+                      {confirmModal.reservation.code}
+                    </strong>{' '}
+                    (Bàn {confirmModal.reservation.table_code}) sẽ chuyển sang{' '}
+                    <strong>Hoàn thành</strong> (trạng thái cuối, không thể sửa)
+                    và giải phóng bàn ngay.
+                  </>
+                ) : (
+                  <>
+                    Đơn{' '}
+                    <strong className="font-mono text-stone-900">
+                      {confirmModal.reservation.code}
+                    </strong>{' '}
+                    (Bàn {confirmModal.reservation.table_code}, hẹn lúc{' '}
+                    {confirmModal.reservation.start_time}) sẽ chuyển sang{' '}
+                    <strong>Không đến</strong> (trạng thái cuối), giải phóng bàn
+                    và áp dụng hoàn cọc <strong>0%</strong> (
+                    {formatVND(confirmModal.reservation.deposit_paid)}).
+                  </>
+                )}
+              </p>
+            </div>
+
+            {confirmModal.type === 'no_show' &&
+              (confirmModal.reservation.is_overdue_checkin ? (
+                <div className="rounded-xl border border-orange-200 bg-orange-50 px-3.5 py-2.5 text-xs text-orange-900">
+                  Đơn này đã trễ{' '}
+                  <strong>{confirmModal.reservation.overdue_minutes} phút</strong>{' '}
+                  so với giờ hẹn (vượt mốc nhắc{' '}
+                  {confirmModal.reservation.noshow_grace_minutes ?? graceMinutes}{' '}
+                  phút).
+                </div>
+              ) : (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                  Lưu ý: Đơn này chưa quá mốc ân hạn{' '}
+                  {confirmModal.reservation.noshow_grace_minutes ?? graceMinutes}{' '}
+                  phút sau giờ hẹn. Vui lòng chắc chắn khách không đến trước khi
+                  xác nhận.
+                </div>
+              ))}
+
+            <div>
+              <label
+                htmlFor="ops-action-note"
+                className="block text-xs font-medium text-stone-600 mb-1"
+              >
+                {confirmModal.type === 'complete'
+                  ? 'Ghi chú phục vụ (tùy chọn)'
+                  : 'Lý do / ghi chú (tùy chọn)'}
+              </label>
+              <textarea
+                id="ops-action-note"
+                rows={2}
+                maxLength={500}
+                value={actionNote}
+                onChange={(e) => setActionNote(e.target.value)}
+                placeholder={
+                  confirmModal.type === 'complete'
+                    ? 'VD: Khách đã thanh toán đủ hóa đơn tại bàn...'
+                    : 'VD: Đã gọi điện 2 lần sau 15 phút không liên lạc được...'
+                }
+                className="w-full rounded-xl border border-stone-200 bg-cream/40 px-3 py-2 text-sm text-stone-800 focus:border-brand focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                disabled={isMutating}
+                onClick={() => {
+                  setConfirmModal(null);
+                  setActionNote('');
+                }}
+                className="rounded-xl border border-stone-200 px-4 py-2 text-sm font-medium text-stone-700 hover:bg-stone-50 disabled:opacity-50"
+              >
+                Quay lại
+              </button>
+              <button
+                type="button"
+                data-testid="ops-modal-confirm-btn"
+                disabled={isMutating}
+                onClick={handleConfirmModalSubmit}
+                className={`rounded-xl px-4 py-2 text-sm font-semibold text-white transition-colors disabled:opacity-50 ${
+                  confirmModal.type === 'complete'
+                    ? 'bg-brand hover:bg-brand-dark'
+                    : 'bg-orange-700 hover:bg-orange-800'
+                }`}
+              >
+                {isMutating
+                  ? 'Đang xử lý...'
+                  : confirmModal.type === 'complete'
+                    ? 'Xác nhận Hoàn thành'
+                    : 'Xác nhận Không đến'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
