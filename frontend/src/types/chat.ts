@@ -87,6 +87,8 @@ export interface ChatMessageHistoryItem {
   knowledge_sources: ChatKnowledgeSource[];
   booking_prefill_url: string | null;
   suggested_actions: string[];
+  has_sufficient_data?: boolean;
+  needs_staff_contact?: boolean;
   model: string | null;
   latency_ms: number | null;
   created_at: string;
@@ -124,6 +126,8 @@ export interface ChatMessageResponse {
   knowledge_sources: ChatKnowledgeSource[];
   booking_prefill_url: string | null;
   suggested_actions: string[];
+  has_sufficient_data?: boolean;
+  needs_staff_contact?: boolean;
   model: string;
   latency_ms: number;
   timestamp: string;

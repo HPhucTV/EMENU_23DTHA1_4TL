@@ -17,7 +17,7 @@ class AISettings(BaseSettings):
     ollama_health_timeout_seconds: float = 3.0
     ollama_keep_alive: str = "10m"
     ollama_temperature: float = 0.2
-    ollama_num_predict: int = 256
+    ollama_num_predict: int = 220
     ollama_max_retries: int = 1
     ollama_retry_backoff_seconds: float = 0.2
     ollama_circuit_breaker_threshold: int = 3

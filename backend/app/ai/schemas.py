@@ -113,6 +113,8 @@ class ChatMessageHistoryItem(BaseModel):
     knowledge_sources: list[KnowledgeSourceItem] = Field(default_factory=list)
     booking_prefill_url: str | None = None
     suggested_actions: list[str] = Field(default_factory=list)
+    has_sufficient_data: bool = True
+    needs_staff_contact: bool = False
     model: str | None = None
     latency_ms: int | None = None
     created_at: datetime
@@ -188,6 +190,8 @@ class ChatMessageResponse(BaseModel):
     knowledge_sources: list[KnowledgeSourceItem] = Field(default_factory=list)
     booking_prefill_url: str | None = None
     suggested_actions: list[str] = Field(default_factory=list)
+    has_sufficient_data: bool = True
+    needs_staff_contact: bool = False
     model: str
     latency_ms: int = Field(ge=0)
     timestamp: datetime
@@ -200,6 +204,14 @@ class RagPreviewResponse(BaseModel):
     has_menu_intent: bool
     budget_min_vnd: int | None = None
     budget_max_vnd: int | None = None
+    guest_count: int | None = None
+    budget_per_person: bool = False
+    group_total_budget_vnd: int | None = None
+    suggested_total_vnd: int | None = None
+    requested_tags: list[str] = Field(default_factory=list)
+    has_sufficient_data: bool = True
+    needs_staff_contact: bool = False
+    unavailable_mentioned_dishes: list[str] = Field(default_factory=list)
     dish_cards: list[DishCard] = Field(default_factory=list)
     knowledge_docs: list[KnowledgeSourceItem] = Field(default_factory=list)
     system_prompt_preview: str

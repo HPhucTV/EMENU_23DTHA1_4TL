@@ -58,6 +58,9 @@ describe('Web ChatWidget — Trợ lý AI Vườn Phố', () => {
     expect(
       screen.getByRole('button', { name: 'Gợi ý món chay dưới 100k' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Gợi ý món cho 4 người khoảng 500k' }),
+    ).toBeInTheDocument();
     expect(await screen.findByText('AI trực tuyến')).toBeInTheDocument();
   });
 
@@ -310,5 +313,102 @@ describe('Web ChatWidget — Trợ lý AI Vườn Phố', () => {
       'aria-pressed',
       'true',
     );
+  });
+
+  it('renders dish image + dispatches live draft sync event and shows staff hotline when missing data', async () => {
+    const syncSpy = vi.fn();
+    window.addEventListener('emenu:draft-dishes-updated', syncSpy);
+
+    vi.spyOn(chatApi, 'createChatSession').mockResolvedValue({
+      session_id: '44444444-4444-4444-8444-444444444444',
+      user_id: null,
+      created_at: '2026-12-25T17:20:00+07:00',
+      expires_at: '2027-03-25T17:20:00+07:00',
+    });
+
+    vi.spyOn(chatApi, 'sendChatMessage')
+      .mockResolvedValueOnce({
+        session_id: '44444444-4444-4444-8444-444444444444',
+        message_id: 201,
+        reply: 'Dạ em gợi ý món Đậu hũ chiên giòn có ảnh minh họa ạ.',
+        is_ai_assistant: true,
+        is_fallback: false,
+        fallback_reason: null,
+        pii_masked: false,
+        guardrail_status: 'passed',
+        guardrail_category: null,
+        dish_cards: [
+          {
+            id: 6,
+            code: 'VP-KV06',
+            name: 'Đậu hũ chiên giòn chà bông nấm',
+            category: 'Khai vị',
+            price: 79000,
+            price_formatted: '79.000 ₫',
+            currency: 'VND',
+            image_url: 'https://example.com/tofu.jpg',
+            tags: ['Chay', 'Không cay'],
+            status: 'available',
+          },
+        ],
+        knowledge_sources: [],
+        booking_prefill_url: null,
+        suggested_actions: ['Xem thực đơn'],
+        has_sufficient_data: true,
+        needs_staff_contact: false,
+        model: 'gemma3:4b',
+        latency_ms: 150,
+        timestamp: '2026-12-25T17:20:01+07:00',
+      })
+      .mockResolvedValueOnce({
+        session_id: '44444444-4444-4444-8444-444444444444',
+        message_id: 202,
+        reply:
+          'Dạ hiện hệ thống chưa có thông tin xác thực về tiện ích karaoke ạ. Anh/chị vui lòng liên hệ nhân viên qua hotline 028-0000-1988.',
+        is_ai_assistant: true,
+        is_fallback: false,
+        fallback_reason: null,
+        pii_masked: false,
+        guardrail_status: 'passed',
+        guardrail_category: null,
+        dish_cards: [],
+        knowledge_sources: [],
+        booking_prefill_url: null,
+        suggested_actions: ['Liên hệ nhân viên (028-0000-1988)', 'Xem thực đơn'],
+        has_sufficient_data: false,
+        needs_staff_contact: true,
+        model: 'rag-missing-data-v1',
+        latency_ms: 12,
+        timestamp: '2026-12-25T17:20:03+07:00',
+      });
+
+    try {
+      renderWidget();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Mở Trợ lý AI Vườn Phố' }),
+      );
+
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Gợi ý món chay dưới 100k' }),
+      );
+      const img = await screen.findByAltText('Đậu hũ chiên giòn chà bông nấm');
+      expect(img).toHaveAttribute('src', 'https://example.com/tofu.jpg');
+
+      fireEvent.click(screen.getByRole('button', { name: '+ Thêm vào đơn' }));
+      expect(syncSpy).toHaveBeenCalledTimes(1);
+
+      const input = screen.getByLabelText('Nhập tin nhắn cho Trợ lý AI');
+      fireEvent.change(input, {
+        target: { value: 'Nhà hàng có phòng karaoke không?' },
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
+
+      const callLink = await screen.findByRole('link', {
+        name: /Gọi nhân viên: 028-0000-1988/,
+      });
+      expect(callLink).toHaveAttribute('href', 'tel:02800001988');
+    } finally {
+      window.removeEventListener('emenu:draft-dishes-updated', syncSpy);
+    }
   });
 });

@@ -457,6 +457,15 @@ export function MenuPage() {
   }, [draftDishes]);
 
   useEffect(() => {
+    const handleDraftSync = () => {
+      setDraftDishes(loadStoredDraftDishes());
+    };
+    window.addEventListener('emenu:draft-dishes-updated', handleDraftSync);
+    return () =>
+      window.removeEventListener('emenu:draft-dishes-updated', handleDraftSync);
+  }, []);
+
+  useEffect(() => {
     if (!detailDish) {
       return;
     }

@@ -124,6 +124,23 @@ def test_pii_masker_masks_dlg18_full_name_phone_email() -> None:
     )
 
 
+def test_pii_masker_does_not_mask_vietnamese_weekdays_in_system_prompt() -> None:
+    masker = PIIMasker()
+    for weekday in (
+        "Thứ Hai",
+        "Thứ Ba",
+        "Thứ Tư",
+        "Thứ Năm",
+        "Thứ Sáu",
+        "Thứ Bảy",
+        "Chủ Nhật",
+    ):
+        sample = f"Thời gian hệ thống hiện tại: {weekday} 20/12/2026 20:08 (GMT+7)."
+        res = masker.mask_text(sample, preserve_hotlines=masker.default_hotlines)
+        assert res.has_pii is False, sample
+        assert weekday in res.masked_text
+
+
 @pytest.mark.parametrize(
     ("raw", "expected"),
     [

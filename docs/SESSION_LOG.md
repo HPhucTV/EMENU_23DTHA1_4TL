@@ -8,18 +8,17 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-31` / `MC-41`** và **`US-32` / `MC-42`**; kế tiếp `US-33`)* |
-| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-33` (Đổi bàn/giờ, hủy ngoại lệ bởi QL, nhật ký) cùng `US-29`/`US-30` của phân hệ AI |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`), **`US-31` (`MC-41`)** và **`US-32` (`MC-42`, `FR-08`)**: API `POST /api/v1/reservations/ops/{id}/check-in`, `/complete`, `/no-show`, `GET /ops/overdue-checkins` & lọc `overdue_only` ([ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py), [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py)); nâng cấp [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) bám sát Figma `06_quan_ly_dat_cho.png` (banner nhắc quá `15 phút` tự làm mới `30s`, thao tác nhanh Check-in/Hoàn thành, hộp thoại xác nhận Hoàn thành & Không đến, khóa trạng thái cuối và đồng bộ sơ đồ bàn `US-23`) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-32` `MC-42`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất **`US-29` / `MC-39`**, **`US-30` / `MC-40`**, **`US-31` / `MC-41`** và **`US-32` / `MC-42`**; kế tiếp `US-33`)* |
+| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — hoàn thiện `US-33` (Đổi bàn/giờ, hủy ngoại lệ bởi QL, nhật ký) |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`), Chatbot AI **`US-29` (`MC-39`)** & **`US-30` (`MC-40`)**, vận hành **`US-31` (`MC-41`)** và **`US-32` (`MC-42`, `FR-08`)**: API `POST /api/v1/reservations/ops/{id}/check-in`, `/complete`, `/no-show`, `GET /ops/overdue-checkins` & lọc `overdue_only` ([ops_reservation_schemas.py](../backend/app/schemas/ops_reservation_schemas.py), [ops_reservation_service.py](../backend/app/services/ops_reservation_service.py), [reservations_router.py](../backend/app/api/v1/reservations_router.py)); nâng cấp [OperationsReservationsPage.tsx](../frontend/src/pages/OperationsReservationsPage.tsx) bám sát Figma `06_quan_ly_dat_cho.png` (banner nhắc quá `15 phút` tự làm mới `30s`, thao tác nhanh Check-in/Hoàn thành, hộp thoại xác nhận Hoàn thành & Không đến, khóa trạng thái cuối và đồng bộ sơ đồ bàn `US-23`) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-29..US-32`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Commit, push nhánh `MC-42-us-32-check-in-hoan-thanh-danh-dấu-khong-dến` mở PR vào `develop` *(lưu ý nhánh đang tách nối tiếp trên commit `MC-41` `061653a`)*; triển khai tiếp **`US-33`** (Đổi bàn/giờ chống trùng, hủy ngoại lệ chỉ Quản lý + lý do & nhật ký gửi thông báo khách).
+   - `[FS]` Merge PR `MC-42` vào `develop`; triển khai tiếp **`US-33`** (Đổi bàn/giờ chống trùng, hủy ngoại lệ chỉ Quản lý + lý do & nhật ký gửi thông báo khách).
    - `[PM]` Theo dõi EVM #2 giữa kỳ, kiểm soát tiến độ `M4` (`Tag v0.2`).
-   - `[AI]` Hoàn thiện `US-29` & `US-30` (tư vấn món realtime từ DB kèm `dish_cards[]`).
-   - `[BA]` Kiểm thử nghiệp vụ vận hành `US-31` + `US-32` (Check-in, Hoàn thành, nhắc quá 15p, Không đến & chặn trạng thái cuối) và chuẩn bị bộ `30+` câu test AI (`US-40`).
+   - `[BA]` Nghiệm thu kịch bản `US-29`/`US-30` trên Staging, kiểm thử nghiệp vụ vận hành `US-31` + `US-32` (Check-in, Hoàn thành, nhắc quá 15p, Không đến & chặn trạng thái cuối) và chuẩn bị bộ `30+` câu test AI (`US-40`).
 
 ---
 
@@ -73,6 +72,44 @@
 - **Bước tiếp theo:**
   1. Commit, push nhánh `MC-42-us-32-check-in-hoan-thanh-danh-dấu-khong-dến` và mở PR `[MC-42] [US-32] Check-in, hoàn thành, cảnh báo quá 15p & đánh dấu Không đến (FR-08)` vào `develop`.
   2. Triển khai **`US-33` (Đổi bàn/giờ chống trùng, hủy ngoại lệ bởi Quản lý có lý do, nhật ký & thông báo khách)**.
+
+### [2026-12-26 18:35 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-39-us-29-tich-hop-llm-va-khung-chat` | Jira: `MC-39` (`US-29`)
+- **Mục tiêu phiên:** Đồng bộ `origin/develop` (`b022b9b`, PR #71 `MC-40`), rà soát và hoàn thiện **`[US-29]` Tích hợp LLM và khung chat** (`FR-13`, `WBS 1.11.2.2–3`, Sprint 5, `8 SP`) đáp ứng đầy đủ 4 tiêu chí chấp nhận.
+- **Đã hoàn thành:**
+  - **Back-end Fallback Timeout vs Lỗi kết nối (`AC 4`):** Nâng cấp `build_fallback_reply(..., fallback_reason=...)` trong [prompts.py](../backend/app/ai/prompts.py) và nối `fallback_reason` tại [chat_router.py](../backend/app/api/v1/chat_router.py) để `MODEL_TIMEOUT` trả thông báo tiếng Việt rõ ràng (*"quá thời gian chờ"*) kèm hướng dẫn `/menu`, `/booking` và hotline; lỗi kết nối giữ thông báo gián đoạn an toàn.
+  - **Front-end `ChatWidget` UX & Trạng thái Live (`AC 1`, `AC 3`, `AC 4`):** Cập nhật [ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx) — hiển thị nhãn `Trợ lý AI` trên từng bong bóng phản hồi (kể cả khi khôi phục lịch sử), đồng bộ badge `AI trực tuyến` / `Chế độ dự phòng` theo trạng thái thực tế của từng lượt gửi, hỗ trợ đóng khung chat bằng phím `Escape`, hiển thị thông báo phân biệt timeout vs lỗi kèm nút **`Thử lại`** và link `/menu` + `/booking`, bổ sung bộ đếm ký tự khi đạt `>= 800/1000`. Giữ nguyên Zero File-Overlap với `CustomerLayout.tsx` và `HomePage.tsx`.
+  - **Bộ kiểm thử nghiệm thu `US-29`:**
+    - Back-end: [test_us29_llm_integration_and_chat_persistence.py](../backend/tests/ai/test_us29_llm_integration_and_chat_persistence.py) (`4` test xác nhận payload `US-15` `gemma3:4b`/`temperature=0.2`/`keep_alive=10m`/`num_predict=220`, chuyển tự động sang `llama3.1:8b` khi 404, lưu đa lượt & khôi phục lịch sử đã che PII kèm JWT `user_id`, fallback cho `ReadTimeout`/`ConnectError`/HTTP `500`).
+    - Front-end: [US29ChatIntegration.test.tsx](../frontend/src/test/US29ChatIntegration.test.tsx) (`2` test tích hợp `CustomerLayout` xuyên suốt `/`, `/menu`, `/booking`, công bố trợ lý AI, đóng bằng `Escape`, fallback `MODEL_TIMEOUT`, nút `Thử lại` & lỗi Axios `ECONNABORTED`).
+  - **Tài liệu:** Cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-29` `MC-39`) và [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:**
+  - Tham số `fallback_reason` ở `build_fallback_reply` có giá trị mặc định `None` để tương thích ngược hoàn toàn.
+- **Vấn đề / Blocker:** Không có; nhánh sẵn sàng để AI Dev push & mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: toàn bộ `205 passed, 1 skipped` (`201` bài hiện hữu + `4/4` bài mới trong [test_us29_llm_integration_and_chat_persistence.py](../backend/tests/ai/test_us29_llm_integration_and_chat_persistence.py) đạt ở lượt chạy kiểm tra lại sau khi sửa mock; `1` test `btree_gist` chỉ chạy trên PostgreSQL CI).
+  - Front-end `npm.cmd test` (`vitest run`): **`16/16 files, 57/57 tests passed`** (gồm `5/5` bài trong [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx) và `2/2` bài trong [US29ChatIntegration.test.tsx](../frontend/src/test/US29ChatIntegration.test.tsx)).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **đạt (`0` lỗi)**.
+- **Bước tiếp theo:**
+  - AI Dev kiểm tra lại mã Jira `MC-39`, push nhánh và mở PR vào `develop`.
+
+### [2026-12-25 17:28 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-40-us-30-chatbot-tu-van-mon-va-chinh-sach` | Jira: `MC-40` (`US-30`)
+- **Mục tiêu phiên:** Đồng bộ `origin/develop` (`2887399` gồm `US-31`) và hoàn thiện **`[US-30]` Chatbot tư vấn món và chính sách** (`FR-13`, `WBS 1.11.2.2.2`, Sprint 5, `8 SP`).
+- **Đã hoàn thành:**
+  - **Đồng bộ & bảo toàn cải tiến AI:** Tách nhánh mới từ `develop` (`2887399`) và cherry-pick sạch 3 commit cục bộ (`a164662` lọc món cay, `e0b461b` hướng dẫn Chatbox, `92ac089` tối ưu prompt CPU & sửa che nhầm `Chủ Nhật`).
+  - **AC 1 — Dữ liệu hệ thống realtime tại thời điểm hỏi:** Nâng cấp [rag_retriever.py](../backend/app/ai/rag_retriever.py) đọc trực tiếp `get_public_business_configs(db)` (`opening_hour`, `closing_hour`, tỷ lệ cọc `%`, cọc tối thiểu/khách, mốc hoàn `100%/50%/0%`, giữ bàn `10p`, sửa món, tối đa phần/món) & bảng `areas` đang hoạt động; cập nhật [prompts.py](../backend/app/ai/prompts.py) (`build_live_policy_text` & `build_fallback_reply`) để cả chế độ AI online lẫn fallback đều phản ánh tức thì thay đổi từ `/ops/settings`. Nhận diện món `out_of_stock` khách hỏi đích danh (cảnh báo *Tạm hết*, không đưa vào `dish_cards[]`) và ẩn tuyệt đối món `discontinued`.
+  - **AC 2 — Gợi ý theo ngân sách, số người, nhãn món & thẻ món:** Bổ sung `extract_guest_count_for_menu`, `extract_budget_info` (hỗ trợ cả ngân sách nhóm `500k` và ngân sách mỗi người `150k/người`), chọn tổ hợp món cân đối đa danh mục trong ngân sách, ánh xạ đồng nghĩa đầy đủ các nhãn tiếng Việt (`Đặc sản`, `Bán chạy`, `Thanh đạm`, `Ít dầu mỡ`, `Trẻ em thích`, `Gia đình`, `Nhóm 4 người`, `Chay`, `Không cay`...). Cập nhật [booking_assistant.py](../backend/app/ai/booking_assistant.py) tránh định tuyến nhầm câu hỏi ngân sách/chính sách sang đặt bàn. Nâng cấp [ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx) (ảnh món có placeholder fallback `VP` khi lỗi ảnh, tên món `line-clamp-2`, giá VNĐ, nhãn, phát sự kiện `emenu:draft-dishes-updated`) và [MenuPage.tsx](../frontend/src/pages/MenuPage.tsx) (lắng nghe cập nhật giỏ nháp live).
+  - **AC 3 — Thiếu dữ liệu nói rõ chưa có thông tin & hướng dẫn liên hệ NV:** Mở rộng phát hiện tiện ích chưa xác thực (`karaoke`, `thú cưng`, `đậu xe`, `wifi`...), món không có trong thực đơn (`sushi`, `pizza`, `phở bò`...) và bộ lọc quá chặt (0 món khớp). Khi thiếu dữ liệu, [chat_router.py](../backend/app/api/v1/chat_router.py) trả trực tiếp `build_missing_data_reply` (`has_sufficient_data=false`, `needs_staff_contact=true`, `dish_cards=[]`, không gọi LLM để tránh bịa tin) và [ChatWidget.tsx](../frontend/src/components/ChatWidget.tsx) hiển thị nút gọi hotline **`028-0000-1988`**.
+  - **Kiểm thử & Tài liệu:** Thêm [test_us30_menu_and_policy_advisor.py](../backend/tests/ai/test_us30_menu_and_policy_advisor.py) và mở rộng [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx); cập nhật [ROADMAP.md](ROADMAP.md) & [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:**
+  - Các trường mới (`has_sufficient_data`, `needs_staff_contact`, thông tin ngân sách/số người trong `/rag-preview`) đều có giá trị mặc định tương thích ngược hoàn toàn với Chat API Contract cũ.
+- **Vấn đề / Blocker:** Không có; nhánh sẵn sàng để AI Dev push & mở PR vào `develop`.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`201 passed, 1 skipped`** (gồm `4/4` test mới trong [test_us30_menu_and_policy_advisor.py](../backend/tests/ai/test_us30_menu_and_policy_advisor.py); `1` test `btree_gist` chỉ chạy trên PostgreSQL CI).
+  - Front-end `npm.cmd test` (`vitest run`): **`15/15 files, 55/55 tests passed`** (gồm `5/5` test trong [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx)).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **đạt (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. AI Dev push nhánh (hoặc đổi tên nhánh nếu mã Jira khác `MC-40`) và mở PR vào `develop`.
+  2. BA test nghiệm thu 3 AC của `US-30` trên web / Staging.
 
 ### [2026-12-23 09:20 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-41-us-31-danh-sach-lọc-va-chi-tiết-dơn-dặt-chỗ` | Jira: `MC-41`
 - **Mục tiêu phiên:** Đồng bộ nhánh `MC-41` lên `origin/develop` (`1d9fa1c`) và triển khai **`[US-31]` Danh sách, lọc và chi tiết đơn đặt chỗ** (`FR-08`, `WBS 1.11.3.1`, Sprint 5, `5 SP`: lọc theo ngày, trạng thái, khu vực, mã đơn, số điện thoại; xem chi tiết gồm khách, bàn, món, khoản cọc, lịch sử thay đổi; chỉ Nhân viên và Quản lý truy cập).
