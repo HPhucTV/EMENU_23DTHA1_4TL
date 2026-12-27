@@ -42,6 +42,17 @@
 
 ## Nhật ký các phiên làm việc
 
+### [2026-12-27 11:25 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-86-fs-hoan-thiện-react-js-chat-widget-thẻ-mon-them-vao-dơn-feedback-fallback-ui` | Jira: `MC-34` / `MC-86`
+- **Mục tiêu phiên:** Bổ sung trải nghiệm **Quét mã QR thanh toán VNPay Sandbox (`VNPAYQR`)** trên trang xác nhận đặt cọc (`BookingConfirmPage`) và cấu hình tệp môi trường local `backend/.env` (bị `.gitignore` chặn, không commit secret lên Git).
+- **Đã hoàn thành:**
+  - Tạo [VnpayQrPanel.tsx](../frontend/src/components/VnpayQrPanel.tsx): sinh mã QR vector SVG cục bộ bằng `qrcode` từ `payment_url` đã ký `HMAC-SHA512` của VNPay Sandbox (không gửi URL ra dịch vụ QR bên thứ ba, không dùng `dangerouslySetInnerHTML`), hiển thị đếm ngược giữ bàn `MM:SS`, mã đơn, mã giao dịch `txn_ref`, số tiền `VNĐ`, nút **Mở cổng VNPay Sandbox ngay →** và nút **Kiểm tra trạng thái**.
+  - Nâng cấp [BookingConfirmPage.tsx](../frontend/src/pages/BookingConfirmPage.tsx): bổ sung bộ chọn 3 phương thức (`Cổng VNPay Sandbox`, `Quét mã QR · VNPAY-QR Sandbox`, `Thẻ ATM / Ngân hàng nội địa NCB Test`), tự động polling `5s` khi đang mở QR để nhận diện đơn chuyển `Đã xác nhận` và giữ nguyên nguyên tắc không thu thập/lưu số thẻ.
+  - Cấu hình `backend/.env` cục bộ (gitignored) với tài khoản VNPay Sandbox của nhóm; xác minh `get_payment_gateway('vnpay')` ký thành công `vnp_BankCode=VNPAYQR` và `git diff` không chứa bất kỳ secret nào.
+  - Mở rộng [BookingConfirmPage.test.tsx](../frontend/src/test/BookingConfirmPage.test.tsx) (`5/5` passed).
+- **Kiểm thử đã chạy:**
+  - Front-end `npm.cmd run test`: **`16/16` file, `65/65` passed**; `npm.cmd run build`: **0 lỗi (`2.24s`)**.
+  - Back-end smoke check ký URL `VNPAYQR` HMAC-SHA512 với `backend/.env`: **đạt**; kiểm tra không rò rỉ secret trong Git: **đạt**.
+
 ### [2026-12-27 11:12 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-86-fs-hoan-thiện-react-js-chat-widget-thẻ-mon-them-vao-dơn-feedback-fallback-ui` | Jira: `MC-86`
 - **Mục tiêu phiên:** Thực hiện task song song Sprint 5 **`[FS]` Hoàn thiện ReactJS ChatWidget (thẻ món "Thêm vào đơn", feedback, fallback UI)** (`EP-07 / US-29,30 (FE)`, `WBS 1.11.2.3.1`, phạm vi `frontend/src/components/chat/`).
 - **Đã hoàn thành:**

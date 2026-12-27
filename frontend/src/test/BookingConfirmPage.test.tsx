@@ -442,4 +442,73 @@ describe('US-22 & US-24 BookingConfirmPage + VNPay Sandbox Redirect (FR-06, FR-0
       'DEP5020261218115000A1B2C3',
     );
   });
+
+  it('generates local SVG QR code for VNPAY-QR method, displays transaction info, and redirects on CTA click', async () => {
+    const qrSandboxUrl =
+      'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=16500000&vnp_BankCode=VNPAYQR&vnp_TxnRef=DEP5020261218115000A1B2C3&vnp_SecureHash=abcd';
+
+    vi.spyOn(
+      reservationsApi,
+      'fetchReservationPreDepositSummary',
+    ).mockResolvedValue({
+      ...MOCK_SUMMARY_WITH_FOOD,
+      preorder_confirmed: true,
+    });
+    vi.spyOn(
+      paymentsApi,
+      'fetchReservationDepositTransactions',
+    ).mockResolvedValue({
+      reservation_id: 50,
+      reservation_code: 'VP-261215-FOOD01',
+      total: 0,
+      items: [],
+    });
+    const createDepositSpy = vi
+      .spyOn(paymentsApi, 'createDepositPayment')
+      .mockResolvedValue({
+        ...MOCK_PAYMENT_RESPONSE,
+        payment_url: qrSandboxUrl,
+      });
+    const redirectSpy = vi
+      .spyOn(paymentsApi, 'redirectToPaymentGateway')
+      .mockImplementation(() => undefined);
+
+    renderPage('/booking/50/confirm');
+
+    await screen.findByTestId('confirm-deposit-amount');
+
+    // Chọn phương thức Quét mã QR · VNPAY-QR Sandbox
+    fireEvent.click(screen.getByTestId('payment-method-qr'));
+    expect(screen.getByTestId('confirm-deposit-cta')).toHaveTextContent(
+      /Tạo mã QR đặt cọc/i,
+    );
+
+    fireEvent.click(screen.getByTestId('policy-agree-checkbox'));
+    fireEvent.click(screen.getByTestId('confirm-deposit-cta'));
+
+    await waitFor(() => {
+      expect(createDepositSpy).toHaveBeenCalledWith({
+        reservation_id: 50,
+        accepted_cancellation_policy: true,
+        provider: 'vnpay',
+        bank_code: 'VNPAYQR',
+        locale: 'vn',
+      });
+    });
+
+    // Hiển thị panel mã QR cục bộ (không auto-redirect làm mất QR)
+    expect(redirectSpy).not.toHaveBeenCalled();
+    expect(await screen.findByTestId('vnpay-qr-panel')).toBeInTheDocument();
+    const qrImg = await screen.findByTestId('vnpay-qr-image');
+    expect(qrImg.getAttribute('src')).toMatch(
+      /^data:image\/svg\+xml;charset=utf-8,/,
+    );
+    expect(screen.getByTestId('vnpay-qr-txn-ref')).toHaveTextContent(
+      'DEP5020261218115000A1B2C3',
+    );
+
+    // Nhấn nút mở cổng VNPay Sandbox từ panel QR -> điều hướng tới URL đã ký
+    fireEvent.click(screen.getByTestId('vnpay-qr-open-gateway-btn'));
+    expect(redirectSpy).toHaveBeenCalledWith(qrSandboxUrl);
+  });
 });
