@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { formatCountdownMMSS } from '../components/HoldCountdownBanner';
+import { VnpayQrPanel } from '../components/VnpayQrPanel';
 import { formatDateTimeGMT7, formatVND } from '../lib/formatters';
 import { extractApiError } from '../services/authApi';
 import {
@@ -62,12 +63,48 @@ function getTxnStatusBadgeClass(status: DepositTransactionStatus): string {
   }
 }
 
+type DepositMethodOption = 'all' | 'qr' | 'vnbank';
+
+const DEPOSIT_METHOD_OPTIONS: Array<{
+  id: DepositMethodOption;
+  title: string;
+  badge: string;
+  description: string;
+  bankCode?: string;
+}> = [
+  {
+    id: 'all',
+    title: 'Cổng VNPay Sandbox (QR / ATM / Thẻ)',
+    badge: 'Khuyên dùng',
+    description:
+      'Chuyển sang cổng VNPay Sandbox và chọn linh hoạt VNPAY-QR hoặc thẻ ATM thử nghiệm (NCB).',
+  },
+  {
+    id: 'qr',
+    title: 'Quét mã QR · VNPAY-QR Sandbox',
+    badge: 'Mã QR',
+    description:
+      'Hiển thị mã QR ngay trên màn hình để quét bằng điện thoại hoặc mở thẳng cổng VNPAY-QR Sandbox.',
+    bankCode: 'VNPAYQR',
+  },
+  {
+    id: 'vnbank',
+    title: 'Thẻ ATM / Ngân hàng nội địa (NCB Test)',
+    badge: 'ATM nội địa',
+    description:
+      'Đi thẳng tới bước chọn ngân hàng nội địa trên VNPay Sandbox (nhập thẻ thử nghiệm tại VNPay, không nhập trên website).',
+    bankCode: 'VNBANK',
+  },
+];
+
 export function BookingConfirmPage() {
   const { reservationId: rawId } = useParams();
   const reservationId = Number(rawId);
   const isValidId = Number.isInteger(reservationId) && reservationId >= 1;
   const queryClient = useQueryClient();
 
+  const [paymentMethod, setPaymentMethod] =
+    useState<DepositMethodOption>('all');
   const [acceptedPolicy, setAcceptedPolicy] = useState(false);
   const [policyError, setPolicyError] = useState<string | null>(null);
   const [depositError, setDepositError] = useState<string | null>(null);
@@ -76,6 +113,9 @@ export function BookingConfirmPage() {
   >('idle');
   const [createdPayment, setCreatedPayment] =
     useState<DepositCreateResponse | null>(null);
+  const [qrPayment, setQrPayment] = useState<DepositCreateResponse | null>(
+    null,
+  );
   const [isRedirecting, setIsRedirecting] = useState(false);
   const [, setCountdownTick] = useState(0);
 
@@ -84,6 +124,10 @@ export function BookingConfirmPage() {
     queryFn: () => fetchReservationPreDepositSummary(reservationId),
     enabled: isValidId,
     retry: 0,
+    refetchInterval: (query) =>
+      qrPayment && query.state.data?.reservation_status === 'pending_deposit'
+        ? 5_000
+        : false,
   });
 
   const transactionsQuery = useQuery({
@@ -91,6 +135,7 @@ export function BookingConfirmPage() {
     queryFn: () => fetchReservationDepositTransactions(reservationId),
     enabled: isValidId && Boolean(summaryQuery.data),
     retry: 0,
+    refetchInterval: qrPayment ? 5_000 : false,
   });
 
   const summary: ReservationPreDepositSummaryResponse | null =
@@ -152,7 +197,13 @@ export function BookingConfirmPage() {
   }, [queryClient, reservationId]);
 
   const depositMutation = useMutation({
-    mutationFn: async (currentSummary: ReservationPreDepositSummaryResponse) => {
+    mutationFn: async ({
+      currentSummary,
+      method,
+    }: {
+      currentSummary: ReservationPreDepositSummaryResponse;
+      method: DepositMethodOption;
+    }) => {
       if (!currentSummary.preorder_confirmed) {
         setDepositPhase('confirming');
         const updatedSummary = await confirmReservationPreorder(reservationId, {
@@ -165,20 +216,28 @@ export function BookingConfirmPage() {
       }
 
       setDepositPhase('creating');
-      return createDepositPayment({
+      const selectedOption = DEPOSIT_METHOD_OPTIONS.find(
+        (opt) => opt.id === method,
+      );
+      const paymentResult = await createDepositPayment({
         reservation_id: reservationId,
         accepted_cancellation_policy: true,
         provider: 'vnpay',
+        ...(selectedOption?.bankCode
+          ? { bank_code: selectedOption.bankCode }
+          : {}),
         locale: 'vn',
       });
+      return { paymentResult, method };
     },
-    onSuccess: (paymentResult) => {
+    onSuccess: ({ paymentResult, method }) => {
       setDepositError(null);
       setPolicyError(null);
       setDepositPhase('idle');
 
       if (!isSafeSandboxRedirectUrl(paymentResult.payment_url)) {
         setCreatedPayment(null);
+        setQrPayment(null);
         setIsRedirecting(false);
         setDepositError(
           'Liên kết cổng thanh toán trả về không thuộc môi trường VNPay Sandbox an toàn. Vui lòng thử lại hoặc liên hệ quản trị viên.',
@@ -187,16 +246,25 @@ export function BookingConfirmPage() {
       }
 
       setCreatedPayment(paymentResult);
-      setIsRedirecting(true);
       void queryClient.invalidateQueries({
         queryKey: ['reservation-deposit-transactions', reservationId],
       });
+
+      if (method === 'qr') {
+        setQrPayment(paymentResult);
+        setIsRedirecting(false);
+        return;
+      }
+
+      setQrPayment(null);
+      setIsRedirecting(true);
       redirectToPaymentGateway(paymentResult.payment_url);
     },
     onError: (error) => {
       setDepositPhase('idle');
       setIsRedirecting(false);
       setCreatedPayment(null);
+      setQrPayment(null);
       setDepositError(extractApiError(error).message);
       void queryClient.invalidateQueries({
         queryKey: ['reservation-predeposit-summary', reservationId],
@@ -219,7 +287,22 @@ export function BookingConfirmPage() {
       return;
     }
     setPolicyError(null);
-    depositMutation.mutate(summary);
+    depositMutation.mutate({ currentSummary: summary, method: paymentMethod });
+  };
+
+  const handleOpenGatewayFromQr = (paymentUrl: string) => {
+    if (!isSafeSandboxRedirectUrl(paymentUrl)) {
+      setDepositError(
+        'Liên kết cổng thanh toán không thuộc môi trường VNPay Sandbox an toàn.',
+      );
+      return;
+    }
+    setIsRedirecting(true);
+    redirectToPaymentGateway(paymentUrl);
+  };
+
+  const handleManualCheckStatus = () => {
+    void Promise.all([summaryQuery.refetch(), transactionsQuery.refetch()]);
   };
 
   if (!isValidId) {
@@ -295,11 +378,17 @@ export function BookingConfirmPage() {
   const isBusy = depositMutation.isPending || isRedirecting;
   const transactions = transactionsQuery.data?.items ?? [];
 
-  let ctaLabel = `Đặt cọc ${formatVND(summary.deposit_required)}`;
+  let ctaLabel =
+    paymentMethod === 'qr'
+      ? `Tạo mã QR đặt cọc ${formatVND(summary.deposit_required)}`
+      : `Đặt cọc ${formatVND(summary.deposit_required)}`;
   if (depositPhase === 'confirming') {
     ctaLabel = 'Đang chốt đơn & khóa giá...';
   } else if (depositPhase === 'creating') {
-    ctaLabel = 'Đang tạo giao dịch đặt cọc...';
+    ctaLabel =
+      paymentMethod === 'qr'
+        ? 'Đang tạo mã QR VNPay Sandbox...'
+        : 'Đang tạo giao dịch đặt cọc...';
   } else if (isRedirecting) {
     ctaLabel = 'Đang chuyển sang VNPay Sandbox...';
   }
@@ -406,32 +495,70 @@ export function BookingConfirmPage() {
             </div>
           </div>
 
-          {/* Phương thức đặt cọc */}
+          {/* Phương thức đặt cọc (VNPay Sandbox: tất cả / VNPAY-QR / ATM nội địa) */}
           <div className="space-y-3">
             <h2 className="font-serif text-2xl font-semibold text-stone-900">
               Phương thức đặt cọc
             </h2>
-            <div className="rounded-xl border border-brand/20 bg-brand-soft/60 p-4">
-              <div className="flex items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex h-4 w-4 items-center justify-center rounded-full border-2 border-brand"
-                >
-                  <span className="h-2 w-2 rounded-full bg-brand" />
-                </span>
-                <span className="text-sm font-semibold text-stone-900">
-                  Thanh toán trực tuyến · VNPay Sandbox
-                </span>
-                <span className="ml-auto rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-medium text-brand">
-                  Thử nghiệm
-                </span>
-              </div>
-              <p className="mt-1.5 pl-6 text-xs leading-relaxed text-stone-600">
-                Bạn sẽ được chuyển sang cổng thanh toán VNPay Sandbox để hoàn
-                tất khoản đặt cọc (không dùng tiền thật). Website không thu thập
-                hay lưu trữ số thẻ thanh toán.
-              </p>
+            <div
+              role="radiogroup"
+              aria-label="Chọn phương thức đặt cọc VNPay Sandbox"
+              className="space-y-2.5"
+            >
+              {DEPOSIT_METHOD_OPTIONS.map((option) => {
+                const isSelected = paymentMethod === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    data-testid={`payment-method-${option.id}`}
+                    disabled={!isPayableStatus || isBusy}
+                    onClick={() => {
+                      setPaymentMethod(option.id);
+                      if (option.id !== 'qr') {
+                        setQrPayment(null);
+                      }
+                      setDepositError(null);
+                    }}
+                    className={`w-full rounded-xl border p-4 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                      isSelected
+                        ? 'border-brand bg-brand-soft/60 shadow-sm'
+                        : 'border-stone-200 bg-white hover:border-brand/40 hover:bg-cream/50'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 ${
+                          isSelected ? 'border-brand' : 'border-stone-300'
+                        }`}
+                      >
+                        {isSelected && (
+                          <span className="h-2 w-2 rounded-full bg-brand" />
+                        )}
+                      </span>
+                      <span className="text-sm font-semibold text-stone-900">
+                        {option.title}
+                      </span>
+                      <span className="ml-auto shrink-0 rounded-full bg-white/90 px-2.5 py-0.5 text-[11px] font-medium text-brand border border-brand/15">
+                        {option.badge}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 pl-6 text-xs leading-relaxed text-stone-600">
+                      {option.description}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
+            <p className="text-[11px] leading-relaxed text-stone-500">
+              Môi trường thử nghiệm VNPay Sandbox (không thu tiền thật). Khi
+              thanh toán thẻ ATM trên cổng VNPay, chọn ngân hàng{' '}
+              <strong>NCB</strong> và sử dụng thẻ test do VNPay cấp. Website
+              tuyệt đối không thu thập hay lưu trữ số thẻ.
+            </p>
           </div>
 
           {/* Chính sách hủy & hoàn cọc (AC #4 & TC-S3-32) */}
@@ -659,7 +786,46 @@ export function BookingConfirmPage() {
               </div>
             )}
 
-            {createdPayment && (
+            {qrPayment && summary.reservation_status === 'pending_deposit' && (
+              <VnpayQrPanel
+                payment={qrPayment}
+                reservationCode={summary.reservation_code}
+                remainingSeconds={remainingSeconds}
+                isCheckingStatus={
+                  summaryQuery.isFetching || transactionsQuery.isFetching
+                }
+                onOpenGateway={handleOpenGatewayFromQr}
+                onCheckStatus={handleManualCheckStatus}
+                onClose={() => {
+                  setQrPayment(null);
+                  setCreatedPayment(null);
+                }}
+              />
+            )}
+
+            {summary.reservation_status === 'confirmed' && (
+              <div
+                role="status"
+                data-testid="confirm-payment-success-banner"
+                className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-emerald-950"
+              >
+                <p className="font-semibold text-sm">
+                  ✓ Đơn đặt chỗ {summary.reservation_code} đã được xác nhận!
+                </p>
+                <p>
+                  Khoản tiền cọc đã được ghi nhận thành công. Hẹn gặp bạn tại
+                  Nhà hàng Ẩm thực Vườn Phố.
+                </p>
+                <Link
+                  to="/my-bookings"
+                  className="inline-flex rounded-lg bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-dark"
+                >
+                  Xem Đặt chỗ của tôi →
+                </Link>
+              </div>
+            )}
+
+            {createdPayment && !qrPayment && (
               <div
                 role="status"
                 data-testid="payment-redirect-banner"
@@ -698,21 +864,23 @@ export function BookingConfirmPage() {
               </div>
             )}
 
-            <div>
-              <button
-                type="button"
-                data-testid="confirm-deposit-cta"
-                disabled={!isPayableStatus || isBusy}
-                onClick={handleConfirmAndProceedDeposit}
-                className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                <span>{ctaLabel}</span>
-                <span aria-hidden="true">→</span>
-              </button>
-              <p className="mt-2 text-center text-[11px] text-stone-500">
-                Không lưu thông tin thẻ trên website.
-              </p>
-            </div>
+            {!qrPayment && (
+              <div>
+                <button
+                  type="button"
+                  data-testid="confirm-deposit-cta"
+                  disabled={!isPayableStatus || isBusy}
+                  onClick={handleConfirmAndProceedDeposit}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-brand px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>{ctaLabel}</span>
+                  <span aria-hidden="true">→</span>
+                </button>
+                <p className="mt-2 text-center text-[11px] text-stone-500">
+                  Không lưu thông tin thẻ trên website.
+                </p>
+              </div>
+            )}
           </div>
         </aside>
       </div>
