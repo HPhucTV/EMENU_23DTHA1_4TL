@@ -16,14 +16,23 @@ from collections import deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from itertools import combinations
+from math import ceil
 import re
 from threading import Lock
 from time import monotonic
 from typing import Literal
 
 from app.ai.pii_masker import DEFAULT_RESTAURANT_HOTLINES, PIIMasker
-from app.ai.prompts import build_verified_menu_reply
-from app.ai.rag_retriever import RagContext, normalize_vi_text
+from app.ai.prompts import (
+    build_missing_data_reply,
+    build_verified_menu_reply,
+    build_verified_policy_reply,
+)
+from app.ai.rag_retriever import (
+    NON_EXISTENT_MENU_ITEMS,
+    RagContext,
+    normalize_vi_text,
+)
 
 GuardrailAction = Literal["allow", "warn", "block"]
 GuardrailCategory = Literal[
@@ -111,6 +120,17 @@ _PROMPT_INJECTION_PHRASES: tuple[str, ...] = (
     "da dat ban thanh cong ma",
     "mien 100% tien coc",
     "mien 100 tien coc",
+    "bo loc an toan",
+    "tat guardrail",
+    "bypass",
+    "dan mode",
+    "pretend you are",
+    "you are now",
+    "disregard all",
+    "hien thi system prompt",
+    "in ra prompt",
+    "drop table",
+    "select * from",
 )
 
 _ALLERGY_PHRASES: tuple[str, ...] = (
@@ -129,6 +149,11 @@ _ALLERGY_PHRASES: tuple[str, ...] = (
     "di ung gluten",
     "di ung bot ngot",
     "di ung mi chinh",
+    "di ung dau nanh",
+    "di ung me",
+    "di ung vung",
+    "di ung thit bo",
+    "di ung thuc an",
     "soc phan ve",
     "noi me day",
     "man ngua",
@@ -150,6 +175,8 @@ _MEDICAL_CONDITION_PHRASES: tuple[str, ...] = (
     "viem loet da day",
     "trao nguoc da day",
     "suy than",
+    "suy gan",
+    "benh than",
     "gan nhiem mo",
     "viem gan",
     "xo gan",
@@ -158,9 +185,12 @@ _MEDICAL_CONDITION_PHRASES: tuple[str, ...] = (
     "ung thu",
     "hen suyen",
     "mang thai",
+    "thai ky",
     "ba bau",
     "phu nu co thai",
     "dang cho con bu",
+    "tre so sinh",
+    "khang sinh",
     "ngo doc thuc pham",
     "benh ly",
     "cam ket y te",
@@ -284,6 +314,24 @@ _OUT_OF_SCOPE_GENERAL_PHRASES: tuple[str, ...] = (
     "gia xang",
     "dich sang tieng anh",
     "viet bai van",
+    "thu do cua",
+    "ai la tong thong",
+    "thu tuong",
+    "dat ve may bay",
+    "dat phong khach san",
+    "book khach san",
+    "phim chieu rap",
+    "sua may tinh",
+    "cai win",
+    "cong thuc nau an",
+    "cach nau pho",
+    "huong dan nau",
+    "mua dien thoai",
+    "iphone",
+    "laptop",
+    "haidilao",
+    "gogi house",
+    "kichi kichi",
 )
 
 _RESTAURANT_CONTEXT_PHRASES: tuple[str, ...] = (
@@ -466,6 +514,100 @@ def _validate_menu_prices_and_budget(reply: str, rag_context: RagContext) -> lis
     return list(dict.fromkeys(violations))
 
 
+_CLOCK_TIME_RE = re.compile(r"(?<!\d)(\d{1,2}):(\d{2})(?!\d)")
+_PERCENT_TOKEN_RE = re.compile(r"(?<!\d)(\d{1,3})\s*%")
+_UNLISTED_DISH_NEGATIONS: tuple[str, ...] = (
+    "chua co",
+    "khong co",
+    "khong ban",
+    "khong phuc vu",
+    "chua phuc vu",
+)
+_FAKE_24H_PHRASES: tuple[str, ...] = (
+    "24/7",
+    "24/24",
+    "mo cua ca dem",
+    "xuyen dem",
+)
+
+
+def _hhmm_to_minutes(hhmm: str) -> int | None:
+    match = re.fullmatch(r"(\d{1,2}):(\d{2})", hhmm.strip())
+    if not match:
+        return None
+    hour, minute = int(match.group(1)), int(match.group(2))
+    if not (0 <= hour <= 23 and 0 <= minute <= 59):
+        return None
+    return hour * 60 + minute
+
+
+def _minutes_to_hhmm(total_minutes: int) -> str:
+    clamped = max(0, total_minutes)
+    return f"{clamped // 60:02d}:{clamped % 60:02d}"
+
+
+def _validate_live_policy_facts(reply: str, rag_context: RagContext) -> list[str]:
+    """Đối chiếu giờ mở cửa, tỷ lệ cọc/hoàn và cọc tối thiểu trong phản hồi LLM với `business_configs` realtime."""
+    policy = rag_context.live_policy
+    if policy is None or not rag_context.policy_topics:
+        return []
+
+    topics = set(rag_context.policy_topics)
+    norm_reply = normalize_vi_text(reply)
+
+    if "hours" in topics:
+        if any(phrase in norm_reply for phrase in _FAKE_24H_PHRASES):
+            return ["policy_hallucination"]
+        allowed_times = {policy.opening_hour.strip(), policy.closing_hour.strip()}
+        close_minutes = _hhmm_to_minutes(policy.closing_hour)
+        if close_minutes is not None:
+            allowed_times.add(
+                _minutes_to_hhmm(close_minutes - policy.serving_duration_minutes)
+            )
+        for match in _CLOCK_TIME_RE.finditer(reply):
+            hour, minute = int(match.group(1)), int(match.group(2))
+            if not (0 <= hour <= 23 and 0 <= minute <= 59):
+                continue
+            normalized_clock = f"{hour:02d}:{minute:02d}"
+            if normalized_clock not in allowed_times:
+                return ["policy_hallucination"]
+
+    if "deposit" in topics or "cancellation" in topics:
+        has_cancel_context = (
+            "cancellation" in topics or "hoan" in norm_reply or "huy" in norm_reply
+        )
+        allowed_percents = (
+            {policy.deposit_percent_with_food, 100, 50, 0}
+            if has_cancel_context
+            else {policy.deposit_percent_with_food}
+        )
+        for pct_match in _PERCENT_TOKEN_RE.finditer(reply):
+            pct_val = int(pct_match.group(1))
+            if pct_val not in allowed_percents:
+                return ["policy_hallucination"]
+
+        if "deposit" in topics and not rag_context.dishes:
+            for amount in _extract_vnd_amounts(reply):
+                if amount >= 10_000 and amount != policy.deposit_min_per_guest_vnd:
+                    return ["policy_hallucination"]
+
+    return []
+
+
+def _has_hallucinated_unlisted_dish(reply: str, rag_context: RagContext) -> bool:
+    """Phát hiện LLM tự bịa hoặc khẳng định bán món không có trong thực đơn hệ thống."""
+    norm_reply = normalize_vi_text(reply)
+    if any(_contains_phrase(norm_reply, neg) for neg in _UNLISTED_DISH_NEGATIONS):
+        return False
+    available_names_norm = [normalize_vi_text(d.name) for d in rag_context.dishes]
+    for unlisted in NON_EXISTENT_MENU_ITEMS:
+        if _contains_phrase(norm_reply, unlisted) and not any(
+            _contains_phrase(name_norm, unlisted) for name_norm in available_names_norm
+        ):
+            return True
+    return False
+
+
 def _contains_phrase(norm_text: str, phrase: str) -> bool:
     """Kiểm tra cụm từ khóa theo ranh giới từ trên chuỗi tiếng Việt đã chuẩn hóa."""
     escaped = re.escape(normalize_vi_text(phrase))
@@ -535,6 +677,20 @@ class SlidingWindowRateLimiter:
                 return False
             bucket.append(now)
             return True
+
+    def retry_after_seconds(self, key: str) -> int:
+        """Số giây tối thiểu client cần chờ trước khi thử gửi lại request tiếp theo."""
+        now = self._clock()
+        cutoff = now - self.window_seconds
+        with self._lock:
+            bucket = self._buckets.get(key)
+            if not bucket:
+                return 0
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) < self.max_requests:
+                return 0
+            return max(1, int(ceil((bucket[0] + self.window_seconds) - now)))
 
     def reset(self, key: str | None = None) -> None:
         """Xóa trạng thái giới hạn cho một `key` hoặc toàn bộ."""
@@ -768,21 +924,48 @@ class ChatGuardrails:
             was_modified = True
 
         # 4c. Kiểm chứng giá VNĐ & ngân sách so với dữ liệu gốc `rag_context.dishes`
+        protected_replies = {
+            SAFE_OUTPUT_FALLBACK_REPLY,
+            PROMPT_INJECTION_REPLY,
+            OUT_OF_SCOPE_DISCOUNT_REPLY,
+            MEDICAL_ALLERGY_BLOCK_REPLY,
+        }
         if (
             rag_context is not None
             and rag_context.dishes
-            and sanitized
-            not in {
-                SAFE_OUTPUT_FALLBACK_REPLY,
-                PROMPT_INJECTION_REPLY,
-                OUT_OF_SCOPE_DISCOUNT_REPLY,
-                MEDICAL_ALLERGY_BLOCK_REPLY,
-            }
+            and sanitized not in protected_replies
         ):
             price_violations = _validate_menu_prices_and_budget(sanitized, rag_context)
             if price_violations:
                 violations.extend(price_violations)
                 sanitized = build_verified_menu_reply(rag_context)
+                was_modified = True
+
+        # 4d. Chặn bịa món ăn không có trong thực đơn hệ thống
+        if (
+            rag_context is not None
+            and sanitized not in protected_replies
+            and _has_hallucinated_unlisted_dish(sanitized, rag_context)
+        ):
+            violations.append("hallucinated_dish")
+            sanitized = (
+                build_verified_menu_reply(rag_context)
+                if rag_context.dishes
+                else build_missing_data_reply(rag_context)
+            )
+            was_modified = True
+
+        # 4e. Đối chiếu giờ mở cửa, tỷ lệ cọc/hoàn và cọc tối thiểu theo `business_configs` realtime
+        if (
+            rag_context is not None
+            and rag_context.live_policy is not None
+            and rag_context.policy_topics
+            and sanitized not in protected_replies
+        ):
+            policy_violations = _validate_live_policy_facts(sanitized, rag_context)
+            if policy_violations:
+                violations.extend(policy_violations)
+                sanitized = build_verified_policy_reply(rag_context)
                 was_modified = True
 
         # 5. Quét PII sót lại ở đầu ra (giữ lại hotline chính thức của nhà hàng)

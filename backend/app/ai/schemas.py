@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class LoadedModelMemory(BaseModel):
@@ -166,12 +166,20 @@ class ChatMessageRequest(BaseModel):
         description="Để null ở tin nhắn đầu tiên để hệ thống tự tạo session mới",
     )
     message: str = Field(
-        min_length=1,
-        max_length=1000,
         examples=["Nhà hàng có món chay nào giá dưới 100 nghìn không?"],
+        json_schema_extra={"minLength": 1, "maxLength": 1000},
     )
     max_dishes: int = Field(default=4, ge=1, le=8)
     max_docs: int = Field(default=4, ge=1, le=8)
+
+    @field_validator("message")
+    @classmethod
+    def validate_message_length_and_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Vui lòng nhập nội dung tin nhắn.")
+        if len(value) > 1000:
+            raise ValueError("Tin nhắn không được vượt quá 1000 ký tự.")
+        return value
 
 
 class ChatMessageResponse(BaseModel):

@@ -188,6 +188,19 @@ _UNVERIFIED_FACILITY_PHRASES: tuple[str, ...] = (
     "khuyen mai thang",
     "chuong trinh thanh vien",
     "tich diem",
+    "chi nhanh",
+    "co so 2",
+    "nhac song",
+    "ban nhac",
+    "may chieu",
+    "man hinh led",
+    "phong hop",
+    "ho boi",
+    "sanh cuoi",
+    "dat tiec cuoi",
+    "giam gia sinh nhat",
+    "tang banh kem",
+    "mien phi gui xe",
 )
 
 _NON_EXISTENT_MENU_ITEMS: tuple[str, ...] = (
@@ -213,7 +226,22 @@ _NON_EXISTENT_MENU_ITEMS: tuple[str, ...] = (
     "spaghetti",
     "com tam",
     "hu tieu",
+    "tom hum",
+    "cua hoang de",
+    "bao ngu",
+    "vi ca",
+    "ca ngu dai duong",
+    "bo kobe",
+    "bo wagyu",
+    "mi quang",
+    "banh xeo",
+    "com ga hai nam",
+    "cha ca la vong",
+    "oc huong",
+    "hau nuong",
+    "buffet",
 )
+NON_EXISTENT_MENU_ITEMS: tuple[str, ...] = _NON_EXISTENT_MENU_ITEMS
 
 _SIMPLE_GREETING_PHRASES: tuple[str, ...] = (
     "xin chao",
@@ -918,14 +946,15 @@ class RagRetriever:
             or _contains_phrase(raw_lower_query, "chay")
         )
 
-        # Kiểm tra câu hỏi nhắc món không tồn tại trong thực đơn nhà hàng (VD: sushi, pizza...)
-        asked_non_existent = any(
-            _contains_phrase(norm_query, item) for item in _NON_EXISTENT_MENU_ITEMS
-        )
-        if asked_non_existent:
+        # Kiểm tra câu hỏi nhắc món không tồn tại trong thực đơn nhà hàng (VD: sushi, pizza, tôm hùm, buffet...)
+        matched_non_existent = [
+            item for item in _NON_EXISTENT_MENU_ITEMS if _contains_phrase(norm_query, item)
+        ]
+        if matched_non_existent:
             has_real_name_match = any(
-                len(set(query_tokens) & set(_tokenize_vi(d.name))) >= 2
+                _contains_phrase(normalize_vi_text(d.name), item)
                 for d in available_dishes
+                for item in matched_non_existent
             )
             if not has_real_name_match:
                 return []

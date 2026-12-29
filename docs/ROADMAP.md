@@ -216,13 +216,13 @@
 ---
 
 ### Sprint 6 — Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch (Feature Freeze)
-- **Thời gian:** `28/12/2026 – 03/01/2027` *(Nghỉ Tết DL `01/01`, Review sớm `31/12/2026`, làm bù `02/01/2027`)* \| **Khối lượng:** `31 SP` (`80h`, tích lũy `175 SP`) \| **Mốc:** `M5` (`Tag v1.0-rc`) \| **Trạng thái:** `Chưa bắt đầu`
+- **Thời gian:** `28/12/2026 – 03/01/2027` *(Nghỉ Tết DL `01/01`, Review sớm `31/12/2026`, làm bù `02/01/2027`)* \| **Khối lượng:** `31 SP` (`80h`, tích lũy `175 SP`) \| **Mốc:** `M5` (`Tag v1.0-rc`) \| **Trạng thái:** `Đang thực hiện`
 - **Sprint Goal:** Chatbot an toàn (Guardrails + PII Masking) & đặt bàn qua chat `GMT+7`; hoàn tất báo cáo thống kê, tổng hợp món cho bếp & nhắc lịch `24h`/`2h`; **Đóng băng tính năng (`Feature Freeze`)**.
 - **Sản phẩm QLDA:** Cập nhật EVM & dự báo hoàn thành; rà soát rủi ro trước phát hành; kịch bản UAT gửi nhà hàng; gắn `tag v1.0-rc`.
 
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
-| [ ] | `US-34` | Guardrails: chống bịa tin, bảo vệ dữ liệu | `EP-07` | `FR-13` | `1.13.2.1.1–2` | High | 5 | AI Dev | Che họ tên/SĐT/email trước Ollama; từ chối ngoài phạm vi/y tế/dị ứng; rate limit & độ dài; QA test `>= 20` câu không bịa |
+| [x] | `US-34` | Guardrails: chống bịa tin, bảo vệ dữ liệu | `EP-07` | `FR-13` | `1.13.2.1.1–2` | High | 5 | AI Dev | `PIIMasker` che sạch họ tên (gồm IN HOA & cue tiếng Anh), SĐT (`0x`/`+84`/`84`/cố định) & email trước LLM/DB (`/messages`, `/rag-preview`, `/feedback`); từ chối lịch sự ngoài phạm vi/dịch vụ ngoài MVP; câu hỏi dị ứng/y tế gắn `needs_staff_contact=true` hướng gọi `028-0000-1988`; hậu kiểm chống bịa giá/ngân sách, mã món, món lạ & chính sách giờ/cọc realtime; rate limit phiên (`20/60s`) & IP (`120/60s`, `429` + `Retry-After`), giới hạn `1000` ký tự tiếng Việt; bộ `24/24` câu QA (`0` bịa tin) kèm script `verify_guardrails_us34.py` & checklist `US34_GUARDRAILS_QA_CHECKLIST.md` (`MC-44`) |
 | [ ] | `US-35` | Đặt bàn qua chat | `EP-07` | `FR-14` | `1.13.2.2.1–2` | High | 8 | AI Dev | Hỏi ngày/giờ/khách `GMT+7`, tra bàn trống (read-only) → sinh link `/booking?...`; giữ info qua Login; không tự báo đã đặt |
 | [ ] | `US-36` | Báo cáo đơn, tỷ lệ hủy/no-show, doanh thu cọc | `EP-06` | `FR-12` | `1.13.3.1` | High | 8 | Dev Fullstack | Đơn theo trạng thái, tỷ lệ hủy, tỷ lệ no-show, doanh thu cọc/hoàn, đơn ngoài giờ; bảng & biểu đồ; chỉ QL truy cập |
 | [ ] | `US-37` | Tổng hợp món chuẩn bị cho bếp | `EP-05` | `FR-11` | `1.13.3.2` | Med | 5 | Dev Fullstack | Tổng hợp món/SL/ghi chú từ đơn `Đã xác nhận`; tự cập nhật khi sửa/hủy; hỗ trợ in hoặc xuất PDF |

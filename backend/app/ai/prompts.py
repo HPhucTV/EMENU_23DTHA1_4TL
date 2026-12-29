@@ -241,6 +241,58 @@ def build_verified_menu_reply(rag_context: RagContext) -> str:
     return f"{header}\n{bullet_lines}\n{footer}"
 
 
+def build_verified_policy_reply(rag_context: RagContext) -> str:
+    """Sinh phản hồi chính sách chuẩn xác trực tiếp từ `business_configs` realtime khi LLM bịa số liệu."""
+    hotline = rag_context.staff_hotline or "028-0000-1988"
+    policy = rag_context.live_policy
+    if policy is None:
+        return (
+            "Dạ anh/chị vui lòng xem thông tin chính thức tại Đặt bàn (/booking) "
+            f"hoặc liên hệ nhân viên qua hotline {hotline} để được xác nhận chính xác nhất ạ."
+        )
+
+    topics = set(rag_context.policy_topics)
+    include_all = not topics
+    parts: list[str] = []
+
+    if include_all or "hours" in topics:
+        parts.append(
+            f"Nhà hàng mở cửa từ {policy.opening_hour} đến {policy.closing_hour} hằng ngày (GMT+7)."
+        )
+    if include_all or "deposit" in topics:
+        parts.append(
+            f"Đặt cọc {policy.deposit_percent_with_food}% tổng giá trị món đặt trước "
+            f"(hoặc tối thiểu {format_vnd(policy.deposit_min_per_guest_vnd)}/khách nếu chưa chọn món)."
+        )
+    if include_all or "cancellation" in topics:
+        parts.append(
+            f"Hủy trước >= {policy.refund_full_hours} giờ hoàn 100% cọc; "
+            f"từ {policy.refund_half_hours} giờ đến dưới {policy.refund_full_hours} giờ hoàn 50%; "
+            f"dưới {policy.refund_half_hours} giờ hoặc không đến hoàn 0%."
+        )
+    if include_all or "booking_rules" in topics:
+        parts.append(
+            f"Đặt trước {policy.min_advance_hours} giờ – {policy.max_advance_days} ngày "
+            f"(bước {policy.slot_step_minutes} phút, lượt {policy.serving_duration_minutes} phút), "
+            f"giữ bàn chờ cọc {policy.temp_hold_minutes} phút."
+        )
+    if include_all or "preorder_rules" in topics:
+        parts.append(
+            f"Tối đa {policy.max_quantity_per_dish} phần/món; "
+            f"chỉnh sửa món chậm nhất {policy.preorder_edit_cutoff_hours} giờ trước giờ hẹn."
+        )
+    if (include_all or "areas_info" in topics) and policy.active_areas:
+        parts.append(
+            f"Các khu vực đang phục vụ: {', '.join(policy.active_areas)}."
+        )
+
+    body = " ".join(parts)
+    return (
+        f"Dạ theo chính sách hiện hành của Nhà hàng Ẩm thực Vườn Phố: {body} "
+        f"Anh/chị có thể thao tác tại Đặt bàn (/booking) hoặc gọi hotline {hotline} ạ."
+    )
+
+
 def build_missing_data_reply(rag_context: RagContext) -> str:
     """Sinh câu trả lời chuẩn không bịa thông tin khi thiếu dữ liệu (`US-30` AC 3)."""
     hotline = rag_context.staff_hotline or "028-0000-1988"
