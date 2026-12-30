@@ -17,8 +17,12 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.ai.config import AISettings
 from app.ai.ollama_client import OllamaClient
-from app.ai.prompts import build_fallback_reply
-from app.ai.rag_retriever import RagRetriever
+from app.ai.prompts import (
+    build_fallback_reply,
+    build_rag_context_text,
+    build_system_prompt,
+)
+from app.ai.rag_retriever import RagRetriever, extract_budget_vnd
 from app.api.v1.chat_router import get_ollama_client
 from app.core.database import build_engine, get_db
 from app.main import app
@@ -303,5 +307,154 @@ def test_us30_missing_data_says_no_info_and_guides_staff_contact(
             assert "chưa có" in reply_lower, (query, body["reply"])
             assert "nhân viên" in reply_lower, (query, body["reply"])
             assert "028-0000-1988" in body["reply"], (query, body["reply"])
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_prompts_omit_dish_codes_and_guardrails_strip_dish_codes(
+    tmp_path: Path,
+) -> None:
+    client, session_factory = _setup_test_env(tmp_path, "us30_no_dish_codes.db")
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/api/chat":
+            return httpx.Response(
+                200,
+                json={
+                    "model": "gemma3:4b",
+                    "message": {
+                        "role": "assistant",
+                        "content": (
+                            "Em chào anh/chị, dưới 60.000đ, em gợi ý "
+                            "[VP-TM04] Trà đào cam sả tươi (45.000đ) hoặc "
+                            "[VP-TM05] Nước ép dưa hấu bạc hà (39.000đ) ạ. "
+                            "Anh/chị thích món nào hơn ạ?"
+                        ),
+                    },
+                },
+            )
+        return httpx.Response(200, json={"models": [{"name": "gemma3:4b"}]})
+
+    mock_client = OllamaClient(
+        settings=AISettings(
+            _env_file=None,
+            ollama_base_url="http://mock-ollama:11434",
+            ollama_model="gemma3:4b",
+        ),
+        transport=httpx.MockTransport(_mock_handler),
+    )
+
+    def _override_ollama() -> OllamaClient:
+        return mock_client
+
+    app.dependency_overrides[get_ollama_client] = _override_ollama
+    try:
+        with session_factory() as db:
+            seed_all_core(db)
+            seed_knowledge_docs(db)
+            ctx = RagRetriever().retrieve(db, "Gợi ý đồ uống thanh mát dưới 60.000đ.")
+            assert ctx.dishes
+            rag_text = build_rag_context_text(ctx)
+            sys_prompt = build_system_prompt(ctx)
+            assert "VP-" not in rag_text
+            for dish in ctx.dishes:
+                assert dish.name in rag_text
+                assert dish.price_formatted in rag_text
+            assert "không viết mã món" in sys_prompt.lower()
+
+        res = client.post(
+            "/api/v1/chat/messages",
+            json={"message": "Gợi ý đồ uống thanh mát dưới 60.000đ."},
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["is_fallback"] is False
+        assert "VP-" not in body["reply"]
+        assert "[VP-TM04]" not in body["reply"]
+        assert "[VP-TM05]" not in body["reply"]
+        assert "Trà đào cam sả tươi (45.000đ)" in body["reply"]
+        assert "Nước ép dưa hấu bạc hà (39.000đ)" in body["reply"]
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_guardrails_blocks_inflated_prices_and_budget_overrun_600k_scenario(
+    tmp_path: Path,
+) -> None:
+    assert extract_budget_vnd("Gợi ý mâm cơm 6 người tầm 1.200.000đ") == (None, 1_200_000)
+
+    client, session_factory = _setup_test_env(tmp_path, "us30_price_budget_guard.db")
+    hallucinated_replies = [
+        (
+            "Em chào anh/chị, để đáp ứng ngân sách 600.000đ cho 4 người, em gợi ý mâm cơm như sau ạ:\n"
+            "* [VP-MC03] Gà ta nướng mật ong xôi chiên phồng (265.000đ)\n"
+            "* [VP-KV06] Đậu hũ chiên giòn chà bông nấm (180.000đ)\n"
+            "* [VP-CH03] Gỏi cuốn hoa chuối đậu hũ chay (165.000đ)\n"
+            "Như vậy, tổng cộng là 690.000đ ạ."
+        ),
+        (
+            "Em gợi ý: Nước ép dưa hấu bạc hà (265.000đ) và Gà ta nướng mật ong xôi chiên phồng (39.000đ)."
+        ),
+    ]
+    call_idx = 0
+
+    def _mock_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_idx
+        if request.url.path == "/api/chat":
+            content = hallucinated_replies[min(call_idx, len(hallucinated_replies) - 1)]
+            call_idx += 1
+            return httpx.Response(
+                200,
+                json={
+                    "model": "gemma3:4b",
+                    "message": {"role": "assistant", "content": content},
+                },
+            )
+        return httpx.Response(200, json={"models": [{"name": "gemma3:4b"}]})
+
+    mock_client = OllamaClient(
+        settings=AISettings(
+            _env_file=None,
+            ollama_base_url="http://mock-ollama:11434",
+            ollama_model="gemma3:4b",
+        ),
+        transport=httpx.MockTransport(_mock_handler),
+    )
+
+    def _override_ollama() -> OllamaClient:
+        return mock_client
+
+    app.dependency_overrides[get_ollama_client] = _override_ollama
+    try:
+        with session_factory() as db:
+            seed_all_core(db)
+            seed_knowledge_docs(db)
+
+        for label in ("inflated_overrun", "swapped_price"):
+            res = client.post(
+                "/api/v1/chat/messages",
+                json={"message": "Gợi ý mâm cơm 4 người, tổng ngân sách tầm 600.000đ."},
+            )
+            assert res.status_code == 200, label
+            body = res.json()
+            assert body["is_fallback"] is False, label
+            reply = body["reply"]
+            cards = body["dish_cards"]
+            assert len(cards) >= 2
+            exact_total = sum(card["price"] for card in cards)
+            assert exact_total <= 600_000
+
+            assert "VP-" not in reply, (label, reply)
+            assert "180.000" not in reply, (label, reply)
+            assert "165.000" not in reply, (label, reply)
+            assert "690.000" not in reply, (label, reply)
+            assert "Nước ép dưa hấu bạc hà (265.000" not in reply, (label, reply)
+
+            for card in cards:
+                assert card["name"] in reply, (label, card, reply)
+                assert card["price_formatted"] in reply, (label, card, reply)
+
+            formatted_total = f"{exact_total:,}".replace(",", ".")
+            assert formatted_total in reply, (label, formatted_total, reply)
     finally:
         app.dependency_overrides.clear()

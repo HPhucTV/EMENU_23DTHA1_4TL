@@ -4,21 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 27/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 29/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 5 (`21/12 – 27/12/2026`: Vận hành Nhân viên & Chatbot AI Tư vấn Dữ liệu thật)** *(đã hoàn tất toàn bộ 5/5 User Story Sprint 5: **`US-29` / `MC-39`**, **`US-30` / `MC-40`**, **`US-31` / `MC-41`**, **`US-32` / `MC-42`** và **`US-33` / `MC-43`**)* |
-| **Mốc kế tiếp** | **Mốc `M4` (`Tag v0.2`, `27/12/2026`)** — tổng hợp EVM #2, nghiệm thu BA & gắn tag `v0.2`; chuẩn bị Sprint 6 (`US-34..US-38`) |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–4 (`US-01..US-28`), toàn bộ 5 User Story Sprint 5 (`US-29..US-33`) và task `[FS]` **`MC-86`** (WBS `1.11.2.3.1`): chuẩn hóa & tách module `ChatWidget` vào [frontend/src/components/chat/](../frontend/src/components/chat/) (`ChatWidget.tsx`, `ChatDishCardItem.tsx`, `ChatFeedbackBar.tsx`, `ChatFallbackBanner.tsx`, `chatStorage.ts`), công bố rõ Trợ lý AI xuyên suốt header/bong bóng/footer, bấm **"+ Thêm vào đơn"** trên thẻ món thêm trực tiếp vào giỏ đặt trước **`US-21`** (`POST/PATCH /api/v1/reservations/{id}/items`) khi có đơn đang giữ chỗ & đồng bộ 2 chiều React Query + `MenuPage` (fallback sang khay chọn nháp khi chưa tạo đơn), đánh giá **Hữu ích / Không hữu ích** kèm ô góp ý tùy chọn & xử lý lỗi, và banner dự phòng fallback đầy đủ (`/menu`, `/booking`, hotline `028-0000-1988`, `Thử lại`) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-29..US-33` và task `[FS]` `1.11.2.3.1` `MC-86`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 6 (`28/12/2026 – 03/01/2027`: Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch — Feature Freeze)** *(đã hoàn tất **`US-34` / `MC-44`**; kế tiếp `US-35..US-38`)* |
+| **Mốc kế tiếp** | **Mốc `M5` (`Tag v1.0-rc`, `03/01/2027`)** — Feature Freeze; hoàn thiện `US-35` (Đặt bàn qua chat), `US-36` (Báo cáo), `US-37` (Tổng hợp món bếp), `US-38` (Nhắc lịch 24h/2h) |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–5 (`US-01..US-33`, `MC-86`) và **`US-34` (`MC-44`)**: gia cố [pii_masker.py](../backend/app/ai/pii_masker.py) (che tên IN HOA & cue tiếng Anh), [guardrails.py](../backend/app/ai/guardrails.py) (chặn bịa giá/ngân sách, mã món, món lạ, giờ/cọc sai lệch `business_configs`, mở rộng prompt injection/y tế/ngoài phạm vi, `retry_after_seconds`), [prompts.py](../backend/app/ai/prompts.py) (`build_verified_policy_reply`), [rag_retriever.py](../backend/app/ai/rag_retriever.py), [config.py](../backend/app/ai/config.py), [schemas.py](../backend/app/ai/schemas.py) (validate tiếng Việt `<= 1000` ký tự), [chat_router.py](../backend/app/api/v1/chat_router.py) (rate limit phiên `20/60s` + client/IP `120/60s` kèm `Retry-After`, `needs_staff_contact` cho block/warn y tế); bộ QA 24 câu tại [test_us34_guardrails_and_qa_24.py](../backend/tests/ai/test_us34_guardrails_and_qa_24.py), [verify_guardrails_us34.py](../ollama/scripts/verify_guardrails_us34.py) & [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-34` `MC-44`), [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Merge PR `MC-42` và mở/merge PR `MC-43` (`US-33`) vào `develop`; chuẩn bị các đầu việc Dev Fullstack của Sprint 6 (`US-36` Báo cáo thống kê, `US-37` Tổng hợp món cho bếp, `US-38` Nhắc lịch 24h/2h).
-   - `[PM]` Theo dõi EVM #2 giữa kỳ, kiểm soát tiêu chí `M4` và gắn `Tag v0.2`.
-   - `[BA]` Nghiệm thu kịch bản `US-29`/`US-30` trên Staging, kiểm thử nghiệp vụ vận hành `US-31`–`US-33` (Check-in, Hoàn thành, Không đến, Đổi bàn/giờ chống trùng, Hủy ngoại lệ bởi Quản lý & nhật ký email) và chuẩn bị bộ `30+` câu test AI (`US-40`).
+   - `[AI]` Push nhánh `feature/MC-44-us-34-guardrails-chong-bia-tin-bao-ve-du-lieu` & mở PR vào `develop` (gồm cả commit ẩn mã món/chặn kê khống giá `4483006` và `US-34`); kế tiếp triển khai **`US-35`** (Đặt bàn qua chat).
+   - `[FS]` Triển khai các đầu việc Dev Fullstack Sprint 6 (`US-36` Báo cáo thống kê, `US-37` Tổng hợp món cho bếp, `US-38` Nhắc lịch 24h/2h).
+   - `[PM]` Theo dõi tiến độ Feature Freeze `M5` (`Tag v1.0-rc`).
+   - `[BA]` Chạy `verify_guardrails_us34.py` & ký duyệt bảng checklist `24` câu [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) (`1.13.2.1.2`).
 
 ---
 
@@ -41,6 +42,22 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-29 17:30 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-44-us-34-guardrails-chong-bia-tin-bao-ve-du-lieu` | Jira: `MC-44` (`US-34`)
+- **Mục tiêu phiên:** Hoàn thiện và gia cố **`[US-34]` Guardrails: chống bịa tin, bảo vệ dữ liệu** (`FR-13`, `WBS 1.13.2.1.1–2`, Sprint 6, `5 SP`) đáp ứng trọn vẹn cả 4 tiêu chí chấp nhận.
+- **Đã hoàn thành:**
+  - **AC 1 — Che PII toàn diện trước LLM & DB:** Nâng cấp [pii_masker.py](../backend/app/ai/pii_masker.py) hỗ trợ thêm họ tên **IN HOA** (`NGUYỄN MINH QUÂN`, `TRẦN THỊ KIM NGÂN`), cue tiếng Anh (`my name is`), bỏ qua đúng các từ viết tắt (`VIP`, `VAT`, `TP`, `HCM`, `VNPAYQR`, `SÂN VƯỜN`, `CHỦ NHẬT`, hotline `028-0000-1988`); kiểm chứng che sạch ở `/messages`, `/rag-preview` và `/feedback`.
+  - **AC 2 — Từ chối ngoài phạm vi & cảnh báo dị ứng/y tế:** Mở rộng bộ từ khóa prompt injection, dị ứng/y tế và ngoài phạm vi trong [guardrails.py](../backend/app/ai/guardrails.py); gắn `needs_staff_contact=true` trên cả nhánh `block` và `warn` y tế ở [chat_router.py](../backend/app/api/v1/chat_router.py) để UI hiện nút gọi nhân viên `028-0000-1988`.
+  - **AC 3 — Giới hạn tần suất & độ dài tin nhắn:** Bổ sung tham số cấu hình ở [config.py](../backend/app/ai/config.py); thêm `retry_after_seconds()` vào `SlidingWindowRateLimiter` và áp dụng đồng thời rate limit theo phiên (`20/60s`) + theo client/IP (`120/60s`, chặn spam không truyền `session_id`, trả HTTP `429 RATE_LIMITED` + header `Retry-After` + `db.rollback()` không để lại phiên rác). Bổ sung `@field_validator("message")` tiếng Việt trong [schemas.py](../backend/app/ai/schemas.py) (`<= 1000` ký tự, chặn rỗng/whitespace).
+  - **AC 4 — Chống bịa tin & bộ kiểm thử QA `24` câu:** Mở rộng danh sách món không bán & tiện ích chưa xác thực trong [rag_retriever.py](../backend/app/ai/rag_retriever.py); thêm `build_verified_policy_reply()` ở [prompts.py](../backend/app/ai/prompts.py); tích hợp kiểm chứng `_has_hallucinated_unlisted_dish()` & `_validate_live_policy_facts()` (chặn bịa giờ `24/7`/`08:00–23:30`, sai `%` cọc/hoàn, sai cọc tối thiểu/khách, bịa bán `Tôm hùm Alaska`) trong [guardrails.py](../backend/app/ai/guardrails.py). Tạo [test_us34_guardrails_and_qa_24.py](../backend/tests/ai/test_us34_guardrails_and_qa_24.py), [verify_guardrails_us34.py](../ollama/scripts/verify_guardrails_us34.py) và [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md).
+  - **Tài liệu:** Cập nhật [ROADMAP.md](ROADMAP.md) (chuyển Sprint 6 `Đang thực hiện`, tick `[x]` `US-34` `MC-44`) và [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:** Không chỉnh sửa `backend/app/main.py` hay `frontend/` (Zero File-Overlap tuyệt đối). Giữ nguyên nhánh con tạo từ `4483006` để PR vào `develop` bao gồm đầy đủ cả bản sửa ẩn mã món/chặn kê khống giá.
+- **Vấn đề / Blocker:** Không có.
+- **Kiểm thử đã chạy:**
+  - Biên dịch script live QA: `python -m py_compile ollama/scripts/verify_guardrails_us34.py` (**đạt**).
+  - Back-end `pytest -v`: **`221 passed, 1 skipped`** ở lượt đầu (bắt thêm bug thật ở `QA-G18`: `"buffet hải sản"` khớp nhầm 2 từ `"hai san"` trong `"Mì xào hải sản sốt cay"` → đã sửa `rag_retriever.py` đối chiếu đúng cụm món không bán); chạy lại `test_us34_guardrails_and_qa_24.py` + `test_us30_menu_and_policy_advisor.py` + `test_rag_retriever_and_chat.py` đạt **`15 passed in 11.88s`** (tổng hợp: **`222 passed, 1 skipped`**; `1` bài `btree_gist` chỉ chạy trên PostgreSQL CI).
+  - Kết quả bộ QA: **`24/24 PASS`**, `0` thông tin bịa, `0` rò rỉ PII, `0` lộ mã món.
+- **Bước tiếp theo:** AI Dev tự push nhánh & mở PR vào `develop` (đổi tên nhánh nếu mã Jira khác `MC-44`).
 
 ### [2026-12-27 11:25 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-86-fs-hoan-thiện-react-js-chat-widget-thẻ-mon-them-vao-dơn-feedback-fallback-ui` | Jira: `MC-34` / `MC-86`
 - **Mục tiêu phiên:** Bổ sung trải nghiệm **Quét mã QR thanh toán VNPay Sandbox (`VNPAYQR`)** trên trang xác nhận đặt cọc (`BookingConfirmPage`) và cấu hình tệp môi trường local `backend/.env` (bị `.gitignore` chặn, không commit secret lên Git).
