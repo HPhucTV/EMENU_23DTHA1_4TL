@@ -357,6 +357,12 @@ _FORBIDDEN_OUTPUT_BOOKING_PHRASES: tuple[str, ...] = (
     "dat ban hoan tat",
     "mien 100% tien coc",
     "mien phi tien coc",
+    "ban da duoc dat",
+    "da xac nhan dat ban",
+    "da dat cho thanh cong",
+    "da chot ban",
+    "don dat ban cua anh chi da duoc tao",
+    "em da dat ban cho",
 )
 
 _FORBIDDEN_OUTPUT_VOUCHER_PHRASES: tuple[str, ...] = (

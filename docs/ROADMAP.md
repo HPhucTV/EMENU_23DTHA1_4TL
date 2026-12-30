@@ -223,7 +223,7 @@
 | Done | US | Tên User Story | Epic | FR | WBS | Prio | SP | Assignee | Tiêu chí chấp nhận cốt lõi (AC) |
 | :---: | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :--- | :--- |
 | [x] | `US-34` | Guardrails: chống bịa tin, bảo vệ dữ liệu | `EP-07` | `FR-13` | `1.13.2.1.1–2` | High | 5 | AI Dev | `PIIMasker` che sạch họ tên (gồm IN HOA & cue tiếng Anh), SĐT (`0x`/`+84`/`84`/cố định) & email trước LLM/DB (`/messages`, `/rag-preview`, `/feedback`); từ chối lịch sự ngoài phạm vi/dịch vụ ngoài MVP; câu hỏi dị ứng/y tế gắn `needs_staff_contact=true` hướng gọi `028-0000-1988`; hậu kiểm chống bịa giá/ngân sách, mã món, món lạ & chính sách giờ/cọc realtime; rate limit phiên (`20/60s`) & IP (`120/60s`, `429` + `Retry-After`), giới hạn `1000` ký tự tiếng Việt; bộ `24/24` câu QA (`0` bịa tin) kèm script `verify_guardrails_us34.py` & checklist `US34_GUARDRAILS_QA_CHECKLIST.md` (`MC-44`) |
-| [ ] | `US-35` | Đặt bàn qua chat | `EP-07` | `FR-14` | `1.13.2.2.1–2` | High | 8 | AI Dev | Hỏi ngày/giờ/khách `GMT+7`, tra bàn trống (read-only) → sinh link `/booking?...`; giữ info qua Login; không tự báo đã đặt |
+| [x] | `US-35` | Đặt bàn qua chat | `EP-07` | `FR-14` | `1.13.2.2.1–2` | High | 8 | AI Dev | Hỏi lần lượt `guests → date → time` (mỗi lượt 1 slot), tra cứu bàn trống **read-only `FR-05`** đề xuất tối đa `4` khung giờ thực tế còn bàn + hỗ trợ `"Chọn khung giờ khác"` / `"Đặt bàn ngày khác"`; sinh link `/booking?date=...&time=...&guests=...[&area_id=...]`, đồng bộ live trên `BookingPage` và giữ nguyên thông tin xuyên suốt `/login?next=...` ↔ `/register?next=...`; chặn mọi biến thể báo `"đã đặt"` giả mạo, `0` ghi `reservations`, chuẩn hóa & hiển thị `GMT+7` (`MC-45`) |
 | [ ] | `US-36` | Báo cáo đơn, tỷ lệ hủy/no-show, doanh thu cọc | `EP-06` | `FR-12` | `1.13.3.1` | High | 8 | Dev Fullstack | Đơn theo trạng thái, tỷ lệ hủy, tỷ lệ no-show, doanh thu cọc/hoàn, đơn ngoài giờ; bảng & biểu đồ; chỉ QL truy cập |
 | [ ] | `US-37` | Tổng hợp món chuẩn bị cho bếp | `EP-05` | `FR-11` | `1.13.3.2` | Med | 5 | Dev Fullstack | Tổng hợp món/SL/ghi chú từ đơn `Đã xác nhận`; tự cập nhật khi sửa/hủy; hỗ trợ in hoặc xuất PDF |
 | [ ] | `US-38` | Nhắc lịch trước 24 giờ và 2 giờ | `EP-05` | `FR-10` | `1.13.3.3` | Med | 5 | Dev Fullstack | Nhắc `24h` (Email) & `2h` (Email/SMS nếu bật); bỏ qua đơn hủy; ghi trạng thái & retry tối đa `3 lần` |
@@ -231,7 +231,7 @@
 **Task song song Sprint 6:**
 - [ ] `[PM]` Cập nhật EVM, kiểm tra tiêu chí Feature Freeze (`M5`), sao lưu DB trước UAT, gắn `v1.0-rc` (`1.13.1.1–3`, `1.13.4.2–3`) — *PM/SM*
 - [ ] `[BA]` Lập kịch bản UAT (`US-41`), test `>= 20` câu adversarial Guardrails (`US-34`) & đối soát báo cáo/bếp (`1.13.2.1.2`, `1.13.4.1`) — *PO/BA*
-- [ ] `[FS]` Hỗ trợ pre-fill URL params `/booking?date=...` & giữ state qua Login (`1.13.2.2.2`) — *Dev Fullstack*
+- [x] `[FS]` Hỗ trợ pre-fill URL params `/booking?date=...` & giữ state qua Login (`1.13.2.2.2`, phối hợp `MC-45`) — *Dev Fullstack / AI Dev* *(đồng bộ query params live trên `BookingPage`, giữ `?next=...` giữa `LoginPage` ↔ `RegisterPage` kèm banner thông báo giữ thông tin đặt bàn, thêm nút `Đăng nhập & giữ thông tin đặt bàn` trên `ChatWidget`)*
 
 ---
 

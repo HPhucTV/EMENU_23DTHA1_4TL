@@ -55,6 +55,27 @@ _CLEAR_AREA_PHRASES: tuple[str, ...] = (
     "khong can chon khu",
 )
 
+_CHANGE_TIME_PHRASES: tuple[str, ...] = (
+    "chon khung gio khac",
+    "doi gio khac",
+    "khung gio khac",
+)
+
+_CHANGE_DATE_PHRASES: tuple[str, ...] = (
+    "dat ban ngay khac",
+    "chon ngay khac",
+    "doi ngay khac",
+)
+
+_PREFERRED_MEAL_SLOTS: tuple[str, ...] = (
+    "12:00",
+    "18:00",
+    "18:30",
+    "19:00",
+    "19:30",
+    "20:00",
+)
+
 _NON_BOOKING_FAQ_PHRASES: tuple[str, ...] = (
     "huy dat ban",
     "hoan coc",
@@ -335,6 +356,12 @@ def is_booking_intent(
     if re.search(r"(?<![a-z0-9])ban\s+\d{1,2}\s*(?:ng|nguoi|khach)", norm):
         return True
 
+    if any(
+        re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", norm)
+        for p in _CHANGE_DATE_PHRASES
+    ):
+        return True
+
     # Câu đầy đủ cả ngày + giờ + số khách (VD DLG-03: "Trưa Chủ nhật tuần này 12h cho nhà mình 6 người ăn trưa.")
     if extract_guest_count(message) is not None:
         parsed_full = parse_vietnamese_datetime(
@@ -345,6 +372,11 @@ def is_booking_intent(
 
     # Lượt trả lời nối tiếp trong phiên slot-filling đang mở (DLG-03 L2, DLG-06 L2-4, DLG-07 L2, DLG-08 L2)
     if current_slots.is_active:
+        if any(
+            re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", norm)
+            for p in (*_CHANGE_TIME_PHRASES, *_CHANGE_DATE_PHRASES)
+        ):
+            return True
         if extract_guest_count(
             message, allow_bare_number=(current_slots.pending_slot == "guests")
         ) is not None:
@@ -385,23 +417,77 @@ class BookingAssistant:
         eh, em = divmod(total, 60)
         return f"{eh % 24:02d}:{em:02d}"
 
+    def _propose_available_time_slots(
+        self,
+        db: Session,
+        booking_date: date,
+        guests: int,
+        area_id: int | None,
+        ref_vn: datetime,
+    ) -> tuple[list[str], AvailabilityCheckResponse | None]:
+        """Tra cứu read-only FR-05 để đề xuất tối đa 4 khung giờ thực tế còn bàn."""
+        try:
+            avail = check_table_availability(
+                db,
+                booking_date=booking_date,
+                guests=guests,
+                time_slot=None,
+                area_id=area_id,
+                now_override=ref_vn,
+            )
+        except AvailabilityError:
+            return ([], None)
+
+        open_times = [slot.start_time for slot in avail.slots if slot.is_available]
+        if not open_times:
+            return ([], avail)
+
+        chosen = [t for t in _PREFERRED_MEAL_SLOTS if t in open_times][:4]
+        if len(chosen) < 4:
+            for t in open_times:
+                if t not in chosen:
+                    chosen.append(t)
+                if len(chosen) >= 4:
+                    break
+        chosen.sort()
+        return (chosen, avail)
+
     def _build_missing_slot_reply(
         self,
         missing_slot: SlotName,
         slots: BookingSlots,
         rules: BookingRulesSummary,
+        *,
+        proposed_times: list[str] | None = None,
+        day_checked_full: bool = False,
+        nearby_hint: str | None = None,
     ) -> str:
         if missing_slot == "guests":
             return "Dạ, anh/chị dự kiến đặt bàn cho mấy người ạ?"
 
         if missing_slot == "date":
             prefix = f"Dạ bàn {slots.guests} người. " if slots.guests else "Dạ, "
-            return f"{prefix}Anh/chị muốn đặt vào ngày nào ạ (trong vòng {rules.max_advance_days} ngày tới)?"
+            return (
+                f"{prefix}Anh/chị muốn đặt vào ngày nào ạ "
+                f"(trong vòng {rules.max_advance_days} ngày tới, GMT+7)?"
+            )
 
         date_obj = date.fromisoformat(slots.date) if slots.date else None
         date_label = format_vietnamese_date(date_obj) if date_obj else "ngày đã chọn"
+        if proposed_times:
+            slots_str = ", ".join(proposed_times)
+            return (
+                f"Dạ {date_label} cho {slots.guests} người (GMT+7) hiện còn bàn các khung giờ: "
+                f"{slots_str}. Anh/chị muốn chọn khung giờ nào ạ?"
+            )
+        if day_checked_full:
+            extra = f" {nearby_hint}" if nearby_hint else ""
+            return (
+                f"Dạ {date_label} (GMT+7) hiện đã kín bàn cho {slots.guests} người rồi ạ.{extra} "
+                "Anh/chị muốn chọn ngày khác không ạ?"
+            )
         return (
-            f"Dạ {date_label} cho {slots.guests} người. "
+            f"Dạ {date_label} cho {slots.guests} người (GMT+7). "
             f"Anh/chị muốn đến lúc mấy giờ ạ (bước {rules.slot_step_minutes} phút, "
             f"trong khung {rules.opening_hour}–{rules.closing_hour}, VD: 18:30 hoặc 19:00)?"
         )
@@ -437,6 +523,23 @@ class BookingAssistant:
 
         rules = load_booking_rules(db)
         slots = BookingSlots.from_dict(prior_slots.to_dict())
+        norm_msg = normalize_vi_text(message)
+
+        wants_change_date = any(
+            re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", norm_msg)
+            for p in _CHANGE_DATE_PHRASES
+        )
+        wants_change_time = any(
+            re.search(rf"(?<![a-z0-9]){re.escape(p)}(?![a-z0-9])", norm_msg)
+            for p in _CHANGE_TIME_PHRASES
+        )
+        if wants_change_date:
+            slots.date = None
+            slots.time = None
+            slots.pending_slot = "date"
+        elif wants_change_time:
+            slots.time = None
+            slots.pending_slot = "time"
 
         # Trích xuất thông tin mới từ lượt hiện tại
         new_guests = extract_guest_count(
@@ -556,14 +659,53 @@ class BookingAssistant:
         if missing:
             next_slot = missing[0]
             slots.pending_slot = next_slot
+            proposed_times: list[str] = []
+            day_checked_full = False
+            nearby_hint: str | None = None
+            avail_preview: AvailabilityCheckResponse | None = None
+            suggested_actions: tuple[str, ...] = ("Xem thực đơn", "Mở form đặt bàn")
+
+            if next_slot == "time" and slots.date is not None and slots.guests is not None:
+                proposed_times, avail_preview = self._propose_available_time_slots(
+                    db,
+                    date.fromisoformat(slots.date),
+                    slots.guests,
+                    slots.area_id,
+                    ref_vn,
+                )
+                if proposed_times:
+                    suggested_actions = tuple(proposed_times)
+                elif avail_preview is not None:
+                    day_checked_full = True
+                    if avail_preview.suggestions.nearby_time_slots:
+                        first_near = avail_preview.suggestions.nearby_time_slots[0]
+                        nearby_hint = (
+                            f"Gợi ý gần nhất còn bàn là {first_near.start_time} "
+                            f"{format_vietnamese_date(first_near.date)} (GMT+7)."
+                        )
+                        suggested_actions = (
+                            f"Đặt lúc {first_near.start_time} ({first_near.date.strftime('%d/%m')})",
+                            "Đặt bàn ngày khác",
+                        )
+                    else:
+                        suggested_actions = ("Đặt bàn ngày khác", "Xem thực đơn")
+
             return BookingAssistantResult(
                 handled=True,
                 status="needs_slot",
-                reply=self._build_missing_slot_reply(next_slot, slots, rules),
+                reply=self._build_missing_slot_reply(
+                    next_slot,
+                    slots,
+                    rules,
+                    proposed_times=proposed_times,
+                    day_checked_full=day_checked_full,
+                    nearby_hint=nearby_hint,
+                ),
                 slots=slots,
                 missing_slots=missing,
                 booking_prefill_url=None,
-                suggested_actions=("Xem thực đơn", "Mở form đặt bàn"),
+                suggested_actions=suggested_actions,
+                availability=avail_preview,
             )
 
         # Đủ 3 slot (date, time, guests) -> gọi READ-ONLY FR-05 check_table_availability
@@ -667,7 +809,7 @@ class BookingAssistant:
             tables_str = ", ".join(hint.table_codes)
             reply = (
                 f"Dạ hiện nhà hàng chưa có bàn đơn cho đoàn {slots.guests} người "
-                f"khung {slots.time}–{end_time} {date_vi_full} (bàn đơn tối đa 12 chỗ). "
+                f"khung {slots.time}–{end_time} {date_vi_full} (GMT+7, bàn đơn tối đa 12 chỗ). "
                 f"Hệ thống gợi ý ghép các bàn {tables_str} tại {hint.area_name} "
                 f"(tổng {hint.combined_capacity} chỗ) — anh/chị vui lòng liên hệ trực tiếp lễ tân "
                 "(hotline mẫu 028-0000-1988) để được hỗ trợ xếp ghép bàn nhé!"
@@ -699,10 +841,10 @@ class BookingAssistant:
                 else ""
             )
             reply = (
-                f"Dạ khung {slots.time}–{end_time} {date_vi_full} khu {requested_area_label} "
+                f"Dạ khung {slots.time}–{end_time} {date_vi_full} (GMT+7) khu {requested_area_label} "
                 f"hiện đã hết bàn phù hợp cho {slots.guests} người ạ. "
                 f"Tuy nhiên khu {alt.area_name} cùng giờ vẫn còn bàn trống — "
-                f"anh/chị có thể chọn ngay liên kết bên dưới để đặt khu {alt.area_name} nhé!{combine_extra}"
+                f"anh/chị có thể chọn ngay liên kết bên dưới để đặt khu {alt.area_name} nhé!{login_note}{combine_extra}"
             )
             return BookingAssistantResult(
                 handled=True,
@@ -730,10 +872,25 @@ class BookingAssistant:
                 area_id=target_area_id,
             )
             nearest_date_vi = format_vietnamese_date(nearest.date)
+            more_slots = avail.suggestions.nearby_time_slots[1:3]
+            more_text = ""
+            if more_slots:
+                extra_labels = ", ".join(
+                    f"{opt.start_time} ({opt.date.strftime('%d/%m')})"
+                    for opt in more_slots
+                )
+                more_text = f" Các lựa chọn khác: {extra_labels}."
+            nearby_actions = tuple(
+                [
+                    f"Đặt lúc {opt.start_time} ({opt.date.strftime('%d/%m')})"
+                    for opt in avail.suggestions.nearby_time_slots[:3]
+                ]
+                + ["Đặt bàn ngày khác"]
+            )
             reply = (
-                f"Dạ khung {slots.time} {date_vi_full} hiện đã hết bàn cho {slots.guests} người ạ. "
+                f"Dạ khung {slots.time} {date_vi_full} (GMT+7) hiện đã hết bàn cho {slots.guests} người ạ. "
                 f"Khung giờ gần nhất còn bàn là {nearest.start_time}–{nearest.end_time} {nearest_date_vi} "
-                f"(GMT+7, khu {nearest.area_name}) — anh/chị nhấn liên kết bên dưới để đặt khung giờ này nhé!"
+                f"(GMT+7, khu {nearest.area_name}) — anh/chị nhấn liên kết bên dưới để đặt khung giờ này nhé!{more_text}{login_note}"
             )
             return BookingAssistantResult(
                 handled=True,
@@ -742,10 +899,7 @@ class BookingAssistant:
                 slots=slots,
                 missing_slots=(),
                 booking_prefill_url=nearby_url,
-                suggested_actions=(
-                    f"Đặt lúc {nearest.start_time} ({nearest.date.strftime('%d/%m')})",
-                    "Xem thực đơn",
-                ),
+                suggested_actions=nearby_actions,
                 availability=avail,
             )
 
@@ -754,7 +908,7 @@ class BookingAssistant:
             handled=True,
             status="unavailable",
             reply=(
-                f"Dạ hiện chưa còn bàn phù hợp cho {slots.guests} người vào {slots.time} {date_vi_full} ạ. "
+                f"Dạ hiện chưa còn bàn phù hợp cho {slots.guests} người vào {slots.time} {date_vi_full} (GMT+7) ạ. "
                 "Anh/chị vui lòng thử ngày/giờ khác hoặc gọi hotline mẫu 028-0000-1988 để lễ tân kiểm tra hỗ trợ nhé!"
             ),
             slots=slots,

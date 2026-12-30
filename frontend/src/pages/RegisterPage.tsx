@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   extractApiError,
   registerCustomer,
@@ -64,6 +64,12 @@ function validateRegisterForm(values: RegisterPayload): Record<string, string> {
 }
 
 export function RegisterPage() {
+  const [searchParams] = useSearchParams();
+  const nextParam = searchParams.get('next');
+  const loginPath = nextParam
+    ? `/login?next=${encodeURIComponent(nextParam)}`
+    : '/login';
+
   const [form, setForm] = useState<RegisterPayload>({
     full_name: '',
     phone: '',
@@ -194,7 +200,7 @@ export function RegisterPage() {
           {/* Thanh chuyển đổi Đăng nhập / Đăng ký */}
           <div className="grid grid-cols-2 rounded-xl bg-cream-subtle p-1.5 text-sm font-medium">
             <Link
-              to="/login"
+              to={loginPath}
               className="rounded-lg py-2.5 text-center text-stone-600 hover:text-stone-900 transition-colors"
             >
               Đăng nhập
@@ -230,7 +236,7 @@ export function RegisterPage() {
 
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
                 <Link
-                  to="/login"
+                  to={loginPath}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-6 py-3 text-sm font-semibold text-white hover:bg-brand-dark transition-colors"
                 >
                   <span>Đi tới Đăng nhập</span>
@@ -267,7 +273,7 @@ export function RegisterPage() {
                     bannerError.includes('đăng nhập')) && (
                     <p className="text-xs">
                       Đã có tài khoản?{' '}
-                      <Link to="/login" className="font-semibold underline">
+                      <Link to={loginPath} className="font-semibold underline">
                         Đăng nhập ngay tại đây
                       </Link>
                     </p>
@@ -471,7 +477,7 @@ export function RegisterPage() {
                 <p>Bạn sẽ nhận email xác thực sau khi đăng ký.</p>
                 <p className="text-stone-700">
                   Đã có tài khoản?{' '}
-                  <Link to="/login" className="font-semibold text-brand hover:underline">
+                  <Link to={loginPath} className="font-semibold text-brand hover:underline">
                     Đăng nhập
                   </Link>
                 </p>

@@ -579,9 +579,15 @@ export function ChatWidget() {
     }
   };
 
-  const handleSuggestedAction = (actionLabel: string) => {
+  const handleSuggestedAction = (
+    actionLabel: string,
+    bookingPrefillUrl?: string | null,
+  ) => {
     const normalized = actionLabel.trim().toLowerCase();
-    if (normalized.startsWith('liên hệ nhân viên')) {
+    if (
+      normalized.startsWith('liên hệ nhân viên') ||
+      normalized.startsWith('liên hệ lễ tân')
+    ) {
       return;
     }
     if (normalized.includes('thực đơn')) {
@@ -589,11 +595,22 @@ export function ChatWidget() {
       return;
     }
     if (
+      normalized.includes('ngày khác') ||
+      normalized.includes('khung giờ khác')
+    ) {
+      void dispatchMessage(actionLabel);
+      return;
+    }
+    if (normalized.includes('xác nhận đặt bàn')) {
+      navigate(bookingPrefillUrl ?? '/booking');
+      return;
+    }
+    if (
       normalized.includes('đặt bàn') &&
-      !normalized.includes('19:') &&
+      !normalized.includes(':') &&
       !normalized.includes('lúc')
     ) {
-      navigate('/booking');
+      navigate(bookingPrefillUrl ?? '/booking');
       return;
     }
     void dispatchMessage(actionLabel);
@@ -839,13 +856,25 @@ export function ChatWidget() {
                     )}
 
                     {msg.bookingPrefillUrl && (
-                      <Link
-                        to={msg.bookingPrefillUrl}
-                        className="flex items-center justify-between rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-dark transition-colors"
-                      >
-                        <span>Mở biểu mẫu đặt bàn (đã điền sẵn)</span>
-                        <span aria-hidden="true">→</span>
-                      </Link>
+                      <div className="space-y-1.5">
+                        <Link
+                          to={msg.bookingPrefillUrl}
+                          className="flex items-center justify-between rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-dark transition-colors"
+                        >
+                          <span>Mở biểu mẫu đặt bàn (đã điền sẵn)</span>
+                          <span aria-hidden="true">→</span>
+                        </Link>
+                        {!isAuthenticated && (
+                          <Link
+                            to={`/login?next=${encodeURIComponent(msg.bookingPrefillUrl)}`}
+                            data-testid="chat-booking-login-link"
+                            className="flex items-center justify-between rounded-xl border border-brand/30 bg-brand-soft/80 px-3 py-2 text-xs font-semibold text-brand hover:bg-brand-soft transition-colors"
+                          >
+                            <span>Đăng nhập &amp; giữ thông tin đặt bàn</span>
+                            <span aria-hidden="true">→</span>
+                          </Link>
+                        )}
+                      </div>
                     )}
 
                     {msg.suggestedActions.length > 0 && !msg.isFallback && (
@@ -854,7 +883,12 @@ export function ChatWidget() {
                           <button
                             key={action}
                             type="button"
-                            onClick={() => handleSuggestedAction(action)}
+                            onClick={() =>
+                              handleSuggestedAction(
+                                action,
+                                msg.bookingPrefillUrl,
+                              )
+                            }
                             className="rounded-full border border-stone-300 bg-cream px-2.5 py-1 text-[11px] font-medium text-stone-700 hover:border-brand hover:text-brand transition-colors"
                           >
                             {action}

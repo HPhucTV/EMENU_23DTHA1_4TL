@@ -4,22 +4,22 @@
 
 ---
 
-## Current Snapshot (Cập nhật: 29/12/2026 — `GMT+7`)
+## Current Snapshot (Cập nhật: 30/12/2026 — `GMT+7`)
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 6 (`28/12/2026 – 03/01/2027`: Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch — Feature Freeze)** *(đã hoàn tất **`US-34` / `MC-44`**; kế tiếp `US-35..US-38`)* |
-| **Mốc kế tiếp** | **Mốc `M5` (`Tag v1.0-rc`, `03/01/2027`)** — Feature Freeze; hoàn thiện `US-35` (Đặt bàn qua chat), `US-36` (Báo cáo), `US-37` (Tổng hợp món bếp), `US-38` (Nhắc lịch 24h/2h) |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–5 (`US-01..US-33`, `MC-86`) và **`US-34` (`MC-44`)**: gia cố [pii_masker.py](../backend/app/ai/pii_masker.py) (che tên IN HOA & cue tiếng Anh), [guardrails.py](../backend/app/ai/guardrails.py) (chặn bịa giá/ngân sách, mã món, món lạ, giờ/cọc sai lệch `business_configs`, mở rộng prompt injection/y tế/ngoài phạm vi, `retry_after_seconds`), [prompts.py](../backend/app/ai/prompts.py) (`build_verified_policy_reply`), [rag_retriever.py](../backend/app/ai/rag_retriever.py), [config.py](../backend/app/ai/config.py), [schemas.py](../backend/app/ai/schemas.py) (validate tiếng Việt `<= 1000` ký tự), [chat_router.py](../backend/app/api/v1/chat_router.py) (rate limit phiên `20/60s` + client/IP `120/60s` kèm `Retry-After`, `needs_staff_contact` cho block/warn y tế); bộ QA 24 câu tại [test_us34_guardrails_and_qa_24.py](../backend/tests/ai/test_us34_guardrails_and_qa_24.py), [verify_guardrails_us34.py](../ollama/scripts/verify_guardrails_us34.py) & [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-34` `MC-44`), [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 6 (`28/12/2026 – 03/01/2027`: Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch — Feature Freeze)** *(đã hoàn tất **`US-34` / `MC-44`** và **`US-35` / `MC-45`**; kế tiếp `US-36..US-38`)* |
+| **Mốc kế tiếp** | **Mốc `M5` (`Tag v1.0-rc`, `03/01/2027`)** — Feature Freeze; hoàn thiện `US-36` (Báo cáo), `US-37` (Tổng hợp món bếp), `US-38` (Nhắc lịch 24h/2h) |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–5 (`US-01..US-33`, `MC-86`) và **`US-34` (`MC-44`)**, **`US-35` (`MC-45`)**: nâng cấp [booking_assistant.py](../backend/app/ai/booking_assistant.py) (hỏi lần lượt `guests → date → time`, tra cứu read-only `FR-05` đề xuất khung giờ còn bàn thật, hỗ trợ `"Chọn khung giờ khác"` / `"Đặt bàn ngày khác"`, đồng bộ `GMT+7` & nhắc đăng nhập ở mọi nhánh có link), gia cố chống báo *"đã đặt"* giả ở [guardrails.py](../backend/app/ai/guardrails.py), nối giữ thông tin đặt bàn xuyên suốt [ChatWidget.tsx](../frontend/src/components/chat/ChatWidget.tsx) → [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) ↔ [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) → [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) (đồng bộ live khi đổi query params), thêm [test_us35_chat_booking_flow.py](../backend/tests/ai/test_us35_chat_booking_flow.py) & [US35ChatBookingFlow.test.tsx](../frontend/src/test/US35ChatBookingFlow.test.tsx) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-35` `MC-45` và task `1.13.2.2.2`) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[AI]` Push nhánh `feature/MC-44-us-34-guardrails-chong-bia-tin-bao-ve-du-lieu` & mở PR vào `develop` (gồm cả commit ẩn mã món/chặn kê khống giá `4483006` và `US-34`); kế tiếp triển khai **`US-35`** (Đặt bàn qua chat).
+   - `[AI]` Push nhánh `MC-45-us-35-dặt-ban-qua-chat` & mở PR vào `develop`.
    - `[FS]` Triển khai các đầu việc Dev Fullstack Sprint 6 (`US-36` Báo cáo thống kê, `US-37` Tổng hợp món cho bếp, `US-38` Nhắc lịch 24h/2h).
    - `[PM]` Theo dõi tiến độ Feature Freeze `M5` (`Tag v1.0-rc`).
-   - `[BA]` Chạy `verify_guardrails_us34.py` & ký duyệt bảng checklist `24` câu [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) (`1.13.2.1.2`).
+   - `[BA]` Nghiệm thu kịch bản `US-34` (`verify_guardrails_us34.py`) và luồng đặt bàn qua chat `US-35` trên Staging.
 
 ---
 
@@ -42,6 +42,21 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-30 10:20 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `MC-45-us-35-dặt-ban-qua-chat` | Jira: `MC-45` (`US-35`)
+- **Mục tiêu phiên:** Đồng bộ `origin/develop` (`5003ec6`, PR #78 `MC-44`) và hoàn thiện **`[US-35]` Đặt bàn qua chat** (`FR-14`, `WBS 1.13.2.2.1–2`, Sprint 6, `8 SP`) đáp ứng đầy đủ cả 3 tiêu chí chấp nhận.
+- **Đã hoàn thành:**
+  - **AC 1 — Hỏi lần lượt & tra cứu read-only `FR-05` đề xuất khung giờ:** Nâng cấp [booking_assistant.py](../backend/app/ai/booking_assistant.py) thêm `_propose_available_time_slots()` gọi chỉ đọc `check_table_availability(time_slot=None)` để đề xuất tối đa `4` khung giờ thực tế còn bàn ngay khi khách vừa cung cấp `guests` và `date`; hỗ trợ chip `"Chọn khung giờ khác"` / `"Đặt bàn ngày khác"` và hiển thị tới `3` khung giờ lân cận khi giờ yêu cầu kín bàn.
+  - **AC 2 — Liên kết điền sẵn & giữ thông tin qua Đăng nhập / Đăng ký:** Nâng cấp [ChatWidget.tsx](../frontend/src/components/chat/ChatWidget.tsx) (nút `Đăng nhập & giữ thông tin đặt bàn` trỏ `/login?next=<encoded /booking?...>` khi chưa đăng nhập, định tuyến đúng nút `Xác nhận đặt bàn ngay`), [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) (banner thông báo giữ thông tin & chuyển tiếp `?next=...` sang `/register`), [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) (giữ `?next=...` quay lại `/login`), và [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) (đồng bộ live khi mở liên kết pre-fill mới ngay trong lúc đang đứng tại `/booking`).
+  - **AC 3 — Không báo “đã đặt” & chuẩn hóa `GMT+7`:** Bổ sung `GMT+7` và `login_note` đồng nhất trên mọi nhánh trả kết quả của [booking_assistant.py](../backend/app/ai/booking_assistant.py); mở rộng danh sách `_FORBIDDEN_OUTPUT_BOOKING_PHRASES` trong [guardrails.py](../backend/app/ai/guardrails.py) (`bàn đã được đặt`, `đã xác nhận đặt bàn`, `em đã đặt bàn cho`, `đã đặt chỗ thành công`, `đã chốt bàn`...).
+  - **Kiểm thử & Tài liệu:** Tạo [test_us35_chat_booking_flow.py](../backend/tests/ai/test_us35_chat_booking_flow.py) (`3` test Back-end) và [US35ChatBookingFlow.test.tsx](../frontend/src/test/US35ChatBookingFlow.test.tsx) (`2` test Front-end); cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-35` `MC-45` và `1.13.2.2.2`) và [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:** Chỉ sửa phạm vi tối thiểu để giữ nguyên tương thích ngược với toàn bộ bài test cũ (`DLG-04`, `DLG-06`, `ChatWidget.test.tsx`, `LoginPage.test.tsx`, `RegisterPage.test.tsx`, `BookingPage.test.tsx`).
+- **Vấn đề / Blocker:** Không có.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`224 passed, 1 skipped`** ở lượt đầu (sửa tên cột `guest_count` trong mock test mới); chạy lại `test_us35_chat_booking_flow.py` + `test_datetime_parser_and_booking_assistant.py` đạt **`30 passed in 3.26s`** (tổng hợp: **`225 passed, 1 skipped`**; `1` bài `btree_gist` chỉ chạy trên PostgreSQL CI).
+  - Front-end `npm.cmd test` (`vitest run`): **`17/17 files, 67/67 tests passed in 7.21s`** (gồm `2/2` bài tích hợp trong [US35ChatBookingFlow.test.tsx](../frontend/src/test/US35ChatBookingFlow.test.tsx) và `7/7` [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx)).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **đạt (`0` lỗi, `4.74s`)**.
+- **Bước tiếp theo:** AI Dev tự push nhánh `MC-45-us-35-dặt-ban-qua-chat` và mở PR vào `develop`.
 
 ### [2026-12-29 17:30 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-44-us-34-guardrails-chong-bia-tin-bao-ve-du-lieu` | Jira: `MC-44` (`US-34`)
 - **Mục tiêu phiên:** Hoàn thiện và gia cố **`[US-34]` Guardrails: chống bịa tin, bảo vệ dữ liệu** (`FR-13`, `WBS 1.13.2.1.1–2`, Sprint 6, `5 SP`) đáp ứng trọn vẹn cả 4 tiêu chí chấp nhận.
