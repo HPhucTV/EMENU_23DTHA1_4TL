@@ -49,6 +49,9 @@ class Settings(BaseSettings):
     vnpay_ipn_url: str = ""
     vnpay_version: str = "2.1.0"
     vnpay_order_type: str = "other"
+    # Tạm khóa bước chuyển khoản/cổng thanh toán và xác nhận đặt bàn thành công ngay
+    # (mặc định False để giữ chuẩn VNPay Sandbox US-24/US-25; bật True qua env khi cần)
+    payment_auto_confirm_bypass: bool = False
 
     model_config = SettingsConfigDict(
         env_file=".env",

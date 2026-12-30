@@ -4,8 +4,16 @@ import type {
   DepositCreateResponse,
   DepositTransactionDetail,
   DepositTransactionListResponse,
+  PaymentModeResponse,
   PaymentReturnResponse,
 } from '../types/payments';
+
+export async function fetchPaymentMode(): Promise<PaymentModeResponse> {
+  const response = await httpClient.get<PaymentModeResponse>(
+    '/api/v1/payments/mode',
+  );
+  return response.data;
+}
 
 export async function createDepositPayment(
   payload: DepositCreatePayload,

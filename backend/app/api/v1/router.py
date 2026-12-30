@@ -8,6 +8,7 @@ from app.api.v1.configs_router import router as configs_router
 from app.api.v1.menu_router import router as menu_router
 from app.api.v1.notifications_router import router as notifications_router
 from app.api.v1.payments_router import router as payments_router
+from app.api.v1.reports_router import router as reports_router
 from app.api.v1.reservations_router import router as reservations_router
 from app.api.v1.system_router import router as system_router
 from app.api.v1.tables_router import router as tables_router
@@ -23,6 +24,7 @@ api_v1_router.include_router(availability_router)
 api_v1_router.include_router(reservations_router)
 api_v1_router.include_router(payments_router)
 api_v1_router.include_router(notifications_router)
+api_v1_router.include_router(reports_router)
 api_v1_router.include_router(configs_router)
 
 # Tự động gắn chat_router khi AI Dev triển khai `backend/app/api/v1/chat_router.py`

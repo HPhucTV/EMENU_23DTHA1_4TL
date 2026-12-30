@@ -45,6 +45,7 @@ from app.schemas.payment_schemas import (
     DepositTransactionDetail,
     DepositTransactionListResponse,
     PaymentCallbackOutcome,
+    PaymentModeResponse,
     PaymentReturnResponse,
     VNPayIpnRspCode,
 )
@@ -242,6 +243,34 @@ def _validate_payable_reservation_state(
     return hold_expires_vn
 
 
+def get_payment_mode(
+    settings: Settings | None = None,
+) -> PaymentModeResponse:
+    """Trả trạng thái chế độ thanh toán (đang bật cổng VNPay Sandbox hay tạm khóa chuyển khoản)."""
+    cfg = settings or get_settings()
+    bypass = bool(cfg.payment_auto_confirm_bypass)
+    if bypass:
+        return PaymentModeResponse(
+            payment_transfer_locked=True,
+            auto_confirm_enabled=True,
+            provider=cfg.payment_provider,
+            provider_label="Xác nhận trực tiếp (tạm khóa chuyển khoản)",
+            notice=(
+                "Chức năng chuyển khoản / cổng thanh toán VNPay đang tạm khóa. "
+                "Đơn đặt bàn của bạn sẽ được xác nhận thành công ngay sau khi đồng ý chính sách."
+            ),
+        )
+    return PaymentModeResponse(
+        payment_transfer_locked=False,
+        auto_confirm_enabled=False,
+        provider=cfg.payment_provider,
+        provider_label=PAYMENT_PROVIDER_LABELS.get(
+            cfg.payment_provider, "VNPay Sandbox"
+        ),
+        notice=None,
+    )
+
+
 def create_deposit_payment(
     db: Session,
     *,
@@ -251,9 +280,14 @@ def create_deposit_payment(
     now_override: datetime | None = None,
     settings: Settings | None = None,
 ) -> DepositCreateResponse:
-    """Tạo giao dịch đặt cọc `pending` và sinh URL chuyển hướng sang cổng Sandbox (US-24)."""
+    """Tạo giao dịch đặt cọc `pending` và sinh URL chuyển hướng sang cổng Sandbox (US-24).
+
+    Khi `PAYMENT_AUTO_CONFIRM_BYPASS=true` (tạm khóa chuyển khoản), hệ thống vẫn thực hiện đầy đủ
+    kiểm tra quyền chủ đơn, đồng ý chính sách, khóa giá món và xác nhận đơn sang `confirmed` ngay.
+    """
     now_vn = _as_gmt7(now_override) if now_override is not None else now_gmt7()
     cfg = settings or get_settings()
+    bypass_enabled = bool(cfg.payment_auto_confirm_bypass)
 
     if not payload.accepted_cancellation_policy:
         raise PaymentServiceError(
@@ -265,16 +299,18 @@ def create_deposit_payment(
             status_code=400,
         )
 
-    # Kiểm tra cấu hình cổng Sandbox trước khi ghi bất kỳ bản ghi nào vào CSDL
-    try:
-        gateway = get_payment_gateway(payload.provider, cfg)
-        gateway.ensure_configured()
-    except PaymentGatewayError as exc:
-        raise PaymentServiceError(
-            code=exc.code,
-            message=exc.message,
-            status_code=exc.status_code,
-        ) from exc
+    # Kiểm tra cấu hình cổng Sandbox trước khi ghi bất kỳ bản ghi nào vào CSDL (trừ khi bật chế độ tạm khóa)
+    gateway = None
+    if not bypass_enabled:
+        try:
+            gateway = get_payment_gateway(payload.provider, cfg)
+            gateway.ensure_configured()
+        except PaymentGatewayError as exc:
+            raise PaymentServiceError(
+                code=exc.code,
+                message=exc.message,
+                status_code=exc.status_code,
+            ) from exc
 
     # Kiểm tra tồn tại, quyền chủ đơn và hết hạn giữ chỗ sơ bộ
     reservation = db.get(Reservation, payload.reservation_id)
@@ -382,116 +418,227 @@ def create_deposit_payment(
         res_deposit_paid = locked_res.deposit_paid
         order_info = f"Dat coc don {res_code} ban {table_code}"
 
-        created_txn: DepositTransaction | None = None
-        url_result = None
-
-        for attempt in range(3):
-            txn_ref = _generate_txn_ref(res_id, now_vn)
-            try:
-                url_result = gateway.create_payment_url(
-                    PaymentUrlRequest(
-                        txn_ref=txn_ref,
-                        amount_vnd=amount_to_pay,
-                        order_info=order_info,
-                        client_ip=client_ip or "127.0.0.1",
-                        created_at=now_vn,
-                        expires_at=hold_expires_vn,
-                        return_url=cfg.effective_vnpay_return_url,
-                        locale=payload.locale,
-                        bank_code=payload.bank_code,
-                    )
+        # Chế độ tạm khóa chuyển khoản: ghi nhận giao dịch thành công & xác nhận đơn ngay lập tức
+        if bypass_enabled:
+            res_code = _ensure_reservation_code(locked_res)
+            created_txn: DepositTransaction | None = None
+            for attempt in range(3):
+                txn_ref = _generate_txn_ref(res_id, now_vn)
+                candidate = DepositTransaction(
+                    reservation_id=res_id,
+                    provider="vnpay",
+                    txn_ref=txn_ref,
+                    provider_txn_id=None,
+                    amount=amount_to_pay,
+                    txn_type="deposit",
+                    status="success",
+                    hmac_verified=False,
+                    response_code="00",
+                    raw_callback_meta={
+                        "mode": "temporary_payment_bypass",
+                        "note": "Tạm khóa cổng chuyển khoản, xác nhận đơn thành công trực tiếp.",
+                    },
+                    processed_at=now_vn,
+                    created_at=now_vn,
                 )
-            except PaymentGatewayError as exc:
-                raise PaymentServiceError(
-                    code=exc.code,
-                    message=exc.message,
-                    status_code=exc.status_code,
-                ) from exc
+                try:
+                    with db.begin_nested():
+                        db.add(candidate)
+                        db.flush()
+                    created_txn = candidate
+                    break
+                except IntegrityError as exc:
+                    if _is_duplicate_txn_ref_error(exc) and attempt < 2:
+                        continue
+                    raise
 
-            candidate = DepositTransaction(
-                reservation_id=res_id,
-                provider=gateway.provider_code,
-                txn_ref=txn_ref,
-                provider_txn_id=None,
-                amount=amount_to_pay,
-                txn_type="deposit",
-                status="pending",
-                hmac_verified=False,
-                response_code=None,
-                raw_callback_meta=None,
-                processed_at=None,
-                created_at=now_vn,
+            assert created_txn is not None
+            locked_res.status = "confirmed"
+            locked_res.deposit_paid = res_deposit_paid + amount_to_pay
+            locked_res.hold_expires_at = None
+            locked_res.updated_at = now_vn
+
+            db.add(
+                ReservationAuditLog(
+                    reservation_id=res_id,
+                    actor_id=current_user.id,
+                    action="deposit_payment_confirmed",
+                    old_value={
+                        "status": res_status,
+                        "deposit_paid": res_deposit_paid,
+                    },
+                    new_value={
+                        "status": "confirmed",
+                        "deposit_paid": locked_res.deposit_paid,
+                        "transaction_id": created_txn.id,
+                        "txn_ref": created_txn.txn_ref,
+                        "mode": "temporary_payment_bypass",
+                        "accepted_cancellation_policy": True,
+                    },
+                    reason=(
+                        f"Tạm khóa cổng chuyển khoản: hệ thống xác nhận trực tiếp đơn {res_code} "
+                        f"({format_vnd(created_txn.amount)}, mã GD {created_txn.txn_ref})."
+                    ),
+                    created_at=now_vn,
+                )
             )
-            try:
-                db.add(candidate)
-                db.flush()
-                db.add(
-                    ReservationAuditLog(
-                        reservation_id=res_id,
-                        actor_id=current_user.id,
-                        action="deposit_transaction_created",
-                        old_value={
-                            "status": res_status,
-                            "deposit_paid": res_deposit_paid,
-                        },
-                        new_value={
-                            "transaction_id": candidate.id,
-                            "txn_ref": candidate.txn_ref,
-                            "provider": candidate.provider,
-                            "amount": candidate.amount,
-                            "txn_type": candidate.txn_type,
-                            "status": candidate.status,
-                            "is_sandbox": True,
-                            "accepted_cancellation_policy": True,
-                            "expires_at": hold_expires_vn.isoformat(),
-                        },
-                        reason=(
-                            f"Tạo giao dịch đặt cọc {candidate.txn_ref} "
-                            f"({format_vnd(candidate.amount)}) qua {gateway.provider_label}."
-                        ),
-                        created_at=now_vn,
-                    )
-                )
-                db.commit()
-                db.refresh(candidate)
-                created_txn = candidate
-                break
-            except IntegrityError as exc:
-                db.rollback()
-                if _is_duplicate_txn_ref_error(exc) and attempt < 2:
-                    continue
-                raise
+            _queue_email_notification(
+                db,
+                reservation=locked_res,
+                event_type="deposit_confirmed",
+                now_vn=now_vn,
+            )
+            db.commit()
+            db.refresh(created_txn)
 
-        assert created_txn is not None and url_result is not None
-        remaining_seconds = max(0, int((hold_expires_vn - now_vn).total_seconds()))
-        logger.info(
-            "Đã tạo giao dịch đặt cọc %s cho đơn %s (provider=%s, amount=%d, status=pending)",
-            created_txn.txn_ref,
-            res_code,
-            created_txn.provider,
-            created_txn.amount,
-        )
-
-        return DepositCreateResponse(
-            message=(
-                f"Đã tạo giao dịch đặt cọc {created_txn.txn_ref} "
-                f"({format_vnd(created_txn.amount)}). "
-                f"Đang chuyển sang cổng {url_result.provider_label}."
-            ),
-            transaction=_to_transaction_detail(
+            txn_detail = _to_transaction_detail(
                 created_txn, reservation_code=res_code
-            ),
-            payment_url=url_result.payment_url,
-            provider=url_result.provider,
-            provider_label=url_result.provider_label,
-            is_sandbox=url_result.is_sandbox,
-            expires_at=hold_expires_vn,
-            remaining_seconds=remaining_seconds,
-            reservation_status=res_status,  # type: ignore[arg-type]
-            reservation_status_label=RESERVATION_STATUS_LABELS.get(
-                res_status, res_status
-            ),
+            )
+            bypass_response = DepositCreateResponse(
+                message=(
+                    f"Đặt bàn thành công! Mã đặt chỗ của bạn là {res_code} "
+                    "(chức năng chuyển khoản đang tạm khóa nên đơn được xác nhận trực tiếp)."
+                ),
+                transaction=txn_detail,
+                payment_url="",
+                provider="vnpay",
+                provider_label="Xác nhận trực tiếp (tạm khóa chuyển khoản)",
+                is_sandbox=True,
+                auto_confirmed=True,
+                expires_at=now_vn,
+                remaining_seconds=0,
+                reservation_status="confirmed",
+                reservation_status_label=RESERVATION_STATUS_LABELS["confirmed"],
+            )
+            dispatch_res_id = res_id
+        else:
+            assert gateway is not None
+            created_txn = None
+            url_result = None
+
+            for attempt in range(3):
+                txn_ref = _generate_txn_ref(res_id, now_vn)
+                try:
+                    url_result = gateway.create_payment_url(
+                        PaymentUrlRequest(
+                            txn_ref=txn_ref,
+                            amount_vnd=amount_to_pay,
+                            order_info=order_info,
+                            client_ip=client_ip or "127.0.0.1",
+                            created_at=now_vn,
+                            expires_at=hold_expires_vn,
+                            return_url=cfg.effective_vnpay_return_url,
+                            locale=payload.locale,
+                            bank_code=payload.bank_code,
+                        )
+                    )
+                except PaymentGatewayError as exc:
+                    raise PaymentServiceError(
+                        code=exc.code,
+                        message=exc.message,
+                        status_code=exc.status_code,
+                    ) from exc
+
+                candidate = DepositTransaction(
+                    reservation_id=res_id,
+                    provider=gateway.provider_code,
+                    txn_ref=txn_ref,
+                    provider_txn_id=None,
+                    amount=amount_to_pay,
+                    txn_type="deposit",
+                    status="pending",
+                    hmac_verified=False,
+                    response_code=None,
+                    raw_callback_meta=None,
+                    processed_at=None,
+                    created_at=now_vn,
+                )
+                try:
+                    db.add(candidate)
+                    db.flush()
+                    db.add(
+                        ReservationAuditLog(
+                            reservation_id=res_id,
+                            actor_id=current_user.id,
+                            action="deposit_transaction_created",
+                            old_value={
+                                "status": res_status,
+                                "deposit_paid": res_deposit_paid,
+                            },
+                            new_value={
+                                "transaction_id": candidate.id,
+                                "txn_ref": candidate.txn_ref,
+                                "provider": candidate.provider,
+                                "amount": candidate.amount,
+                                "txn_type": candidate.txn_type,
+                                "status": candidate.status,
+                                "is_sandbox": True,
+                                "accepted_cancellation_policy": True,
+                                "expires_at": hold_expires_vn.isoformat(),
+                            },
+                            reason=(
+                                f"Tạo giao dịch đặt cọc {candidate.txn_ref} "
+                                f"({format_vnd(candidate.amount)}) qua {gateway.provider_label}."
+                            ),
+                            created_at=now_vn,
+                        )
+                    )
+                    db.commit()
+                    db.refresh(candidate)
+                    created_txn = candidate
+                    break
+                except IntegrityError as exc:
+                    db.rollback()
+                    if _is_duplicate_txn_ref_error(exc) and attempt < 2:
+                        continue
+                    raise
+
+            assert created_txn is not None and url_result is not None
+            remaining_seconds = max(0, int((hold_expires_vn - now_vn).total_seconds()))
+            logger.info(
+                "Đã tạo giao dịch đặt cọc %s cho đơn %s (provider=%s, amount=%d, status=pending)",
+                created_txn.txn_ref,
+                res_code,
+                created_txn.provider,
+                created_txn.amount,
+            )
+
+            return DepositCreateResponse(
+                message=(
+                    f"Đã tạo giao dịch đặt cọc {created_txn.txn_ref} "
+                    f"({format_vnd(created_txn.amount)}). "
+                    f"Đang chuyển sang cổng {url_result.provider_label}."
+                ),
+                transaction=_to_transaction_detail(
+                    created_txn, reservation_code=res_code
+                ),
+                payment_url=url_result.payment_url,
+                provider=url_result.provider,
+                provider_label=url_result.provider_label,
+                is_sandbox=url_result.is_sandbox,
+                auto_confirmed=False,
+                expires_at=hold_expires_vn,
+                remaining_seconds=remaining_seconds,
+                reservation_status=res_status,  # type: ignore[arg-type]
+                reservation_status_label=RESERVATION_STATUS_LABELS.get(
+                    res_status, res_status
+                ),
+            )
+
+    # Gửi email xác nhận đặt bàn ngoài khóa giao dịch (chế độ tạm khóa chuyển khoản)
+    try:
+        dispatch_pending_email_notifications(
+            db,
+            reservation_id=dispatch_res_id,
+            now_override=now_vn,
         )
+    except Exception:  # noqa: BLE001
+        logger.exception(
+            "Lỗi khi gửi email xác nhận đặt bàn (bypass) cho đơn #%s",
+            dispatch_res_id,
+        )
+
+    return bypass_response
 
 
 def list_reservation_deposit_transactions(

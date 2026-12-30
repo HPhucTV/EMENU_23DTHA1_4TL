@@ -51,8 +51,12 @@ def _setup_env(
     hash_secret: str = TEST_HASH_SECRET,
     payment_url: str = "https://sandbox.vnpayment.vn/paymentv2/vpcpay.html",
     return_url: str = "http://localhost:5173/payment/vnpay-return",
+    auto_confirm_bypass: bool = False,
 ) -> tuple[TestClient, sessionmaker[Session]]:
     monkeypatch.setenv("PAYMENT_PROVIDER", "vnpay")
+    monkeypatch.setenv(
+        "PAYMENT_AUTO_CONFIRM_BYPASS", "true" if auto_confirm_bypass else "false"
+    )
     monkeypatch.setenv("VNPAY_TMN_CODE", tmn_code)
     monkeypatch.setenv("VNPAY_HASH_SECRET", hash_secret)
     monkeypatch.setenv("VNPAY_PAYMENT_URL", payment_url)
@@ -747,3 +751,84 @@ def test_vnpay_helper_sanitizers() -> None:
 
     cleaned = sanitize_ascii_order_info("Đặt cọc đơn VP-01 & bàn Sân vườn #4!")
     assert cleaned == "Dat coc don VP-01 ban San vuon 4"
+
+
+def test_temporary_payment_bypass_confirms_reservation_directly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Khi PAYMENT_AUTO_CONFIRM_BYPASS=true (tạm khóa chuyển khoản): xác nhận đơn thành công ngay không cần VNPay."""
+    client, session_factory = _setup_env(
+        tmp_path,
+        monkeypatch,
+        tmn_code="",
+        hash_secret="",
+        auto_confirm_bypass=True,
+    )
+    try:
+        with session_factory() as db:
+            ids = _seed_us24_world(db)
+
+        mode_resp = client.get("/api/v1/payments/mode")
+        assert mode_resp.status_code == 200
+        mode_data = mode_resp.json()
+        assert mode_data["payment_transfer_locked"] is True
+        assert mode_data["auto_confirm_enabled"] is True
+
+        headers = _auth_header(ids["c1"], "customer")
+
+        # Vẫn bắt buộc đồng ý chính sách hủy
+        reject_resp = client.post(
+            "/api/v1/payments/create",
+            headers=headers,
+            json={
+                "reservation_id": ids["res_no_food"],
+                "accepted_cancellation_policy": False,
+            },
+        )
+        assert reject_resp.status_code == 400
+
+        # Đồng ý chính sách -> xác nhận đơn thành công ngay
+        ok_resp = client.post(
+            "/api/v1/payments/create",
+            headers=headers,
+            json={
+                "reservation_id": ids["res_no_food"],
+                "accepted_cancellation_policy": True,
+            },
+        )
+        assert ok_resp.status_code == 201, ok_resp.text
+        data = ok_resp.json()
+        assert data["auto_confirmed"] is True
+        assert data["payment_url"] == ""
+        assert data["reservation_status"] == "confirmed"
+        assert data["transaction"]["status"] == "success"
+        assert data["transaction"]["amount"] == 200000
+
+        with session_factory() as db:
+            res = db.get(Reservation, ids["res_no_food"])
+            assert res is not None
+            assert res.status == "confirmed"
+            assert res.deposit_paid == 200000
+            assert res.hold_expires_at is None
+            audit = db.scalar(
+                select(ReservationAuditLog).where(
+                    ReservationAuditLog.reservation_id == res.id,
+                    ReservationAuditLog.action == "deposit_payment_confirmed",
+                )
+            )
+            assert audit is not None
+            assert audit.new_value["mode"] == "temporary_payment_bypass"
+
+        # Gọi lại lần 2 bị chặn 409 vì đơn đã xác nhận
+        dup_resp = client.post(
+            "/api/v1/payments/create",
+            headers=headers,
+            json={
+                "reservation_id": ids["res_no_food"],
+                "accepted_cancellation_policy": True,
+            },
+        )
+        assert dup_resp.status_code == 409
+        assert dup_resp.json()["code"] == "RESERVATION_ALREADY_CONFIRMED"
+    finally:
+        _teardown_env()
