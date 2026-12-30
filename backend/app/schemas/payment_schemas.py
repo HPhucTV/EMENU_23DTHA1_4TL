@@ -180,10 +180,21 @@ class DepositCreateResponse(BaseModel):
     provider: str
     provider_label: str
     is_sandbox: bool = True
+    auto_confirmed: bool = False
     expires_at: datetime
     remaining_seconds: int
     reservation_status: ReservationStatus
     reservation_status_label: str
+
+
+class PaymentModeResponse(BaseModel):
+    """Trạng thái chế độ thanh toán hiện hành của hệ thống (có đang tạm khóa chuyển khoản hay không)."""
+
+    payment_transfer_locked: bool = False
+    auto_confirm_enabled: bool = False
+    provider: str = "vnpay"
+    provider_label: str = "VNPay Sandbox"
+    notice: str | None = None
 
 
 class DepositTransactionListResponse(BaseModel):

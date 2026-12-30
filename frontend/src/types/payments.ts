@@ -49,10 +49,19 @@ export interface DepositCreateResponse {
   provider: string;
   provider_label: string;
   is_sandbox: boolean;
+  auto_confirmed?: boolean;
   expires_at: string;
   remaining_seconds: number;
   reservation_status: ReservationStatus;
   reservation_status_label: string;
+}
+
+export interface PaymentModeResponse {
+  payment_transfer_locked: boolean;
+  auto_confirm_enabled: boolean;
+  provider: string;
+  provider_label: string;
+  notice: string | null;
 }
 
 export interface DepositTransactionListResponse {

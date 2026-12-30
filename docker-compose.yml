@@ -36,6 +36,7 @@ services:
       APP_ENV: development
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-emenu_user}:${POSTGRES_PASSWORD:-changeme}@postgres:5432/${POSTGRES_DB:-emenu_db}
       CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-5173},http://127.0.0.1:${FRONTEND_PORT:-5173}
+      PAYMENT_AUTO_CONFIRM_BYPASS: ${PAYMENT_AUTO_CONFIRM_BYPASS:-true}
     ports:
       - "${BACKEND_PORT:-8000}:8000"
     volumes:

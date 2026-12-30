@@ -69,7 +69,7 @@ export function PaymentReturnPage() {
     });
   }, [verified?.reservation_id, verified?.outcome, queryClient]);
 
-  if (hasSecureHash && verifyQuery.isLoading) {
+  if ((hasSecureHash && verifyQuery.isLoading) || fallbackTxnQuery.isLoading) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-12 sm:px-6">
         <div
@@ -79,11 +79,14 @@ export function PaymentReturnPage() {
         >
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-4 border-brand-soft border-t-brand" />
           <h1 className="font-serif text-2xl font-semibold text-stone-900">
-            Đang xác thực kết quả thanh toán...
+            {hasSecureHash
+              ? 'Đang xác thực kết quả thanh toán...'
+              : 'Đang tải kết quả đặt bàn...'}
           </h1>
           <p className="text-sm text-stone-600">
-            Hệ thống đang kiểm tra chữ ký HMAC-SHA512 từ cổng VNPay Sandbox. Vui
-            lòng giữ nguyên trang trong giây lát.
+            {hasSecureHash
+              ? 'Hệ thống đang kiểm tra chữ ký HMAC-SHA512 từ cổng VNPay Sandbox. Vui lòng giữ nguyên trang trong giây lát.'
+              : 'Đang kiểm tra trạng thái xác nhận đơn đặt chỗ từ máy chủ.'}
           </p>
         </div>
       </div>

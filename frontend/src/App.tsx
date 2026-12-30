@@ -17,6 +17,7 @@ import { OperationsReservationsPage } from './pages/OperationsReservationsPage';
 import { PaymentReturnPage } from './pages/PaymentReturnPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ReportsPage } from './pages/ReportsPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { StaffManagementPage } from './pages/StaffManagementPage';
 import { TableManagementPage } from './pages/TableManagementPage';
@@ -121,11 +122,7 @@ export function App() {
                 path="reports"
                 element={
                   <RoleProtectedRoute allowedRoles={['manager']}>
-                    <PlaceholderPage
-                      title="Báo cáo thống kê vận hành"
-                      storyRef="Sprint 6 • US-36 (Chỉ Quản lý)"
-                      description="Theo dõi số đơn theo trạng thái, tỷ lệ hủy/no-show và doanh thu đặt cọc (chỉ vai trò Quản lý được phép truy cập)."
-                    />
+                    <ReportsPage />
                   </RoleProtectedRoute>
                 }
               />

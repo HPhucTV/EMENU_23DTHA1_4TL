@@ -65,6 +65,7 @@ def _setup_env(
     hash_secret: str = TEST_HASH_SECRET,
 ) -> tuple[TestClient, sessionmaker[Session]]:
     monkeypatch.setenv("PAYMENT_PROVIDER", "vnpay")
+    monkeypatch.setenv("PAYMENT_AUTO_CONFIRM_BYPASS", "false")
     monkeypatch.setenv("VNPAY_TMN_CODE", tmn_code)
     monkeypatch.setenv("VNPAY_HASH_SECRET", hash_secret)
     monkeypatch.setenv(
