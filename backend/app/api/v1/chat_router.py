@@ -6,7 +6,7 @@ from time import perf_counter
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Body, Depends, Path, Query, status
+from fastapi import APIRouter, Body, Depends, Path, Query, Request, status
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import ValidationError
@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.ai.booking_assistant import BookingAssistant
+from app.ai.config import get_ai_settings
 from app.ai.guardrails import (
     OUT_OF_SCOPE_TOPIC_REPLY,
     ChatGuardrails,
@@ -54,7 +55,26 @@ from app.models.core_models import User
 # router.py tự động gắn prefix="/api/v1" khi router này có prefix="/chat"
 router = APIRouter(prefix="/chat")
 
-_default_rate_limiter = SlidingWindowRateLimiter(max_requests=30, window_seconds=60.0)
+_ai_settings = get_ai_settings()
+_default_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=_ai_settings.chat_rate_limit_max_requests,
+    window_seconds=_ai_settings.chat_rate_limit_window_seconds,
+)
+_default_client_rate_limiter = SlidingWindowRateLimiter(
+    max_requests=_ai_settings.chat_client_rate_limit_max_requests,
+    window_seconds=_ai_settings.chat_client_rate_limit_window_seconds,
+)
+
+
+def _extract_client_key(request: Request) -> str:
+    forwarded_for = request.headers.get("x-forwarded-for")
+    if forwarded_for:
+        first_hop = forwarded_for.split(",", 1)[0].strip()
+        if first_hop:
+            return first_hop
+    if request.client and request.client.host:
+        return request.client.host
+    return "unknown"
 
 
 def get_ollama_client() -> OllamaClient:
@@ -74,7 +94,7 @@ def get_pii_masker() -> PIIMasker:
 
 def get_guardrails() -> ChatGuardrails:
     """Dependency cung cấp ChatGuardrails lọc câu hỏi y tế/dị ứng, ngoài phạm vi & prompt injection."""
-    return ChatGuardrails()
+    return ChatGuardrails(max_message_length=get_ai_settings().chat_max_message_length)
 
 
 def get_booking_assistant() -> BookingAssistant:
@@ -85,6 +105,11 @@ def get_booking_assistant() -> BookingAssistant:
 def get_rate_limiter() -> SlidingWindowRateLimiter:
     """Dependency giới hạn tần suất gửi tin nhắn `/api/v1/chat/messages` theo phiên."""
     return _default_rate_limiter
+
+
+def get_client_rate_limiter() -> SlidingWindowRateLimiter:
+    """Dependency giới hạn tần suất gửi tin nhắn `/api/v1/chat/messages` theo client/IP (chống spam tạo phiên ẩn danh)."""
+    return _default_client_rate_limiter
 
 
 def get_optional_current_user(
@@ -446,6 +471,7 @@ def preview_rag_context(
 )
 async def send_chat_message(
     payload: ChatMessageRequest,
+    request: Request,
     db: Session = Depends(get_db),
     client: OllamaClient = Depends(get_ollama_client),
     retriever: RagRetriever = Depends(get_rag_retriever),
@@ -453,10 +479,27 @@ async def send_chat_message(
     guardrails: ChatGuardrails = Depends(get_guardrails),
     booking_assistant: BookingAssistant = Depends(get_booking_assistant),
     rate_limiter: SlidingWindowRateLimiter = Depends(get_rate_limiter),
+    client_rate_limiter: SlidingWindowRateLimiter = Depends(get_client_rate_limiter),
     current_user: User | None = Depends(get_optional_current_user),
 ) -> ChatMessageResponse | JSONResponse:
     """Che PII, lọc Guardrails, điều phối đặt bàn FR-05, truy xuất RAG realtime & gọi Ollama."""
     started = perf_counter()
+
+    client_key = f"client:{_extract_client_key(request)}"
+    if not client_rate_limiter.allow(client_key):
+        retry_after = client_rate_limiter.retry_after_seconds(client_key)
+        return JSONResponse(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(retry_after)},
+            content={
+                "error": {
+                    "code": "RATE_LIMITED",
+                    "message": "Bạn gửi tin nhắn quá nhanh. Vui lòng chờ một lát rồi thử lại nhé.",
+                    "retryable": True,
+                    "retry_after_seconds": retry_after,
+                }
+            },
+        )
 
     if payload.session_id is not None:
         session = db.get(ChatSession, payload.session_id)
@@ -492,14 +535,19 @@ async def send_chat_message(
         db.add(session)
         db.flush()
 
-    if not rate_limiter.allow(f"session:{session.id}"):
+    session_rate_key = f"session:{session.id}"
+    if not rate_limiter.allow(session_rate_key):
+        retry_after = rate_limiter.retry_after_seconds(session_rate_key)
+        db.rollback()
         return JSONResponse(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            headers={"Retry-After": str(retry_after)},
             content={
                 "error": {
                     "code": "RATE_LIMITED",
                     "message": "Bạn gửi tin nhắn quá nhanh. Vui lòng chờ một lát rồi thử lại nhé.",
                     "retryable": True,
+                    "retry_after_seconds": retry_after,
                 }
             },
         )
@@ -543,6 +591,7 @@ async def send_chat_message(
                 "dish_cards": [],
                 "knowledge_sources": [],
                 "suggested_actions": suggested_actions,
+                "needs_staff_contact": guardrail_decision.requires_medical_disclaimer,
                 "model": used_model,
                 "pii_masked": pii_result.has_pii,
                 "pii_types": list(pii_result.detected_types),
@@ -574,6 +623,7 @@ async def send_chat_message(
             knowledge_sources=[],
             booking_prefill_url=None,
             suggested_actions=suggested_actions,
+            needs_staff_contact=guardrail_decision.requires_medical_disclaimer,
             model=used_model,
             latency_ms=latency_ms,
             timestamp=now_gmt7(),
@@ -624,6 +674,7 @@ async def send_chat_message(
                 "booking_status": booking_result.status,
                 "booking_slots": booking_result.slots.to_dict(),
                 "suggested_actions": suggested_actions,
+                "needs_staff_contact": guardrail_decision.requires_medical_disclaimer,
                 "model": used_model,
                 "pii_masked": any_pii_masked,
                 "pii_types": list(pii_result.detected_types),
@@ -655,6 +706,7 @@ async def send_chat_message(
             knowledge_sources=[],
             booking_prefill_url=booking_result.booking_prefill_url,
             suggested_actions=suggested_actions,
+            needs_staff_contact=guardrail_decision.requires_medical_disclaimer,
             model=used_model,
             latency_ms=latency_ms,
             timestamp=now_gmt7(),
@@ -802,11 +854,12 @@ async def send_chat_message(
     )
     latency_ms = int(round(safe_res.latency_ms))
 
-    # 5. Hậu kiểm đầu ra LLM (chống cam kết y tế, bịa xác nhận đặt bàn, CJK, PII sót)
+    # 5. Hậu kiểm đầu ra LLM (chống cam kết y tế, bịa xác nhận đặt bàn, mã món, sai giá/ngân sách, CJK, PII sót)
     output_check = guardrails.enforce_output(
         raw_reply_text,
         input_decision=guardrail_decision,
         pii_masker=pii_masker,
+        rag_context=None if is_fallback else rag_context,
     )
     reply_text = output_check.reply
     any_pii_masked = pii_result.has_pii or extra_pii_found or output_check.pii_masked

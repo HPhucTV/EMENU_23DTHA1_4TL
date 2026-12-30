@@ -22,6 +22,11 @@ class AISettings(BaseSettings):
     ollama_retry_backoff_seconds: float = 0.2
     ollama_circuit_breaker_threshold: int = 3
     ollama_circuit_breaker_cooldown_seconds: float = 30.0
+    chat_max_message_length: int = 1000
+    chat_rate_limit_max_requests: int = 20
+    chat_rate_limit_window_seconds: float = 60.0
+    chat_client_rate_limit_max_requests: int = 120
+    chat_client_rate_limit_window_seconds: float = 60.0
 
     model_config = SettingsConfigDict(
         env_file=".env",

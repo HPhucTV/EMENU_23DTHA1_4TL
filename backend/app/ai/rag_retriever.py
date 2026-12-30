@@ -188,6 +188,19 @@ _UNVERIFIED_FACILITY_PHRASES: tuple[str, ...] = (
     "khuyen mai thang",
     "chuong trinh thanh vien",
     "tich diem",
+    "chi nhanh",
+    "co so 2",
+    "nhac song",
+    "ban nhac",
+    "may chieu",
+    "man hinh led",
+    "phong hop",
+    "ho boi",
+    "sanh cuoi",
+    "dat tiec cuoi",
+    "giam gia sinh nhat",
+    "tang banh kem",
+    "mien phi gui xe",
 )
 
 _NON_EXISTENT_MENU_ITEMS: tuple[str, ...] = (
@@ -213,7 +226,22 @@ _NON_EXISTENT_MENU_ITEMS: tuple[str, ...] = (
     "spaghetti",
     "com tam",
     "hu tieu",
+    "tom hum",
+    "cua hoang de",
+    "bao ngu",
+    "vi ca",
+    "ca ngu dai duong",
+    "bo kobe",
+    "bo wagyu",
+    "mi quang",
+    "banh xeo",
+    "com ga hai nam",
+    "cha ca la vong",
+    "oc huong",
+    "hau nuong",
+    "buffet",
 )
+NON_EXISTENT_MENU_ITEMS: tuple[str, ...] = _NON_EXISTENT_MENU_ITEMS
 
 _SIMPLE_GREETING_PHRASES: tuple[str, ...] = (
     "xin chao",
@@ -248,6 +276,9 @@ _GROUP_TOTAL_BUDGET_PHRASES: tuple[str, ...] = (
     "combo",
     "ca nhom",
     "ca ban",
+    "mam com",
+    "bua com",
+    "set",
 )
 
 _DRINK_QUERY_KEYWORDS: tuple[str, ...] = (
@@ -413,7 +444,7 @@ def extract_budget_vnd(query: str) -> tuple[int | None, int | None]:
     """Trích xuất khoảng ngân sách VNĐ từ câu tiếng Việt tự nhiên."""
     norm = normalize_vi_text(query)
     unit_regex = r"(k|nghin|ngan|tr|trieu|d|dong|vnd)?"
-    num_regex = r"(\d+(?:[.,]\d+)?)"
+    num_regex = r"(\d{1,3}(?:[.,]\d{3})+|\d+(?:[.,]\d+)?)"
 
     range_match = re.search(
         rf"(?:tu|khoang)\s*{num_regex}\s*{unit_regex}\s*(?:den|toi|-)\s*{num_regex}\s*{unit_regex}",
@@ -915,14 +946,15 @@ class RagRetriever:
             or _contains_phrase(raw_lower_query, "chay")
         )
 
-        # Kiểm tra câu hỏi nhắc món không tồn tại trong thực đơn nhà hàng (VD: sushi, pizza...)
-        asked_non_existent = any(
-            _contains_phrase(norm_query, item) for item in _NON_EXISTENT_MENU_ITEMS
-        )
-        if asked_non_existent:
+        # Kiểm tra câu hỏi nhắc món không tồn tại trong thực đơn nhà hàng (VD: sushi, pizza, tôm hùm, buffet...)
+        matched_non_existent = [
+            item for item in _NON_EXISTENT_MENU_ITEMS if _contains_phrase(norm_query, item)
+        ]
+        if matched_non_existent:
             has_real_name_match = any(
-                len(set(query_tokens) & set(_tokenize_vi(d.name))) >= 2
+                _contains_phrase(normalize_vi_text(d.name), item)
                 for d in available_dishes
+                for item in matched_non_existent
             )
             if not has_real_name_match:
                 return []

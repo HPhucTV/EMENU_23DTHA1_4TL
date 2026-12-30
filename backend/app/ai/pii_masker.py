@@ -136,6 +136,7 @@ _EXPLICIT_NAME_CUES: tuple[str, ...] = (
     "tên là",
     "ten la",
     "full name",
+    "my name is",
     "name",
 )
 
@@ -579,11 +580,61 @@ _NON_SURNAME_SECOND_WORDS: frozenset[str] = frozenset(
     }
 )
 
+_ALL_CAPS_ACRONYMS: frozenset[str] = frozenset(
+    {
+        "VIP",
+        "VAT",
+        "GTGT",
+        "PII",
+        "API",
+        "VNĐ",
+        "VND",
+        "GMT",
+        "TP",
+        "HCM",
+        "TPHCM",
+        "POS",
+        "SMS",
+        "URL",
+        "PDF",
+        "QR",
+        "CSV",
+        "LLM",
+        "AI",
+        "ATM",
+        "NCB",
+        "SJC",
+        "KFC",
+        "FAQ",
+        "MVP",
+        "UAT",
+        "RBAC",
+        "SQL",
+        "JSON",
+        "HTTP",
+        "HTTPS",
+        "VNPAY",
+        "VNPAYQR",
+        "OK",
+        "OKE",
+        "QA",
+        "BA",
+        "PM",
+        "FS",
+    }
+)
+
 _TITLE_WORD_RE = re.compile(rf"^[{_VI_UPPER}][{_VI_LOWER}]{{1,18}}$")
+_ALL_CAPS_WORD_RE = re.compile(rf"^[{_VI_UPPER}]{{2,18}}$")
 _WORD_RE = re.compile(rf"^[{_VI_ALL_LETTERS}]+$")
 _TITLE_SPAN_RE = re.compile(
     rf"(?<![{_VI_ALL_LETTERS}0-9])"
     rf"([{_VI_UPPER}][{_VI_LOWER}]{{1,18}}(?:\s+[{_VI_UPPER}][{_VI_LOWER}]{{1,18}}){{1,4}}(?:\s+[{_VI_UPPER}])?)"
+    rf"(?![{_VI_ALL_LETTERS}0-9])"
+)
+_UPPER_SPAN_RE = re.compile(
+    rf"(?<![{_VI_ALL_LETTERS}0-9])"
+    rf"([{_VI_UPPER}]{{2,18}}(?:\s+[{_VI_UPPER}]{{2,18}}){{1,4}}(?:\s+[{_VI_UPPER}])?)"
     rf"(?![{_VI_ALL_LETTERS}0-9])"
 )
 _AFTER_CUE_TOKEN_RE = re.compile(rf"\s*([{_VI_ALL_LETTERS}]+)")
@@ -602,6 +653,12 @@ class PIIMaskResult:
 
 def _is_title_case_token(token: str) -> bool:
     return bool(_TITLE_WORD_RE.fullmatch(token))
+
+
+def _is_capitalized_name_token(token: str) -> bool:
+    return _is_title_case_token(token) or (
+        bool(_ALL_CAPS_WORD_RE.fullmatch(token)) and token not in _ALL_CAPS_ACRONYMS
+    )
 
 
 def _scan_name_span_after_cue(
@@ -690,10 +747,10 @@ def _scan_name_span_after_cue(
         return None
 
     if strict_title_or_explicit:
-        # Với mẫu "tôi là / mình là / em là ...": cần ít nhất 2 từ viết hoa Title Case
-        # (hoặc họ VN đứng đầu + 1..4 từ), tránh nuốt "Mình là khách quen"
-        title_words = [t for t in tokens if len(t) > 1 and _is_title_case_token(t)]
-        if len(tokens) >= 2 and len(title_words) == len([t for t in tokens if len(t) > 1]):
+        # Với mẫu "tôi là / mình là / em là ...": cần ít nhất 2 từ viết hoa Title Case hoặc IN HOA
+        # (tránh nuốt "Mình là khách quen")
+        cap_words = [t for t in tokens if len(t) > 1 and _is_capitalized_name_token(t)]
+        if len(tokens) >= 2 and len(cap_words) == len([t for t in tokens if len(t) > 1]):
             return last_end
         return None
 
@@ -807,7 +864,9 @@ class PIIMasker:
             span_text = text[name_start:name_end].strip()
             if require_capitalized:
                 words = span_text.split()
-                cap_words = [w for w in words if len(w) == 1 or _is_title_case_token(w)]
+                cap_words = [
+                    w for w in words if len(w) == 1 or _is_capitalized_name_token(w)
+                ]
                 if not words or len(cap_words) != len(words):
                     continue
 
@@ -822,18 +881,27 @@ class PIIMasker:
         parts.append(text[cursor:])
         return "".join(parts), count
 
-    def _mask_standalone_full_names(self, text: str) -> tuple[str, int]:
+    def _apply_standalone_span_pattern(
+        self,
+        text: str,
+        span_pattern: re.Pattern[str],
+        *,
+        skip_acronyms: bool = False,
+    ) -> tuple[str, int]:
         parts: list[str] = []
         cursor = 0
         count = 0
 
-        for match in _TITLE_SPAN_RE.finditer(text):
+        for match in span_pattern.finditer(text):
             if match.start() < cursor:
                 continue
 
             candidate = match.group(1)
             tokens = candidate.split()
             if len(tokens) < 2:
+                continue
+
+            if skip_acronyms and any(tok in _ALL_CAPS_ACRONYMS for tok in tokens):
                 continue
 
             cand_norm = normalize_vi_text(candidate)
@@ -880,6 +948,15 @@ class PIIMasker:
 
         parts.append(text[cursor:])
         return "".join(parts), count
+
+    def _mask_standalone_full_names(self, text: str) -> tuple[str, int]:
+        result, n_title = self._apply_standalone_span_pattern(
+            text, _TITLE_SPAN_RE, skip_acronyms=False
+        )
+        result, n_upper = self._apply_standalone_span_pattern(
+            result, _UPPER_SPAN_RE, skip_acronyms=True
+        )
+        return result, n_title + n_upper
 
     def _mask_names(
         self, text: str, *, known_names: Iterable[str] | None = None
