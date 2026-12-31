@@ -205,6 +205,58 @@ export function BookingPage() {
     useState<ReservationConflictPayload | null>(null);
   const [holdGenericError, setHoldGenericError] = useState<string | null>(null);
   const syncedExpiredHoldIdRef = useRef<number | null>(null);
+  const prevSearchRef = useRef<string>(searchParams.toString());
+
+  // Đồng bộ lại biểu mẫu khi người dùng mở liên kết đặt bàn pre-fill mới ngay trong lúc đang ở /booking (US-35)
+  useEffect(() => {
+    const currentSearch = searchParams.toString();
+    if (currentSearch === prevSearchRef.current) {
+      return;
+    }
+    prevSearchRef.current = currentSearch;
+
+    const fromDate = searchParams.get('date');
+    if (fromDate && /^\d{4}-\d{2}-\d{2}$/.test(fromDate)) {
+      setSelectedDate(fromDate);
+      setStripOffsetDays(computeAlignedStripOffset(todayYmd, fromDate));
+    }
+
+    const rawGuests = searchParams.get('guests');
+    if (rawGuests !== null) {
+      const parsedGuests = Number(rawGuests);
+      if (Number.isInteger(parsedGuests) && parsedGuests >= 1 && parsedGuests <= 30) {
+        setGuests(parsedGuests);
+      }
+    }
+
+    const rawAreaId = searchParams.get('area_id');
+    if (rawAreaId === null) {
+      setSelectedAreaId(null);
+    } else {
+      const parsedArea = Number(rawAreaId);
+      setSelectedAreaId(
+        Number.isInteger(parsedArea) && parsedArea >= 1 ? parsedArea : null,
+      );
+    }
+
+    const rawTime = searchParams.get('time');
+    if (rawTime && /^\d{2}:\d{2}$/.test(rawTime)) {
+      setSelectedTime(rawTime);
+    } else if (rawTime === null) {
+      setSelectedTime(null);
+    }
+
+    const rawNote = searchParams.get('note');
+    if (rawNote !== null) {
+      setNote(rawNote.slice(0, MAX_NOTE_LENGTH));
+    }
+
+    setSelectedTableId(null);
+    setPeriodFilter('all');
+    setHoldConflict(null);
+    setHoldGenericError(null);
+    setFormValidationError(null);
+  }, [searchParams, todayYmd]);
 
   const areasQuery = useQuery({
     queryKey: ['public-booking-areas'],

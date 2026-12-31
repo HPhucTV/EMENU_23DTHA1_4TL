@@ -63,6 +63,13 @@ export function LoginPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { establishSession } = useAuth();
+  const nextParam = searchParams.get('next');
+  const hasBookingReturn = Boolean(
+    nextParam && nextParam.startsWith('/booking?'),
+  );
+  const registerPath = nextParam
+    ? `/register?next=${encodeURIComponent(nextParam)}`
+    : '/register';
 
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -179,7 +186,7 @@ export function LoginPage() {
               Đăng nhập
             </span>
             <Link
-              to="/register"
+              to={registerPath}
               className="rounded-lg py-2.5 text-center text-stone-600 hover:text-stone-900 transition-colors"
             >
               Đăng ký
@@ -195,6 +202,16 @@ export function LoginPage() {
                 Đăng nhập để đặt bàn, chọn món trước và quản lý cuộc hẹn.
               </p>
             </div>
+
+            {hasBookingReturn && (
+              <div
+                role="status"
+                data-testid="login-booking-preserve-notice"
+                className="rounded-xl border border-brand/25 bg-brand-soft/80 px-4 py-3 text-xs leading-relaxed text-brand-dark"
+              >
+                Thông tin đặt bàn từ Trợ lý AI đang được giữ sẵn — đăng nhập xong hệ thống sẽ tự động đưa bạn quay lại biểu mẫu đã điền sẵn.
+              </div>
+            )}
 
             {bannerError && (
               <div
@@ -324,7 +341,7 @@ export function LoginPage() {
 
             <p className="text-center text-xs text-stone-600 pt-1">
               Chưa có tài khoản?{' '}
-              <Link to="/register" className="font-semibold text-brand hover:underline">
+              <Link to={registerPath} className="font-semibold text-brand hover:underline">
                 Đăng ký ngay
               </Link>
             </p>

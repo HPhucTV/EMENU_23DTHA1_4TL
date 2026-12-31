@@ -8,18 +8,18 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 6 (`28/12/2026 – 03/01/2027`: Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch — Feature Freeze)** *(đã hoàn tất **`US-34` / `MC-44`** & **`US-36` / `MC-46`**; kế tiếp `US-35`, `US-37`, `US-38`)* |
-| **Mốc kế tiếp** | **Mốc `M5` (`Tag v1.0-rc`, `03/01/2027` — Feature Freeze)** — hoàn thiện `US-35` (Đặt bàn qua chat), `US-37` (Tổng hợp món bếp), `US-38` (Nhắc lịch 24h/2h) |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–5 (`US-01..US-33`, `MC-86`), **`US-34` (`MC-44`, `FR-13`)** (gia cố PII masking, guardrails chống bịa tin/prompt injection/y tế, rate limit phiên `20/60s` + IP `120/60s`, bộ QA 24 câu tại [test_us34_guardrails_and_qa_24.py](../backend/tests/ai/test_us34_guardrails_and_qa_24.py) & [verify_guardrails_us34.py](../ollama/scripts/verify_guardrails_us34.py)) và **`US-36` (`MC-46`, `FR-12`)**: API `GET /api/v1/reports/overview` chỉ dành cho Quản lý ([report_schemas.py](../backend/app/schemas/report_schemas.py), [report_service.py](../backend/app/services/report_service.py), [reports_router.py](../backend/app/api/v1/reports_router.py)) tổng hợp số đơn 7 trạng thái, tỷ lệ hủy, tỷ lệ no-show đúng công thức SRS, doanh thu cọc/hoàn cọc/ròng, số đơn đặt ngoài giờ làm việc `GMT+7`, chặn khoảng `> 1 năm`; giao diện [ReportsPage.tsx](../frontend/src/pages/ReportsPage.tsx) (`/ops/reports`) gồm 5 thẻ KPI, 3 biểu đồ SVG và 3 bảng chi tiết |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-34` `MC-44` & `US-36` `MC-46`), [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 6 (`28/12/2026 – 03/01/2027`: Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch — Feature Freeze)** *(đã hoàn tất **`US-34` / `MC-44`**, **`US-35` / `MC-45`** & **`US-36` / `MC-46`**; kế tiếp `US-37`, `US-38`)* |
+| **Mốc kế tiếp** | **Mốc `M5` (`Tag v1.0-rc`, `03/01/2027` — Feature Freeze)** — hoàn thiện `US-37` (Tổng hợp món bếp), `US-38` (Nhắc lịch 24h/2h) |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–5 (`US-01..US-33`, `MC-86`) cùng **`US-34` (`MC-44`, `FR-13`)**, **`US-35` (`MC-45`, `FR-14`)** (nâng cấp [booking_assistant.py](../backend/app/ai/booking_assistant.py), [guardrails.py](../backend/app/ai/guardrails.py), nối giữ thông tin đặt bàn [ChatWidget.tsx](../frontend/src/components/chat/ChatWidget.tsx) → [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) ↔ [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) → [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx)) và **`US-36` (`MC-46`, `FR-12`)** (API `GET /api/v1/reports/overview` & [ReportsPage.tsx](../frontend/src/pages/ReportsPage.tsx) chỉ dành cho Quản lý) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-34` `MC-44`, `US-35` `MC-45` + task `1.13.2.2.2`, `US-36` `MC-46`), [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[FS]` Merge PR `MC-46` (`US-36`) vào `develop`; triển khai tiếp **`US-37`** (Tổng hợp món chuẩn bị cho bếp `FR-11`) và **`US-38`** (Nhắc lịch tự động `24h`/`2h` `FR-10`).
-   - `[AI]` Đã merge `US-34` (`MC-44`) vào `develop`; kế tiếp triển khai **`US-35`** (Đặt bàn qua chat `FR-14`).
+   - `[AI]` Merge PR `MC-45` (`US-35`) vào `develop` sau khi đồng bộ `MC-46`.
+   - `[FS]` Đã merge PR `MC-46` (`US-36`) vào `develop`; triển khai tiếp **`US-37`** (Tổng hợp món chuẩn bị cho bếp `FR-11`) và **`US-38`** (Nhắc lịch tự động `24h`/`2h` `FR-10`).
    - `[PM]` Theo dõi tiến độ Sprint 6 hướng tới Feature Freeze `M5` (`Tag v1.0-rc`).
-   - `[BA]` Chạy `verify_guardrails_us34.py` & ký duyệt bảng checklist `24` câu [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) (`1.13.2.1.2`), đồng thời nghiệm thu báo cáo `US-36`.
+   - `[BA]` Chạy `verify_guardrails_us34.py` & ký duyệt checklist [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) (`1.13.2.1.2`), đồng thời nghiệm thu `US-35` và báo cáo `US-36`.
 
 ---
 
@@ -42,6 +42,21 @@
 ---
 
 ## Nhật ký các phiên làm việc
+
+### [2026-12-30 10:20 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `MC-45-us-35-dặt-ban-qua-chat` | Jira: `MC-45` (`US-35`)
+- **Mục tiêu phiên:** Đồng bộ `origin/develop` (`5003ec6`, PR #78 `MC-44`) và hoàn thiện **`[US-35]` Đặt bàn qua chat** (`FR-14`, `WBS 1.13.2.2.1–2`, Sprint 6, `8 SP`) đáp ứng đầy đủ cả 3 tiêu chí chấp nhận.
+- **Đã hoàn thành:**
+  - **AC 1 — Hỏi lần lượt & tra cứu read-only `FR-05` đề xuất khung giờ:** Nâng cấp [booking_assistant.py](../backend/app/ai/booking_assistant.py) thêm `_propose_available_time_slots()` gọi chỉ đọc `check_table_availability(time_slot=None)` để đề xuất tối đa `4` khung giờ thực tế còn bàn ngay khi khách vừa cung cấp `guests` và `date`; hỗ trợ chip `"Chọn khung giờ khác"` / `"Đặt bàn ngày khác"` và hiển thị tới `3` khung giờ lân cận khi giờ yêu cầu kín bàn.
+  - **AC 2 — Liên kết điền sẵn & giữ thông tin qua Đăng nhập / Đăng ký:** Nâng cấp [ChatWidget.tsx](../frontend/src/components/chat/ChatWidget.tsx) (nút `Đăng nhập & giữ thông tin đặt bàn` trỏ `/login?next=<encoded /booking?...>` khi chưa đăng nhập, định tuyến đúng nút `Xác nhận đặt bàn ngay`), [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) (banner thông báo giữ thông tin & chuyển tiếp `?next=...` sang `/register`), [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) (giữ `?next=...` quay lại `/login`), và [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) (đồng bộ live khi mở liên kết pre-fill mới ngay trong lúc đang đứng tại `/booking`).
+  - **AC 3 — Không báo “đã đặt” & chuẩn hóa `GMT+7`:** Bổ sung `GMT+7` và `login_note` đồng nhất trên mọi nhánh trả kết quả của [booking_assistant.py](../backend/app/ai/booking_assistant.py); mở rộng danh sách `_FORBIDDEN_OUTPUT_BOOKING_PHRASES` trong [guardrails.py](../backend/app/ai/guardrails.py) (`bàn đã được đặt`, `đã xác nhận đặt bàn`, `em đã đặt bàn cho`, `đã đặt chỗ thành công`, `đã chốt bàn`...).
+  - **Kiểm thử & Tài liệu:** Tạo [test_us35_chat_booking_flow.py](../backend/tests/ai/test_us35_chat_booking_flow.py) (`3` test Back-end) và [US35ChatBookingFlow.test.tsx](../frontend/src/test/US35ChatBookingFlow.test.tsx) (`2` test Front-end); cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-35` `MC-45` và `1.13.2.2.2`) và [SESSION_LOG.md](SESSION_LOG.md).
+- **Quyết định chốt:** Chỉ sửa phạm vi tối thiểu để giữ nguyên tương thích ngược với toàn bộ bài test cũ (`DLG-04`, `DLG-06`, `ChatWidget.test.tsx`, `LoginPage.test.tsx`, `RegisterPage.test.tsx`, `BookingPage.test.tsx`).
+- **Vấn đề / Blocker:** Không có.
+- **Kiểm thử đã chạy:**
+  - Back-end `pytest -v`: **`224 passed, 1 skipped`** ở lượt đầu (sửa tên cột `guest_count` trong mock test mới); chạy lại `test_us35_chat_booking_flow.py` + `test_datetime_parser_and_booking_assistant.py` đạt **`30 passed in 3.26s`** (tổng hợp: **`225 passed, 1 skipped`**; `1` bài `btree_gist` chỉ chạy trên PostgreSQL CI).
+  - Front-end `npm.cmd test` (`vitest run`): **`17/17 files, 67/67 tests passed in 7.21s`** (gồm `2/2` bài tích hợp trong [US35ChatBookingFlow.test.tsx](../frontend/src/test/US35ChatBookingFlow.test.tsx) và `7/7` [ChatWidget.test.tsx](../frontend/src/test/ChatWidget.test.tsx)).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **đạt (`0` lỗi, `4.74s`)**.
+- **Bước tiếp theo:** AI Dev tự push nhánh `MC-45-us-35-dặt-ban-qua-chat` và mở PR vào `develop`.
 
 ### [2026-12-30 10:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-46-us-36-bao-cao-dơn-tỷ-lệ-hủy-khong-dến-doanh-thu-cọc` | Jira: `MC-46`
 - **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-36]` Báo cáo đơn, tỷ lệ hủy/không đến, doanh thu cọc** (`FR-12`, `WBS 1.13.3.1`, Sprint 6, `8 SP`: số đơn theo 7 trạng thái, tỷ lệ hủy, tỷ lệ không đến, doanh thu cọc/hoàn cọc, số đơn đặt ngoài giờ làm việc, hiển thị bảng & biểu đồ, chỉ Quản lý truy cập).
