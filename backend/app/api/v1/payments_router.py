@@ -16,6 +16,7 @@ from app.schemas.payment_schemas import (
     DepositCreateResponse,
     DepositTransactionDetail,
     DepositTransactionListResponse,
+    PaymentModeResponse,
     PaymentReturnResponse,
     VNPayIpnResponse,
 )
@@ -23,6 +24,7 @@ from app.services.payment_service import (
     PaymentServiceError,
     create_deposit_payment,
     get_deposit_transaction_by_ref,
+    get_payment_mode,
     list_reservation_deposit_transactions,
     process_vnpay_callback,
 )
@@ -52,6 +54,15 @@ def _extract_client_ip(request: Request) -> str:
     if request.client is not None and request.client.host:
         return request.client.host
     return "127.0.0.1"
+
+
+@router.get(
+    "/mode",
+    response_model=PaymentModeResponse,
+    summary="Kiểm tra trạng thái cổng thanh toán (đang bật VNPay Sandbox hay tạm khóa chuyển khoản)",
+)
+def get_payment_mode_endpoint() -> PaymentModeResponse:
+    return get_payment_mode()
 
 
 @router.post(

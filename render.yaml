@@ -36,6 +36,8 @@ services:
         sync: false
       - key: PAYMENT_PROVIDER
         value: vnpay
+      - key: PAYMENT_AUTO_CONFIRM_BYPASS
+        value: "true"
       - key: VNPAY_TMN_CODE
         sync: false
       - key: VNPAY_HASH_SECRET

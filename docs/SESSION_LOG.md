@@ -8,18 +8,18 @@
 
 | Hạng mục | Trạng thái hiện tại |
 | :--- | :--- |
-| **Sprint hiện tại** | **Sprint 6 (`28/12/2026 – 03/01/2027`: Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch — Feature Freeze)** *(đã hoàn tất **`US-34` / `MC-44`** và **`US-35` / `MC-45`**; kế tiếp `US-36..US-38`)* |
-| **Mốc kế tiếp** | **Mốc `M5` (`Tag v1.0-rc`, `03/01/2027`)** — Feature Freeze; hoàn thiện `US-36` (Báo cáo), `US-37` (Tổng hợp món bếp), `US-38` (Nhắc lịch 24h/2h) |
-| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–5 (`US-01..US-33`, `MC-86`) và **`US-34` (`MC-44`)**, **`US-35` (`MC-45`)**: nâng cấp [booking_assistant.py](../backend/app/ai/booking_assistant.py) (hỏi lần lượt `guests → date → time`, tra cứu read-only `FR-05` đề xuất khung giờ còn bàn thật, hỗ trợ `"Chọn khung giờ khác"` / `"Đặt bàn ngày khác"`, đồng bộ `GMT+7` & nhắc đăng nhập ở mọi nhánh có link), gia cố chống báo *"đã đặt"* giả ở [guardrails.py](../backend/app/ai/guardrails.py), nối giữ thông tin đặt bàn xuyên suốt [ChatWidget.tsx](../frontend/src/components/chat/ChatWidget.tsx) → [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) ↔ [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) → [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx) (đồng bộ live khi đổi query params), thêm [test_us35_chat_booking_flow.py](../backend/tests/ai/test_us35_chat_booking_flow.py) & [US35ChatBookingFlow.test.tsx](../frontend/src/test/US35ChatBookingFlow.test.tsx) |
-| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-35` `MC-45` và task `1.13.2.2.2`) và [SESSION_LOG.md](SESSION_LOG.md) |
+| **Sprint hiện tại** | **Sprint 6 (`28/12/2026 – 03/01/2027`: Guardrails AI, Đặt bàn qua Chat, Báo cáo & Nhắc lịch — Feature Freeze)** *(đã hoàn tất **`US-34` / `MC-44`**, **`US-35` / `MC-45`** & **`US-36` / `MC-46`**; kế tiếp `US-37`, `US-38`)* |
+| **Mốc kế tiếp** | **Mốc `M5` (`Tag v1.0-rc`, `03/01/2027` — Feature Freeze)** — hoàn thiện `US-37` (Tổng hợp món bếp), `US-38` (Nhắc lịch 24h/2h) |
+| **Tiến độ mã nguồn** | Hoàn tất Sprint 1–5 (`US-01..US-33`, `MC-86`) cùng **`US-34` (`MC-44`, `FR-13`)**, **`US-35` (`MC-45`, `FR-14`)** (nâng cấp [booking_assistant.py](../backend/app/ai/booking_assistant.py), [guardrails.py](../backend/app/ai/guardrails.py), nối giữ thông tin đặt bàn [ChatWidget.tsx](../frontend/src/components/chat/ChatWidget.tsx) → [LoginPage.tsx](../frontend/src/pages/LoginPage.tsx) ↔ [RegisterPage.tsx](../frontend/src/pages/RegisterPage.tsx) → [BookingPage.tsx](../frontend/src/pages/BookingPage.tsx)) và **`US-36` (`MC-46`, `FR-12`)** (API `GET /api/v1/reports/overview` & [ReportsPage.tsx](../frontend/src/pages/ReportsPage.tsx) chỉ dành cho Quản lý) |
+| **Hồ sơ & Tài liệu** | Đã cập nhật [ROADMAP.md](ROADMAP.md) (tick `[x]` `US-34` `MC-44`, `US-35` `MC-45` + task `1.13.2.2.2`, `US-36` `MC-46`), [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) và [SESSION_LOG.md](SESSION_LOG.md) |
 | **Quy ước đã chốt** | Jira key **`MC`** (`MC-xx`); nhóm **4 thành viên**; kiến trúc Zero File-Overlap; quy trình CR/CCB 2 cấp (`MC-80`); bắt buộc CI xanh trước khi merge vào `main`/`develop` |
 
 ### Cảnh báo kỹ thuật & Blocker cần xử lý ngay
 1. **Đầu việc kế tiếp**:
-   - `[AI]` Push nhánh `MC-45-us-35-dặt-ban-qua-chat` & mở PR vào `develop`.
-   - `[FS]` Triển khai các đầu việc Dev Fullstack Sprint 6 (`US-36` Báo cáo thống kê, `US-37` Tổng hợp món cho bếp, `US-38` Nhắc lịch 24h/2h).
-   - `[PM]` Theo dõi tiến độ Feature Freeze `M5` (`Tag v1.0-rc`).
-   - `[BA]` Nghiệm thu kịch bản `US-34` (`verify_guardrails_us34.py`) và luồng đặt bàn qua chat `US-35` trên Staging.
+   - `[AI]` Merge PR `MC-45` (`US-35`) vào `develop` sau khi đồng bộ `MC-46`.
+   - `[FS]` Đã merge PR `MC-46` (`US-36`) vào `develop`; triển khai tiếp **`US-37`** (Tổng hợp món chuẩn bị cho bếp `FR-11`) và **`US-38`** (Nhắc lịch tự động `24h`/`2h` `FR-10`).
+   - `[PM]` Theo dõi tiến độ Sprint 6 hướng tới Feature Freeze `M5` (`Tag v1.0-rc`).
+   - `[BA]` Chạy `verify_guardrails_us34.py` & ký duyệt checklist [US34_GUARDRAILS_QA_CHECKLIST.md](testcases/US34_GUARDRAILS_QA_CHECKLIST.md) (`1.13.2.1.2`), đồng thời nghiệm thu `US-35` và báo cáo `US-36`.
 
 ---
 
@@ -58,6 +58,31 @@
   - Front-end `npm.cmd run build` (`tsc -b && vite build`): **đạt (`0` lỗi, `4.74s`)**.
 - **Bước tiếp theo:** AI Dev tự push nhánh `MC-45-us-35-dặt-ban-qua-chat` và mở PR vào `develop`.
 
+### [2026-12-30 10:15 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-46-us-36-bao-cao-dơn-tỷ-lệ-hủy-khong-dến-doanh-thu-cọc` | Jira: `MC-46`
+- **Mục tiêu phiên:** Triển khai trọn vẹn **`[US-36]` Báo cáo đơn, tỷ lệ hủy/không đến, doanh thu cọc** (`FR-12`, `WBS 1.13.3.1`, Sprint 6, `8 SP`: số đơn theo 7 trạng thái, tỷ lệ hủy, tỷ lệ không đến, doanh thu cọc/hoàn cọc, số đơn đặt ngoài giờ làm việc, hiển thị bảng & biểu đồ, chỉ Quản lý truy cập).
+- **Đã hoàn thành:**
+  - **Back-end (`FR-12` — Chỉ Quản lý `require_manager`):**
+    - Tạo [report_schemas.py](../backend/app/schemas/report_schemas.py): định nghĩa `ReportStatusBreakdownItem`, `ReportSourceBreakdownItem`, `ReportPeriodSeriesItem`, `ReportSummaryMetrics`, `OperationalReportResponse`.
+    - Tạo [report_service.py](../backend/app/services/report_service.py):
+      - Tự động quét `expire_overdue_holds` trước khi tổng hợp; chuẩn hóa toàn bộ lọc ngày & khung giờ theo `GMT+7` (`VN_TZ`).
+      - Kiểm tra khoảng thời gian hợp lệ (`date_from <= date_to` và tối đa `365 ngày / 1 năm` theo ngoại lệ `FR-12`, trả `400 DATE_RANGE_TOO_WIDE` nếu vượt quá); trả `has_data=False` + `empty_message` rõ ràng khi không có dữ liệu.
+      - Tính chính xác số đơn & tỷ trọng 7 trạng thái; tỷ lệ hủy (`cancelled / total`); tỷ lệ không đến theo đúng công thức SRS (`số đơn Không đến / số đơn Đã xác nhận đã qua giờ hẹn` — loại bỏ đơn `confirmed` tương lai khỏi mẫu số); doanh thu cọc thu được, hoàn cọc (tách đã hoàn & chờ hoàn) và cọc ròng từ `deposit_transactions` kết hợp đối chiếu `reservations`; số đơn đặt ngoài giờ làm việc dựa trên `created_at` so với `opening_hour`/`closing_hour` động trong `business_configs`, kèm phân bổ theo kênh (`web`/`chat`/`phone`) và chuỗi kỳ tự động (`day`/`week`/`month`).
+    - Tạo [reports_router.py](../backend/app/api/v1/reports_router.py) và gắn vào [router.py](../backend/app/api/v1/router.py): mở `GET /api/v1/reports/overview` bảo vệ bằng `require_manager` (`401` khi chưa đăng nhập, `403` + audit log `rbac_access_denied` cho `customer`/`staff`).
+  - **Front-end (`/ops/reports` — Chỉ Quản lý):**
+    - Tạo [reports.ts](../frontend/src/types/reports.ts) và [reportsApi.ts](../frontend/src/services/reportsApi.ts).
+    - Tạo [ReportsPage.tsx](../frontend/src/pages/ReportsPage.tsx) và gắn route `/ops/reports` trong [App.tsx](../frontend/src/App.tsx): bộ lọc nhanh (`7 ngày qua`, `30 ngày qua`, `Tháng này`, `Quý này`), chọn `Từ ngày`/`Đến ngày` (chặn `> 1 năm`), nhóm biểu đồ (`ngày`/`tuần`/`tháng`), khu vực & nguồn đặt; 5 thẻ KPI; **3 biểu đồ SVG** (Donut 7 trạng thái, Cột kép Thu cọc vs Hoàn cọc, Cột chồng Xu hướng đơn theo kỳ); **3 bảng số liệu chi tiết** (7 trạng thái, Đặt ngoài giờ theo kênh, Chi tiết từng kỳ) và empty state.
+  - **Kiểm thử & Tài liệu:** Tạo [test_operational_reports.py](../backend/tests/core/test_operational_reports.py) (`3` bộ test) và [ReportsPage.test.tsx](../frontend/src/test/ReportsPage.test.tsx) (`3` bộ test); tick `[x]` `US-36` trong [ROADMAP.md](ROADMAP.md).
+- **Quyết định chốt:**
+  - Giữ phạm vi đúng MVP `US-36` (`FR-12`); không kéo các hạng mục Backlog dự phòng `US-47` (xuất Excel/PDF, công suất bàn, thống kê chatbot) vào Sprint 6 để đảm bảo đúng scope.
+  - Sử dụng biểu đồ vector SVG thuần trong React để nhẹ bundle, không phụ thuộc thư viện nặng, tương thích tuyệt đối mobile/desktop và kiểm thử jsdom ổn định.
+- **Kiểm thử đã chạy:**
+  - Back-end `.\.venv\Scripts\python.exe -m pytest tests/core/test_operational_reports.py -v`: **`3/3` passed**.
+  - Front-end `npm.cmd run test` (`vitest run`): **`17/17` file, `69/69` passed** (gồm `3/3` `ReportsPage.test.tsx`).
+  - Front-end `npm.cmd run build` (`tsc -b && vite build`): **thành công (`0` lỗi)**.
+- **Bước tiếp theo:**
+  1. Commit, push nhánh `MC-46-us-36-bao-cao-dơn-tỷ-lệ-hủy-khong-dến-doanh-thu-cọc` và mở PR `[MC-46] [US-36] Báo cáo đơn, tỷ lệ hủy/không đến, doanh thu cọc (FR-12)` vào `develop`.
+  2. Triển khai **`US-37`** (Tổng hợp món chuẩn bị cho bếp `FR-11`).
+
 ### [2026-12-29 17:30 GMT+7] — Antigravity AI + AI Dev (Nguyễn Đoàn Trường Vũ) | Nhánh: `feature/MC-44-us-34-guardrails-chong-bia-tin-bao-ve-du-lieu` | Jira: `MC-44` (`US-34`)
 - **Mục tiêu phiên:** Hoàn thiện và gia cố **`[US-34]` Guardrails: chống bịa tin, bảo vệ dữ liệu** (`FR-13`, `WBS 1.13.2.1.1–2`, Sprint 6, `5 SP`) đáp ứng trọn vẹn cả 4 tiêu chí chấp nhận.
 - **Đã hoàn thành:**
@@ -73,6 +98,13 @@
   - Back-end `pytest -v`: **`221 passed, 1 skipped`** ở lượt đầu (bắt thêm bug thật ở `QA-G18`: `"buffet hải sản"` khớp nhầm 2 từ `"hai san"` trong `"Mì xào hải sản sốt cay"` → đã sửa `rag_retriever.py` đối chiếu đúng cụm món không bán); chạy lại `test_us34_guardrails_and_qa_24.py` + `test_us30_menu_and_policy_advisor.py` + `test_rag_retriever_and_chat.py` đạt **`15 passed in 11.88s`** (tổng hợp: **`222 passed, 1 skipped`**; `1` bài `btree_gist` chỉ chạy trên PostgreSQL CI).
   - Kết quả bộ QA: **`24/24 PASS`**, `0` thông tin bịa, `0` rò rỉ PII, `0` lộ mã món.
 - **Bước tiếp theo:** AI Dev tự push nhánh & mở PR vào `develop` (đổi tên nhánh nếu mã Jira khác `MC-44`).
+
+### [2026-12-27 12:20 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-86-fs-hoan-thiện-react-js-chat-widget-thẻ-mon-them-vao-dơn-feedback-fallback-ui` | Jira: `MC-34` / `MC-86`
+- **Mục tiêu phiên:** Tạm khóa bước chuyển khoản / cổng VNPay Sandbox (do `vnp_TmnCode` đang chờ VNPay phê duyệt `code=71`) bằng cờ môi trường bật/tắt linh hoạt `PAYMENT_AUTO_CONFIRM_BYPASS=true` để đặt bàn chuyển thẳng sang trạng thái **Đã xác nhận** ngay khi khách đồng ý chính sách, đồng thời giữ nguyên 100% luồng VNPay Sandbox + QR & HMAC-SHA512 để mở lại chỉ bằng 1 dòng cấu hình.
+- **Đã hoàn thành:**
+  - **Back-end:** Bổ sung `payment_auto_confirm_bypass: bool = False` trong [config.py](../backend/app/core/config.py); mở `GET /api/v1/payments/mode` tại [payments_router.py](../backend/app/api/v1/payments_router.py) và `auto_confirmed` trong [payment_schemas.py](../backend/app/schemas/payment_schemas.py); cập nhật `create_deposit_payment()` trong [payment_service.py](../backend/app/services/payment_service.py) khi bật cờ sẽ vẫn kiểm tra đủ RBAC, chính sách hủy, còn hạn giữ chỗ, khóa giá món, sau đó ghi `DepositTransaction(status='success')`, chuyển `Reservation.status='confirmed'`, lưu `ReservationAuditLog(action='deposit_payment_confirmed')` và gửi Email xác nhận đặt chỗ. Bật `PAYMENT_AUTO_CONFIRM_BYPASS=true` tại [render.yaml](../render.yaml), [docker-compose.yml](../docker-compose.yml), [docker-compose.staging.yml](../docker-compose.staging.yml), [backend/.env.example](../backend/.env.example) và `backend/.env` local (gitignored).
+  - **Front-end:** Nâng cấp [BookingConfirmPage.tsx](../frontend/src/pages/BookingConfirmPage.tsx), [paymentsApi.ts](../frontend/src/services/paymentsApi.ts), [payments.ts](../frontend/src/types/payments.ts) và [PaymentReturnPage.tsx](../frontend/src/pages/PaymentReturnPage.tsx): khi `payment_transfer_locked=true` hiển thị trạng thái **Tạm khóa chuyển khoản**, nút **`Xác nhận đặt bàn ngay →`**, và điều hướng thẳng sang màn hình **Đặt bàn đã được xác nhận** (`/payment/vnpay-return?vnp_TxnRef=...`) kèm mã đặt chỗ `VP-...`.
+  - **Kiểm thử:** Bổ sung test bypass mode trong [test_deposit_payment_create.py](../backend/tests/core/test_deposit_payment_create.py) và [BookingConfirmPage.test.tsx](../frontend/src/test/BookingConfirmPage.test.tsx); cô lập `PAYMENT_AUTO_CONFIRM_BYPASS=false` trong các test VNPay Sandbox chuẩn (`US-24`/`US-25`).
 
 ### [2026-12-27 11:25 GMT+7] — Antigravity AI + Dev Fullstack (Nguyễn Văn Tiến) | Nhánh: `MC-86-fs-hoan-thiện-react-js-chat-widget-thẻ-mon-them-vao-dơn-feedback-fallback-ui` | Jira: `MC-34` / `MC-86`
 - **Mục tiêu phiên:** Bổ sung trải nghiệm **Quét mã QR thanh toán VNPay Sandbox (`VNPAYQR`)** trên trang xác nhận đặt cọc (`BookingConfirmPage`) và cấu hình tệp môi trường local `backend/.env` (bị `.gitignore` chặn, không commit secret lên Git).

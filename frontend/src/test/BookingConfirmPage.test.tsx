@@ -239,6 +239,13 @@ describe('US-22 & US-24 BookingConfirmPage + VNPay Sandbox Redirect (FR-06, FR-0
     window.localStorage.clear();
     window.sessionStorage.clear();
     vi.restoreAllMocks();
+    vi.spyOn(paymentsApi, 'fetchPaymentMode').mockResolvedValue({
+      payment_transfer_locked: false,
+      auto_confirm_enabled: false,
+      provider: 'vnpay',
+      provider_label: 'VNPay Sandbox',
+      notice: null,
+    });
   });
 
   it('displays summary, 3-tier policy, no card inputs, enforces consent, creates deposit transaction and redirects to VNPay Sandbox', async () => {
@@ -510,5 +517,95 @@ describe('US-22 & US-24 BookingConfirmPage + VNPay Sandbox Redirect (FR-06, FR-0
     // Nhấn nút mở cổng VNPay Sandbox từ panel QR -> điều hướng tới URL đã ký
     fireEvent.click(screen.getByTestId('vnpay-qr-open-gateway-btn'));
     expect(redirectSpy).toHaveBeenCalledWith(qrSandboxUrl);
+  });
+
+  it('locks transfer options and confirms booking directly to success page when temporary bypass mode is enabled', async () => {
+    vi.spyOn(paymentsApi, 'fetchPaymentMode').mockResolvedValue({
+      payment_transfer_locked: true,
+      auto_confirm_enabled: true,
+      provider: 'vnpay',
+      provider_label: 'Xác nhận trực tiếp (tạm khóa chuyển khoản)',
+      notice:
+        'Chức năng chuyển khoản / cổng thanh toán VNPay đang tạm khóa. Đơn đặt bàn sẽ được xác nhận thành công ngay.',
+    });
+    vi.spyOn(
+      reservationsApi,
+      'fetchReservationPreDepositSummary',
+    ).mockResolvedValue({
+      ...MOCK_SUMMARY_WITH_FOOD,
+      preorder_confirmed: true,
+    });
+    vi.spyOn(
+      paymentsApi,
+      'fetchReservationDepositTransactions',
+    ).mockResolvedValue({
+      reservation_id: 50,
+      reservation_code: 'VP-261215-FOOD01',
+      total: 0,
+      items: [],
+    });
+    const successTxn: DepositTransactionDetail = {
+      ...MOCK_TXN,
+      status: 'success',
+      status_label: 'Thành công',
+      response_code: '00',
+      processed_at: '2026-12-27T12:15:00+07:00',
+    };
+    vi.spyOn(paymentsApi, 'createDepositPayment').mockResolvedValue({
+      ...MOCK_PAYMENT_RESPONSE,
+      transaction: successTxn,
+      payment_url: '',
+      auto_confirmed: true,
+      reservation_status: 'confirmed',
+      reservation_status_label: 'Đã xác nhận',
+    });
+    vi.spyOn(paymentsApi, 'fetchDepositTransactionByRef').mockResolvedValue(
+      successTxn,
+    );
+    const redirectSpy = vi
+      .spyOn(paymentsApi, 'redirectToPaymentGateway')
+      .mockImplementation(() => undefined);
+
+    // Seed auth session để PaymentReturnPage truy vấn giao dịch theo txn_ref
+    window.localStorage.setItem(
+      'emenu_auth_session',
+      JSON.stringify({
+        accessToken: 'mock-token',
+        expiresAt: new Date(Date.now() + 3600 * 1000).toISOString(),
+        redirectPath: '/',
+        user: {
+          id: 1,
+          full_name: 'Nguyễn Minh Khang',
+          email: 'khang@vuonpho.vn',
+          phone: '0901234567',
+          role: 'customer',
+          is_active: true,
+          email_verified: true,
+          created_at: '2026-12-01T10:00:00+07:00',
+        },
+      }),
+    );
+
+    renderPage('/booking/50/confirm');
+
+    expect(
+      await screen.findByTestId('payment-transfer-locked-banner'),
+    ).toHaveTextContent(/Tạm khóa chuyển khoản/i);
+    expect(screen.queryByTestId('payment-method-qr')).not.toBeInTheDocument();
+    expect(screen.getByTestId('confirm-deposit-cta')).toHaveTextContent(
+      'Xác nhận đặt bàn ngay',
+    );
+
+    fireEvent.click(screen.getByTestId('policy-agree-checkbox'));
+    fireEvent.click(screen.getByTestId('confirm-deposit-cta'));
+
+    // Chuyển thẳng sang trang xác nhận thành công, không điều hướng sang VNPay
+    expect(await screen.findByTestId('payment-return-badge')).toHaveTextContent(
+      'Đã xác nhận',
+    );
+    expect(screen.getByTestId('payment-return-card')).toHaveTextContent(
+      'VP-261215-FOOD01',
+    );
+    expect(redirectSpy).not.toHaveBeenCalled();
   });
 });
